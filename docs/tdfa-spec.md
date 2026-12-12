@@ -170,6 +170,10 @@ For a real byte or EOF, process one pattern as follows.
 
 After a byte the next list and saved match describe the next boundary. At EOF return the resulting $M$. For compilation run the byte operation only for trackers in $P(q')$ and the EOF operation only for the winner if tracked. A winning tracker without a result is a compilation error. Never combine explicit seeding with the graph's implicit unanchored restart loop.
 
+**Sharing a byte transition during construction.** Fix a row and take the first unprocessed byte $b$. Start with the interval from $b$ to the end of the alphabet. Intersect it with the initial run of bytes that have the same route successor $q'$ and the same successor at each visited consuming instruction. Failure counts as a distinct outcome. In a sparse transition list the run ends at the end of the matching range or just before the next range in a gap. For a dense transition list compare successors directly. Process EOF separately.
+
+For every byte in that interval, $P(q')$ is identical. The ordered closure visits the same instructions because the current traversal never follows a consuming successor until the next boundary. Assertions on real bytes depend only on the start flag. Consequently each append, duplicate suppression, tag write and saved match agrees, in order. Both the destination key and its entire parallel assignment are constant on the interval. This proves that copying the first edge across it gives the same full row as evaluating each byte independently. Equality of the winning route alone would be insufficient.
+
 **Example of a saved match.** For `^/(abc|a)` the prefix `/a` has two competing futures. At the following `b`, the first branch consumes the byte and the second accepts with group 1 equal to `[1,2)`. Both facts must survive. On `/abx` the first branch fails and the saved answer wins. On `/abc` it succeeds at EOF and replaces the saved answer with `[1,4)`. Taking the first accept immediately or forgetting it on the next byte each fails one case.
 
 ### Where the finite states come from
@@ -445,8 +449,10 @@ The initial reducer spent its entire work budget attempting to merge rows on bot
 
 | Host | Raw rows | Reduced rows | Charged work | Compiled probes |
 | --- | ---: | ---: | ---: | ---: |
-| `^/(a{1500})$` | 1,503 | 1,503 | 733,341 | 1,551 |
-| 2,048 exact paths plus `^/doc/(.*)$` | 47,357 | 47,357 | 17,999,696 | 4,609 |
+| `^/(a{1500})$` | 1,503 | 1,503 | 323,103 | 1,551 |
+| 2,048 exact paths plus `^/doc/(.*)$` | 47,357 | 47,357 | 9,373,652 | 4,609 |
+
+Before the compiler shared byte intervals these fixtures charged 733,341 and 17,999,696 work units respectively. The emitted selectors stayed byte-for-byte identical. The regression suite also checks all $94^2$ two-byte suffixes for a rule where the route is constant and overlapping classes change the winning captures.
 
 On the larger host, a standalone optimized Rust probe with packed cells compiled in 2.67 seconds with a peak resident set of 317 MiB. The earlier tuple emitter took 45.74 seconds and 3,399 MiB on the same fixture. The binary shrank from 12,300,784 to 6,426,984 bytes. The escaped source grew from 9,416,737 to 19,197,918 bytes. The new table encodes the transitions in one byte literal, so the Rust parser builds far fewer syntax nodes. These single-run figures include compiling the probe, excluding generation of its source and the rest of Gate. The emitted syntax tree, binary size, table payload and compiler peak memory are distinct costs.
 

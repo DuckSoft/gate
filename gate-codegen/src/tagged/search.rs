@@ -2,11 +2,29 @@
 //! Each pattern owns its priority order and its fallback match.
 use super::{limit, Budget, Error, Result, Source, Template};
 use regex_automata::{
-    nfa::thompson::{State, NFA},
+    nfa::thompson::{State, Transition, NFA},
     util::{look::Look, primitives::StateID},
     PatternID,
 };
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
+
+// Restrict the interval to a single transition or gap. The Thompson
+// ranges are sorted and disjoint. At EOF no transition can match.
+fn follow(bytes: Option<&mut Range<u8>>, ranges: &[Transition]) -> Option<StateID> {
+    let bytes = bytes?;
+    let i = ranges.partition_point(|t| t.end < bytes.start);
+    let t = ranges.get(i)?;
+    if bytes.start < t.start {
+        bytes.end = bytes.end.min(t.start);
+        None
+    } else {
+        bytes.end = bytes.end.min(t.end.saturating_add(1));
+        Some(t.next)
+    }
+}
 
 pub(super) struct Tracker {
     pub nfa: NFA,
@@ -54,7 +72,7 @@ impl Tracker {
         f: &Frontier,
         base: usize,
         start: bool,
-        byte: Option<u8>,
+        mut bytes: Option<&mut Range<u8>>,
         budget: &mut Budget,
     ) -> Result<(Frontier, Vec<Source>)> {
         let width = self.slots.len();
@@ -96,8 +114,8 @@ impl Tracker {
             if !seen.insert(pc) {
                 continue;
             }
-            let mut consume = |next| {
-                if successors.insert(next) {
+            let mut consume = |next: Option<StateID>| {
+                if let Some(next) = next.filter(|&pc| successors.insert(pc)) {
                     out.pending.push(next);
                     transfer.extend_from_slice(&tags);
                 }
@@ -113,7 +131,7 @@ impl Tracker {
                 State::Look { look, next } => {
                     if match look {
                         Look::Start | Look::StartLF | Look::StartCRLF => start,
-                        Look::End | Look::EndLF | Look::EndCRLF => byte.is_none(),
+                        Look::End | Look::EndLF | Look::EndCRLF => bytes.is_none(),
                         _ => unreachable!("the route compiler rejects word assertions"),
                     } {
                         stack.push((*next, tags));
@@ -138,19 +156,24 @@ impl Tracker {
                     stack.push((*alt1, tags));
                 }
                 State::ByteRange { trans } => {
-                    if byte.is_some_and(|b| trans.matches_byte(b)) {
-                        consume(trans.next);
-                    }
+                    consume(follow(bytes.as_deref_mut(), std::slice::from_ref(trans)));
                 }
                 State::Sparse(ts) => {
-                    if let Some(next) = byte.and_then(|b| ts.matches_byte(b)) {
-                        consume(next);
-                    }
+                    consume(follow(bytes.as_deref_mut(), &ts.transitions));
                 }
                 State::Dense(ts) => {
-                    if let Some(next) = byte.and_then(|b| ts.matches_byte(b)) {
-                        consume(next);
+                    let Some(range) = bytes.as_deref_mut() else {
+                        continue;
+                    };
+                    let first = ts.matches_byte(range.start);
+                    for b in range.start + 1..range.end {
+                        budget.spend(1)?;
+                        if ts.matches_byte(b) != first {
+                            range.end = b;
+                            break;
+                        }
                     }
+                    consume(first);
                 }
             }
         }

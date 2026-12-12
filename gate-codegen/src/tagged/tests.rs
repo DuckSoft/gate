@@ -142,6 +142,30 @@ fn ordered_search_matches_regex_before_and_after_reduction() {
 }
 
 #[test]
+fn equal_route_successors_can_have_different_captures() {
+    // Every two-byte suffix wins the same rule. Overlapping ranges still
+    // change the winning branch, including at both ends of the alphabet.
+    let pat = r"^/(?:([!a-cx-z~])|([0-9b-y])|(.))(?:(\d)|([^0-9]))$";
+    let re = Re::new(pat).unwrap();
+    let rules = [pattern(pat)];
+    let plans = template::compile(&rules, &[Some("$1$2$3$4$5")]).unwrap();
+    let groups = &plans[0].as_ref().unwrap().groups;
+    let mut budget = Budget::new();
+    let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
+        .unwrap()
+        .unwrap();
+    let graph = reduce::reduce(raw, &mut budget).unwrap();
+    verify::check(&graph, &rules, &plans).unwrap();
+    for a in FIRST..FIRST + WIDTH {
+        for b in FIRST..FIRST + WIDTH {
+            let bytes = [b'/', a as u8, b as u8];
+            let p = std::str::from_utf8(&bytes).unwrap();
+            assert_eq!(run(&graph, p), Some((0, expected(&re, groups, p))), "{p:?}");
+        }
+    }
+}
+
+#[test]
 fn replacement_only_or_unreachable_keeps_plain_body() {
     let rules = [pattern(".*"), pattern("^/(a)$")];
     let c = compile_host(&rules, &[Some("$$1$no"), Some("$1")], &[]).unwrap();

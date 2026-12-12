@@ -110,9 +110,13 @@ pub(super) fn machine(
             count += t.cells(search);
         }
         let mut edges = [Edge::default(); WIDTH];
-        for (b, edge) in edges.iter_mut().enumerate() {
-            let byte = b + FIRST;
+        let mut byte = FIRST;
+        while byte < FIRST + WIDTH {
             let next = q.next[byte];
+            // Closure order, tag writes and fallback priority are independent
+            // of the byte. Intersect the constant intervals of every visited
+            // consuming instruction, then require the same route successor.
+            let mut bytes = byte as u8..(FIRST + WIDTH) as u8;
             let mut searches = Vec::with_capacity(live[next].len());
             let mut transfer = Vec::new();
             let mut i = 0;
@@ -126,7 +130,7 @@ pub(super) fn machine(
                     &key.searches[i],
                     bases[i],
                     key.start,
-                    Some(byte as u8),
+                    Some(&mut bytes),
                     budget,
                 )?;
                 if (transfer.len() + values.len()) * size_of::<super::Source>() > 32 << 20 {
@@ -162,7 +166,12 @@ pub(super) fn machine(
                 ids.insert(dst, id);
                 id
             };
-            *edge = Edge { to, op };
+            let mut end = byte + 1;
+            while end < bytes.end as usize && q.next[end] == next {
+                end += 1;
+            }
+            edges[byte - FIRST..end - FIRST].fill(Edge { to, op });
+            byte = end;
         }
         rows.push(Row {
             count,
