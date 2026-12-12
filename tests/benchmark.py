@@ -78,6 +78,7 @@ report = {
 }
 for name, url, count, code, size in [
     ("local", "https://alternate.test:9446/", 40000, 204, 0),
+    ("capture", "https://app.test:9443/move/item", 40000, 302, 0),
     ("proxy", "https://app.test:9443/strip/bulk", 2000, 200, 131072),
 ]:
     batch(url, count // 10, code, size)

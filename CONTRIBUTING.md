@@ -57,6 +57,7 @@ To reproduce it, run the benchmark command above on its own.
 | HTTP/2 workload | Requests per round | What it measures |
 | --- | ---: | --- |
 | `local` | 40,000 | TLS, routing and a local 204 on the secondary listener |
+| `capture` | 40,000 | TLS, a regex capture and a 302 redirect from `/move/item` to `https://docs.test:8443/guide/item` |
 | `proxy` | 2,000 | TLS, prefix stripping and a 128 KiB response from the local HTTP/1.1 backend |
 
 Each workload starts with a 10% warm-up. Two h2load threads use eight
