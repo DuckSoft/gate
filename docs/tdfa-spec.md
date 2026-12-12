@@ -6,7 +6,7 @@ Gate already compiles a host's routing rules to a deterministic finite automaton
 
 **Decision.** Keep Gate's route DFA. Equip it with ordered regex search states and parallel assignments to offset registers. At build time, merge prefixes whenever they have the same pending instructions in the same order, the same saved-match flags, and the same routing and anchor context. Let the registers carry differences in capture history. Compile the resulting machine to either native branches or tables, using the existing Nix settings.
 
-This changes two choices in the [earlier study](https://github.com/peigongdsd/gate/tree/6146030f9860a26c12066bff056c5a8a82ed371d). Register equality and participation leave the control-state key. A finite analysis of pairs of offsets replaces enumeration of entire equality patterns for verification. The tradeoff is explicit. A shared state may require more live registers and a representation for a missing offset. Both costs need measurement.
+This changes two choices in the [earlier study](https://github.com/peigongdsd/gate/tree/6146030f9860a26c12066bff056c5a8a82ed371d). Register equality and participation leave the control-state key. The optimizer maintains equality classes. The independent test checker tracks pairs of offsets. Both avoid enumerating complete capture histories. The tradeoff is explicit. A shared state may require more live registers and a representation for a missing offset. Both costs need measurement.
 
 ## 1. Three different decisions
 
@@ -233,13 +233,37 @@ With $R_s$ at depth zero, a cell is included by depth $d$ precisely when some su
 
 ### Share cells only when equal on every history
 
-If two live cells in a row are always equal on all prefixes reaching it, one register suffices. A cell always equal to $\bot$ can be replaced by the constant. Section 7 gives an exact test for both facts. Use stable first representatives within each row. To implement a destination class, take the incoming source of its representative and rename through the source row's classes. Substitution reconstructs all members on every reachable history. A value that can be unset on some histories must retain its presence information.
+A register represents an equivalence class of live cells. Two cells share a register only when their values agree on **every** prefix reaching that row. Include $\bot$ as a distinguished value. Only cells always equal to $\bot$ can disappear as constants. Two sometimes-absent cells may share a register if their presence and offsets always agree.
 
-This pass is optional for correctness. One register per live logical cell is the simple baseline. There is no claim of globally minimal register count.
+[Forward analysis](../gate-codegen/src/tagged/sharing.rs) starts at the empty bank. A reached row with no cells still propagates its edges. On an edge $e:s\to t$, give the current byte position a fresh class. Every old position is strictly smaller. The edge proposes the relation
+
+$$
+x\sim_e y \iff \tau_e(x)\sim_s\tau_e(y), \qquad \tau_e(\bot)=\bot.
+$$
+
+Use this partition on the first arrival at $t$. On each later arrival intersect it with the existing partition, then requeue $t$ only if some class split. Number the classes in first-occurrence order with zero reserved for absence. Pullback along a fixed transfer commutes with intersection. Induction on path length therefore computes equality on all reaching histories when the worklist empties. There are finitely many first arrivals and strict splits.
+
+### Check every projection with the same local argument
+
+Both liveness and sharing supply a [layout](../gate-codegen/src/tagged/reduce.rs) $L_s$ mapping each retained old cell to a new cell or $\bot$. Extend $L_s$ by fixing constants and the boundary. The invariant after any prefix is that reading a retained cell in the old bank gives the same value as reading its image in the new bank. For each edge $e:s\to t$ and **every** retained destination cell $x$, check
+
+$$
+L_s(\tau_e(x))=\tau'_e(L_t(x)).
+$$
+
+Here $\tau'_e$ is the proposed parallel transfer, extended to fix absence. A live destination reading a discarded source is an error. The check also covers nonrepresentatives of a shared class. Both start banks are empty, so the equation proves the invariant by induction. Renaming all final operands through $L_s$ then preserves every observation. These equations check the actual transformation without trusting the proposed equivalence classes. This specializes the idea of [translation validation by register equations](https://xavierleroy.org/publi/validation-regalloc.pdf) to Gate's restricted transfer language.
 
 ### Share rows and bytes conservatively
 
-Refine row partitions by register count, full finish including route and operands, then for every byte by the **pair** of transfer vector and destination block. Equal blocks at the fixed point yield equal observations on every suffix by induction on suffix length, using identical register numbering. Use deterministic numbering from the start row. This is structural reduction and need not identify every equivalent pair of transducers.
+Retain the original route coordinate $\pi(s)$ during register projection. [State reduction](../gate-codegen/src/tagged/control.rs) starts with the partition by $\pi$. Within each nonsingleton block, refine by the old block, register count, full finish, and for each byte the pair of transfer and destination block. Including the old block makes the sequence monotone. At stability verify the row map $h$ on every byte of every original row, including singletons. The start maps to zero, arities and finishes agree, and
+
+$$
+h(\delta(s,b))=\delta'(h(s),b), \qquad \tau_{s,b}=\tau'_{h(s),b}.
+$$
+
+Induction on the remaining suffix proves equal observations. Preserving extra route distinctions can cost a merge. For a chain of 1,503 distinct route states it avoids all repeated refinement. [Borsotti and Trafimovich, sections 3.3–3.4](https://re2c.org/2022_borsotti_trofimovich_a_closer_look_at_tdfa.pdf#page=13) discuss why register optimization comes first and why transition operations matter.
+
+An intermediate partition is only a conjecture. A difference in a successor may take several rounds to reach its predecessors. The regression in [tests.rs](../gate-codegen/src/tagged/tests.rs) covers an incorrect merge that moves an empty capture from $[2,2)$ to $[0,0)$. Comparing only the expanded text would miss it.
 
 On tagged hosts enumerate the whole alphabet initially. Even the byte classes of the original route DFA can be too coarse. For `^/(a)?[ab]*$` the first `a` and `b` can lead to identical residual route languages while group 1 participates only on `a`. Group byte columns only after proving equality of destination **and** transfer for every relevant row.
 
@@ -342,12 +366,12 @@ Keep [the current prefix trie](../gate-codegen/src/plan.rs) as a second finite c
 
 With `^(/ap/)(.*)$` on `/ap/x`, group 1 is `[0,4)` and group 2 is `[4,5)`. With `^(/ap/.*)$` the output spans the handoff. With `^(/ap)(/.*)$` the crossing slash itself records boundary 3. All three must agree in every backend.
 
-Both backends consume the same checked graph.
+Both backends consume the same graph. Each step consumes one byte and applies its parallel transfer exactly once before the destination can return. Both use [the same Rust tuple assignment](../gate-codegen/src/tagged/emit.rs). Only copies from the same physical slot can be omitted. A clear must write zero even when that slot was previously unused.
 
-- **Native branches.** Compare destination and transfer when grouping arms. Read all changed sources into temporaries before committing any dependent writes. Apply the incoming transfer before inlining a terminal finish.
-- **Tables.** Intern transfers and finish recipes. Each byte-class cell contains a checked destination and program ID. Class equality includes both fields for every row. A scratch bank implements simultaneous assignment. An omitted assignment is legal only if the same physical slot already holds the required value. A newly live unset slot must actually be cleared.
-- **Crossing.** Execute the crossing edge once on the native side. Pass the full original path, the absolute next index, the reached table row and its live bank. The [current plain emitter](../gate-codegen/src/emit.rs) passes a suffix and can encode a terminal route ID in a cell. Both shortcuts lose information required by tagged hosts.
-- **Validation.** Decode branch groups, class maps, table cells, projections and finish recipes against the graph. Symbolically execute each lowered copy program on distinct source names and compare the whole live destination tuple. Validate source bounds, destination arities, group counts, program indices, start row and all EOF recipes before emission. Keep the existing plain emitter when $P(q_0)$ is empty.
+- Native branches group by the complete edge. A self-edge can repeat the current block after executing its assignment. This local loop still consumes every byte. A terminal shortcut additionally requires an identity loop on every byte.
+- [Packed tables](../gate-codegen/src/tagged/emit/table.rs) store pairs of destination addresses and program IDs in a little-endian byte literal. Each row ends with an EOF cell. Addresses below the cell count identify row starts. Higher addresses identify finish recipes. Program zero denotes an identity on the destination slots. All other programs dispatch to generated assignments. The byte width is fixed per host. Decoding the table requires no runtime file.
+- On a handoff, the native branch executes the crossing transfer, then passes the full path, absolute next index, destination address and bank to the table. A finish address can return immediately with the updated bank.
+- The compiler reconstructs the native column map, decodes every packed cell and checks the symbolic destination tuple. Compiling and executing the emitted Rust separately tests the formatting and dispatch code. The composing-transfer fixture exercises all $16^3$ triples of simultaneous two-cell assignments twice, covering native execution and handoff histories.
 
 ## 9. Gate integration and cost
 
@@ -365,7 +389,7 @@ O\left(1+m+\sum_{j=1}^m a_j+k\right),
 \text{storage } O(R+k).
 $$
 
-If a backend initializes a whole host-sized bank per call, add $O(R)$ work. A compact optional offset can use zero for missing and $i+1$ for a present position, with checked representability. At 256 registers, two banks of 64-bit words occupy 4 KiB before other stack use. No allocation is needed for matching scratch. The output representation can allocate for $k>2$.
+If a backend initializes a whole host-sized bank per call, add $O(R)$ work. A compact optional offset can use zero for missing and $i+1$ for a present position, with checked representability. At 256 registers the bank occupies 2 KiB on a 64-bit target. Temporary values for a parallel assignment can add to the frame. No allocation is needed for matching scratch. The output representation can allocate for $k>2$.
 
 The old selector only pays the capture scan on a winning action using dollars. A tagged host may move offsets on requests that eventually miss or choose a literal. The benefit depends on this mix and on extra scans after the route alone has settled. A small row count is evidence about graph size only.
 
@@ -381,7 +405,9 @@ Preserve existing per-host limits, including 4,096 routes, 65,536 route states, 
 | Output and bank | 256 distinct groups per action, 256 physical live offsets per row |
 | Tagged table plus metadata | 32 MiB including transfers, finish plans, classes and row indices |
 
-Charge checked sizes before allocation, including logical cells **before** compaction, tag copying, interning, bitsets, templates and analysis worklists. An all-pairs matrix can cost more than the graph. If optional register sharing exceeds its analysis budget, retain the unshared correct bank and enforce the same final limits. If a required check or representation exceeds its limit, fail with host, phase, rule if known, observed demand and limit. Recommend table hints only for native code size. Changing the backend cannot cure state explosion. No silent fallback or dropped captures.
+Register sharing and control refinement each borrow at most 20 million work units and 32 MiB from the remaining construction budget. Exhaustion discards the whole speculative result. A failed structural check stops the build. The counters account for selected payloads and work, and exclude allocator overhead and the downstream Rust compiler.
+
+The budget design calls for charging checked sizes before allocation, including logical cells **before** compaction, tag copying, interning, bitsets, templates and analysis worklists. An all-pairs matrix can cost more than the graph. If optional register sharing exceeds its analysis budget, retain the unshared correct bank and enforce the same final limits. If a required check or representation exceeds its limit, fail with host, phase, rule if known, observed demand and limit. Recommend table hints only for native code size. Changing the backend cannot cure state explosion. No silent fallback or dropped captures.
 
 A dense matrix at the simultaneous trial maxima would already cost $65{,}536\cdot256^2$ bytes, or 4 GiB, for a single bank at one byte per pair, even before including the constant. This exceeds the proposed construction budget. Size the analysis from actual per-row arities. Use a checked preflight estimate, demand-driven pairs where appropriate, and separate accounting for analysis of a product graph.
 
@@ -391,7 +417,38 @@ Run local shape, transfer, arity, projection and reduction checks on each build.
 
 The [original interpreter](https://github.com/peigongdsd/gate/issues/12) produced 212 reduced Office rows. With the new state representation the same fixture has 210 route rows, 213 raw tagged rows and 210 reduced tagged rows. Its nine transfer programs need at most three live offset registers.
 
-During initial qualification the reduced machine agreed with the locked regex oracle on 966 Office paths and 143,706 synthetic cases. The all-length checker also passed on those fixtures. The three generated Rust backends agreed on the Office corpus. Short literal-only requests on a tagged host can still cost more than the original route-only lookup. See Section 9 for the cost model.
+The reduced machine agreed with the locked regex oracle on 966 Office paths and 143,706 synthetic cases. The all-length checker passed on those fixtures. All three generated backends agreed on the Office corpus. An independent small-machine enumeration compared a backward equation checker with forward rank normalization on 524,800 unordered pairs of 1,024 machines. Every reported difference replayed on the original machines.
+
+A separate grammar sweep combined 12 left operands, 10 right operands, seven repetition choices and four contexts. The 3,360 patterns exercised alternation, nullable loops, search, anchors, case folding and capture aliases. On 394 inputs per pattern the selector agreed with the public regex API and the [Thompson PikeVM](https://docs.rs/regex-automata/0.4.19/regex_automata/nfa/thompson/pikevm/struct.PikeVM.html) on 1,323,840 decisions and 4,320,516 requested groups. All 918,194 successful expansions agreed with the library. These engines share implementation components. This comparison supplements the graph checks and leaves the locked library's behavior as a premise.
+
+The additional grammar, stress and timing experiments are separate from the routine workspace tests. Their results describe the local qualification run.
+
+### Local comparison with v0.4.0
+
+The following measurements apply to a synthetic eight-rule host on x86-64 Linux with Rust 1.99.1, optimization level 3, thin LTO and a single code generation unit. The comparison uses the v0.4.0 selector with its ASCII check and second capture search, and the tagged selector with checked spans. Both consume the route ID and requested group lengths. Disabling every template produced byte-identical plain selector bodies on this fixture for all three backends.
+
+Each column gives **nanoseconds per selection**, rounded to the nearest nanosecond. The benchmark alternated execution order on one CPU. It discarded a warmup and took the median of 11 batch averages, then the median over three processes. Other builds ran concurrently. These results characterize this fixture only.
+
+| Request | v0.4.0 native | Tagged native | v0.4.0 mixed | Tagged mixed | v0.4.0 table | Tagged table |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exact `/api/health` | 25 | 39 | 22 | 46 | 27 | 67 |
+| Short miss | 29 | 17 | 15 | 17 | 24 | 32 |
+| `/api/name/1234`, two groups | 183 | 52 | 175 | 62 | 181 | 105 |
+| Greedy split with a 4 KiB component | 52,340 | 2,675 | 52,119 | 9,657 | 52,210 | 9,057 |
+| 4 KiB miss with an unanchored rule | 7,241 | 3,118 | 2,481 | 3,054 | 8,750 | 9,224 |
+
+A host with many short literal requests and few capture hits may therefore spend more time in selection. Keep an eye on this mix when measuring a deployment. A route that settles before the end of a long path can have a very different cost from a greedy split. Proxy throughput, queueing, TLS and upstream latency are outside this measurement.
+
+### Construction and physical limits
+
+The initial reducer spent its entire work budget attempting to merge rows on both stress fixtures below. Preserving the existing route projection leaves no ambiguous rows on the repeat and only two on the mixed host. For each stress fixture the independent backward comparison established equivalence between the raw and optimized graphs on all words over the routing alphabet. Compiled probes separately exercised the generated table code.
+
+| Host | Raw rows | Reduced rows | Charged work | Compiled probes |
+| --- | ---: | ---: | ---: | ---: |
+| `^/(a{1500})$` | 1,503 | 1,503 | 733,341 | 1,551 |
+| 2,048 exact paths plus `^/doc/(.*)$` | 47,357 | 47,357 | 17,999,696 | 4,609 |
+
+On the larger host, a standalone optimized Rust probe with packed cells compiled in 2.67 seconds with a peak resident set of 317 MiB. The earlier tuple emitter took 45.74 seconds and 3,399 MiB on the same fixture. The binary shrank from 12,300,784 to 6,426,984 bytes. The escaped source grew from 9,416,737 to 19,197,918 bytes. The new table encodes the transitions in one byte literal, so the Rust parser builds far fewer syntax nodes. These single-run figures include compiling the probe, excluding generation of its source and the rest of Gate. The emitted syntax tree, binary size, table payload and compiler peak memory are distinct costs.
 
 ### Required examples
 
@@ -422,4 +479,4 @@ Also include nested nullable loops, a bounded repetition, named and numeric alia
 6. **Cost.** Compare release builds with identical inputs and consumed results. Separate plain hosts, mixed misses, literal winners, short and long captures, early suffixes, greedy late splits, unanchored searches and handoffs. Record latency distributions, allocations, stack and request-future size, generated and binary bytes, compile time and peak build memory. Require unchanged plain generation and no unexplained regression. Decide the supported budgets from the measurements.
 7. **Cutover.** Only after parity and cost review, switch dispatch and remove startup capture storage and the second search together. Retain the independent oracle in tests. A revert should restore the previous dispatch without changing Nix configuration.
 
-**Implementation status.** The [compiler](../gate-codegen/src/tagged/mod.rs), [native and table emitters](../gate-codegen/src/tagged/emit.rs) and [test-only checker](../gate-codegen/src/tagged/verify.rs) now follow this construction. The independent all-length check runs on bounded fixtures. Configured hosts run structural checks and concrete comparisons. The measurements in issue #12 still refer to the original interpreter.
+**Implementation status.** The [compiler](../gate-codegen/src/tagged/mod.rs), [native and table emitters](../gate-codegen/src/tagged/emit.rs) and [test-only checker](../gate-codegen/src/tagged/verify.rs) now follow this construction. The independent all-length check runs on bounded fixtures. Configured hosts run structural checks and concrete comparisons. The issue body records the earlier interpreter measurements. The results in Section 10 apply to this implementation.

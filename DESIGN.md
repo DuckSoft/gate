@@ -100,6 +100,12 @@ bank and the absolute cursor across the boundary. Returning early is safe
 when every printable byte loops back without changing any live register.
 The route alone can settle sooner than a greedy capture.
 
+The compiler checks each register projection against every incoming transfer.
+It refines states within the existing route DFA and keeps the last complete
+graph if an optional pass runs out of budget. The two emitters use the
+same generated parallel assignments. Tagged tables pack the destination
+and assignment ID into a byte literal in the executable.
+
 Only the winning spans survive authorization. [Expansion](src/routing/captures.rs)
 interpolates the template once, then replaces `{path}` in the concatenated
 text. Existing action checks and query handling follow. Two spans fit inline.
