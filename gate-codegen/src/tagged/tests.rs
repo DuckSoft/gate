@@ -123,13 +123,13 @@ fn ordered_search_matches_regex_before_and_after_reduction() {
         let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
             .unwrap()
             .unwrap();
-        raw.check(&plans);
+        raw.graph.check(&plans);
         let oracle = |p: &str| {
             re.is_match(p)
                 .then(|| (0, expected(&re, &plans[0].as_ref().unwrap().groups, p)))
         };
         for path in &cases {
-            assert_eq!(run(&raw, path), oracle(path), "raw {pat} on {path:?}");
+            assert_eq!(run(&raw.graph, path), oracle(path), "raw {pat} on {path:?}");
         }
         let graph = reduce::reduce(raw, &mut budget).unwrap();
         graph.check(&plans);
@@ -334,5 +334,65 @@ fn budgets_fail_closed_before_emission() {
         let template_text = (1..=n).map(|k| format!("${k}")).collect::<String>();
         let result = template::compile(&[pattern(&pattern_text)], &[Some(&template_text)]);
         assert_eq!(result.is_ok(), n == 256);
+    }
+}
+
+#[test]
+fn singleton_route_projection_needs_no_refinement() {
+    let rules = [pattern("^/(a{1500})$")];
+    let plans = template::compile(&rules, &[Some("$1")]).unwrap();
+    let mut budget = Budget::new();
+    let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
+        .unwrap()
+        .unwrap();
+    let n = raw.graph.rows.len();
+    let graph = reduce::reduce(raw, &mut budget).unwrap();
+    assert_eq!(n, graph.rows.len());
+    for k in [1499, 1500, 1501] {
+        let p = format!("/{}", "a".repeat(k));
+        assert_eq!(run(&graph, &p), (k == 1500).then_some((0, vec![2, 1502])));
+    }
+}
+
+#[test]
+fn interrupted_refinement_cannot_merge_two_different_empty_captures() {
+    // A and B appear identical until a split separates C and D.
+    // A -> C -> C preserves x. B -> D -> D refreshes it on D's loop.
+    let row = |to, op| Row {
+        count: 1,
+        finish: Finish {
+            winner: Some(0),
+            values: vec![Source::Old(0); 2],
+        },
+        edges: [Edge { to, op }; WIDTH],
+    };
+    let graph = || {
+        let mut root = Row {
+            count: 0,
+            finish: Finish {
+                winner: None,
+                values: vec![],
+            },
+            edges: [Edge { to: 2, op: 1 }; WIDTH],
+        };
+        root.edges[b'a' as usize - FIRST].to = 1;
+        Graph {
+            rows: vec![root, row(3, 0), row(4, 0), row(3, 0), row(4, 1)],
+            ops: vec![Arc::from([Source::Old(0)]), Arc::from([Source::Boundary])],
+        }
+    };
+    for work in [0, 2 * 5 + 4 * (WIDTH + 2), WORK] {
+        let g = control::reduce(
+            graph(),
+            vec![0, 1, 1, 1, 1],
+            &Budget {
+                work,
+                bytes: MEMORY,
+            },
+        );
+        assert_eq!(g.rows.len(), if work == WORK { 4 } else { 5 });
+        // Encoded endpoints are the byte offsets plus one.
+        assert_eq!(run(&g, "bba"), Some((0, vec![3, 3])));
+        assert_eq!(run(&g, "aba"), Some((0, vec![1, 1])));
     }
 }

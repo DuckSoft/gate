@@ -1,9 +1,9 @@
 use super::{
-    limit,
+    build::Raw,
+    control, limit,
     relations::{self, ABSENT, EQUAL, LESS},
-    Budget, Edge, Finish, Graph, Programs, Result, Row, Source, MAX_REGISTERS, WIDTH,
+    Budget, Finish, Graph, Programs, Result, Row, Source, MAX_REGISTERS,
 };
-use std::collections::HashMap;
 
 // Inverse data flow. A register matters iff a finish can read it after
 // following a sequence of copies. Overwrites break the dependency.
@@ -151,55 +151,11 @@ fn share(graph: Graph, budget: &mut Budget) -> Result<Graph> {
     project(graph, &layouts, budget)
 }
 
-fn remap(row: &Row, classes: &[usize]) -> Row {
-    Row {
-        count: row.count,
-        finish: row.finish.clone(),
-        edges: row.edges.map(|e| Edge {
-            op: e.op,
-            to: classes[e.to],
-        }),
-    }
-}
-
-// Programs are interned, so equality of op IDs is structural equality.
-// Stable first occurrence numbering keeps the initial row at zero.
-fn minimize(graph: Graph, budget: &mut Budget) -> Result<Graph> {
-    let mut group = vec![0; graph.rows.len()];
-    loop {
-        budget.spend(graph.rows.len() * WIDTH)?;
-        let mut ids = HashMap::new();
-        let mut reps = Vec::new();
-        let mut new = Vec::new();
-        for (i, row) in graph.rows.iter().enumerate() {
-            new.push(*ids.entry(remap(row, &group)).or_insert_with(|| {
-                reps.push(i);
-                reps.len() - 1
-            }));
-        }
-        if group == new {
-            drop(ids);
-            let rows: Vec<_> = reps
-                .iter()
-                .map(|&i| remap(&graph.rows[i], &group))
-                .collect();
-            for (row, &k) in graph.rows.iter().zip(&group) {
-                assert_eq!(remap(row, &group), rows[k]);
-            }
-            return Ok(Graph {
-                rows,
-                ops: graph.ops,
-            });
-        }
-        group = new;
-    }
-}
-
-pub(super) fn reduce(graph: Graph, budget: &mut Budget) -> Result<Graph> {
-    let compacted = compact(graph, budget)?;
+pub(super) fn reduce(raw: Raw, budget: &mut Budget) -> Result<Graph> {
+    let compacted = compact(raw.graph, budget)?;
     let shared = share(compacted, budget)?;
     if shared.rows.iter().any(|r| r.count > MAX_REGISTERS) {
         return Err(limit("live capture registers", MAX_REGISTERS));
     }
-    minimize(shared, budget)
+    Ok(control::reduce(shared, raw.route, budget))
 }

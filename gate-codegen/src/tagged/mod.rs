@@ -1,6 +1,7 @@
 //! Single-pass selectors. Control is the ordered list of pending instructions,
 //! never the positions or even the participation of their capture groups.
 mod build;
+mod control;
 mod emit;
 mod reduce;
 mod relations;
@@ -148,11 +149,11 @@ pub(super) fn compile(
         return Ok(None);
     }
     let mut budget = Budget::new();
-    let Some(graph) = build::machine(dfa, rules, plans, &mut budget)? else {
+    let Some(raw) = build::machine(dfa, rules, plans, &mut budget)? else {
         return Ok(None);
     };
-    graph.check(plans);
-    let graph = reduce::reduce(graph, &mut budget)?;
+    raw.graph.check(plans);
+    let graph = reduce::reduce(raw, &mut budget)?;
     graph.check(plans);
     emit::render(&graph, hints).map(Some)
 }

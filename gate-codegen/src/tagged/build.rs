@@ -49,12 +49,19 @@ struct Key {
     searches: Vec<Frontier>,
 }
 
+/// Register rewrites preserve row numbering. Keep the route projection
+/// until control reduction, then discard it before backend partitioning.
+pub(super) struct Raw {
+    pub graph: Graph,
+    pub route: Vec<usize>,
+}
+
 pub(super) fn machine(
     dfa: &[State],
     rules: &[Rule<'_>],
     plans: &[Option<Template>],
     budget: &mut Budget,
-) -> Result<Option<Graph>> {
+) -> Result<Option<Raw>> {
     let live = live(dfa, plans, budget)?;
     if live[0].is_empty() {
         return Ok(None);
@@ -171,8 +178,11 @@ pub(super) fn machine(
             assert_eq!(keys[e.to].q, plain.next[b + FIRST]);
         }
     }
-    Ok(Some(Graph {
-        rows,
-        ops: programs.data,
+    Ok(Some(Raw {
+        graph: Graph {
+            rows,
+            ops: programs.data,
+        },
+        route: keys.iter().map(|key| key.q).collect(),
     }))
 }
