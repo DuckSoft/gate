@@ -4,8 +4,10 @@ mod build;
 mod control;
 mod emit;
 mod reduce;
+#[cfg(test)]
 mod relations;
 mod search;
+mod sharing;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -38,6 +40,26 @@ impl Budget {
             bytes: MEMORY,
         }
     }
+    // Optional passes borrow a bounded part of the remaining budget. A
+    // failed trial owns all provisional data and cannot change its input.
+    fn optional<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<Option<T>> {
+        let mut trial = Self {
+            work: self.work.min(20_000_000),
+            bytes: self.bytes.min(32 << 20),
+        };
+        let (work, bytes) = (trial.work, trial.bytes);
+        let result = f(&mut trial);
+        self.work -= work - trial.work;
+        match result {
+            Ok(t) => {
+                self.bytes -= bytes - trial.bytes;
+                Ok(Some(t))
+            }
+            Err(Error::Automaton { .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     fn spend(&mut self, amount: usize) -> Result<()> {
         self.work = self
             .work

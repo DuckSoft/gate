@@ -124,6 +124,7 @@ fn ordered_search_matches_regex_before_and_after_reduction() {
             .unwrap()
             .unwrap();
         raw.graph.check(&plans);
+        sharing::compare(&raw.graph);
         let oracle = |p: &str| {
             re.is_match(p)
                 .then(|| (0, expected(&re, &plans[0].as_ref().unwrap().groups, p)))
@@ -193,6 +194,7 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
         .unwrap();
+    sharing::compare(&raw.graph);
     let reduced = reduce::reduce(raw, &mut budget).unwrap();
     verify::check(&reduced, &rules, &plans).unwrap();
     let regexes: Vec<_> = rules
@@ -385,11 +387,12 @@ fn interrupted_refinement_cannot_merge_two_different_empty_captures() {
         let g = control::reduce(
             graph(),
             vec![0, 1, 1, 1, 1],
-            &Budget {
+            &mut Budget {
                 work,
                 bytes: MEMORY,
             },
-        );
+        )
+        .unwrap();
         assert_eq!(g.rows.len(), if work == WORK { 4 } else { 5 });
         // Encoded endpoints are the byte offsets plus one.
         assert_eq!(run(&g, "bba"), Some((0, vec![3, 3])));

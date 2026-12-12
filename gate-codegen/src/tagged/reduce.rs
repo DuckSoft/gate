@@ -1,13 +1,15 @@
 use super::{
-    build::Raw,
-    control, limit,
-    relations::{self, ABSENT, EQUAL, LESS},
-    Budget, Finish, Graph, Programs, Result, Row, Source, MAX_REGISTERS,
+    build::Raw, control, limit, sharing, Budget, Finish, Graph, Programs, Result, Row, Source,
+    MAX_REGISTERS,
 };
 
 // Inverse data flow. A register matters iff a finish can read it after
 // following a sequence of copies. Overwrites break the dependency.
 fn live(graph: &Graph, budget: &mut Budget) -> Result<Vec<Vec<bool>>> {
+    budget.reserve(
+        graph.rows.len()
+            * (size_of::<Layout>() + size_of::<Vec<bool>>() + size_of::<Vec<(usize, usize)>>()),
+    )?;
     let mut inputs = vec![vec![]; graph.rows.len()];
     let mut used = vec![];
     let mut pending = vec![];
@@ -26,6 +28,7 @@ fn live(graph: &Graph, budget: &mut Budget) -> Result<Vec<Vec<bool>>> {
         edges.sort_unstable();
         for (j, e) in edges.iter().enumerate() {
             if j == 0 || edges[j - 1] != *e {
+                budget.reserve(size_of::<(usize, usize)>())?;
                 inputs[e.to].push((i, e.op));
             }
         }
@@ -59,27 +62,42 @@ impl Layout {
     }
 }
 
-fn project(graph: Graph, layout: &[Layout], budget: &mut Budget) -> Result<Graph> {
+// A layout is a certificate. Interpreting the new row through read[]
+// must recover every retained old cell, including non-representatives.
+// Pull each obligation back across the edge and compare symbolic operands
+// in the source bank. There is no dependency on the analysis that proposed
+// the layout. Simultaneous assignment makes this an induction on prefixes.
+fn check_edge(src: &Layout, dst: &Layout, old: &[Source], new: &[Source]) {
+    assert_eq!(old.len(), dst.read.len());
+    assert_eq!(new.len(), dst.keep.len());
+    for (value, slot) in old.iter().zip(&dst.read) {
+        let actual = match *slot {
+            None => continue,
+            Some(Source::Unset) => Source::Unset,
+            Some(Source::Old(k)) => new[k],
+            Some(Source::Boundary) => unreachable!("a saved offset cannot be fresh"),
+        };
+        assert_eq!(src.rename(*value), actual, "invalid register projection");
+    }
+}
+
+fn project(graph: &Graph, layout: &[Layout], budget: &mut Budget) -> Result<Graph> {
     let mut programs = Programs::default();
-    let mut rows = vec![];
-    for (i, row) in graph.rows.into_iter().enumerate() {
+    let mut rows = Vec::with_capacity(graph.rows.len());
+    for (i, row) in graph.rows.iter().enumerate() {
         let src = &layout[i];
         let finish = Finish {
             winner: row.finish.winner,
-            values: row
-                .finish
-                .values
-                .into_iter()
-                .map(|x| src.rename(x))
-                .collect(),
+            values: row.finish.values.iter().map(|&x| src.rename(x)).collect(),
         };
         let mut edges = row.edges;
         for e in &mut edges {
             let old = &graph.ops[e.op];
-            let keep = &layout[e.to].keep;
-            budget.spend(keep.len())?;
-            let values = keep.iter().map(|&k| src.rename(old[k])).collect();
+            let dst = &layout[e.to];
+            budget.spend(old.len() + dst.keep.len())?;
+            let values = dst.keep.iter().map(|&k| src.rename(old[k])).collect();
             e.op = programs.intern(values, budget)?;
+            check_edge(src, dst, old, &programs.data[e.op]);
         }
         rows.push(Row {
             count: src.keep.len(),
@@ -105,57 +123,60 @@ fn compact(graph: Graph, budget: &mut Budget) -> Result<Graph> {
         }
         layouts.push(l);
     }
-    project(graph, &layouts, budget)
+    project(&graph, &layouts, budget)
 }
 
-fn share(graph: Graph, budget: &mut Budget) -> Result<Graph> {
-    // Optional optimization. Limit pair analysis independently so a large
-    // matrix never prevents generation of a correct unshared selector.
-    let mut trial = Budget {
-        bytes: budget.bytes.min(32 << 20),
-        work: budget.work.min(20_000_000),
-    };
-    let initial = trial.work;
-    let result = relations::analyze(&graph, &mut trial);
-    budget.spend(initial - trial.work)?;
-    let Ok(facts) = result else { return Ok(graph) };
-    let mut layouts = vec![];
-    for (row, f) in graph.rows.iter().zip(&facts) {
-        for pair in row.finish.values.as_chunks::<2>().0 {
-            assert_eq!(
-                f.read(pair[0], pair[1]) & !(ABSENT | LESS | EQUAL),
-                0,
-                "invalid group boundaries"
-            );
-        }
+fn share(graph: &Graph, trial: &mut Budget) -> Result<Option<Graph>> {
+    let facts = sharing::analyze(graph, trial)?;
+    if facts.iter().all(|p| p.iter().copied().eq(1..=p.len())) {
+        return Ok(None);
+    }
+    trial.reserve(graph.rows.len() * size_of::<Layout>())?;
+    let mut layouts = Vec::with_capacity(graph.rows.len());
+    for classes in facts {
+        trial.reserve(classes.len() * (size_of::<Option<Source>>() + size_of::<usize>()))?;
         let mut l = Layout::default();
-        for k in 0..row.count {
-            let x = Source::Old(k);
-            let value = if f.read(x, x) == ABSENT {
-                Source::Unset
-            } else if let Some(i) = l
-                .keep
-                .iter()
-                .position(|&prev| f.read(x, Source::Old(prev)) & !(ABSENT | EQUAL) == 0)
-            {
-                Source::Old(i)
-            } else {
-                l.keep.push(k);
-                Source::Old(l.keep.len() - 1)
-            };
-            l.read.push(Some(value));
+        for (i, class) in classes.into_iter().enumerate() {
+            // Classes are dense in order of first occurrence.
+            if class > l.keep.len() {
+                l.keep.push(i);
+            }
+            l.read.push(Some(match class {
+                0 => Source::Unset,
+                k => Source::Old(k - 1),
+            }));
         }
         layouts.push(l);
     }
-    drop(facts);
-    project(graph, &layouts, budget)
+    project(graph, &layouts, trial).map(Some)
 }
 
 pub(super) fn reduce(raw: Raw, budget: &mut Budget) -> Result<Graph> {
     let compacted = compact(raw.graph, budget)?;
-    let shared = share(compacted, budget)?;
+    let shared = budget
+        .optional(|trial| share(&compacted, trial))?
+        .flatten()
+        .unwrap_or(compacted);
     if shared.rows.iter().any(|r| r.count > MAX_REGISTERS) {
         return Err(limit("live capture registers", MAX_REGISTERS));
     }
-    Ok(control::reduce(shared, raw.route, budget))
+    control::reduce(shared, raw.route, budget)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Source::*;
+
+    #[test]
+    #[should_panic(expected = "invalid register projection")]
+    fn projection_checks_nonrepresentative_cells() {
+        let src = Layout::default();
+        let dst = Layout {
+            read: vec![Some(Old(0)), Some(Old(0))],
+            keep: vec![0],
+        };
+        // Reading cell zero alone would hide the stale second endpoint.
+        check_edge(&src, &dst, &[Boundary, Unset], &[Boundary]);
+    }
 }

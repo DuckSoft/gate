@@ -90,15 +90,11 @@ fn quotient(graph: Graph, group: &[usize]) -> Graph {
     }
 }
 
-pub(super) fn reduce(graph: Graph, route: Vec<usize>, remaining: &Budget) -> Graph {
-    let mut trial = Budget {
-        work: remaining.work.min(20_000_000),
-        bytes: remaining.bytes.min(32 << 20),
-    };
-    // Exhaustion can only abandon this optional reduction. In particular,
-    // the provisional partition is never itself a valid fallback.
-    match refine(&graph.rows, route, &mut trial) {
-        Ok(group) if group.iter().enumerate().any(|(i, &k)| i != k) => quotient(graph, &group),
+pub(super) fn reduce(graph: Graph, route: Vec<usize>, budget: &mut Budget) -> Result<Graph> {
+    // A tentative partition is never itself a valid fallback.
+    let group = budget.optional(|trial| refine(&graph.rows, route, trial))?;
+    Ok(match group {
+        Some(group) if group.iter().enumerate().any(|(i, &k)| i != k) => quotient(graph, &group),
         _ => graph,
-    }
+    })
 }
