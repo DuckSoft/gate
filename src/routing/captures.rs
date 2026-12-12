@@ -6,7 +6,9 @@ use anyhow::{ensure, Result};
 type Span = (usize, usize);
 
 pub(super) enum Spans {
-    Inline([Span; 2], usize),
+    Empty,
+    One(Span),
+    Two([Span; 2]),
     Many(Box<[Span]>),
 }
 
@@ -14,16 +16,18 @@ impl Spans {
     #[allow(dead_code)] // Instantiated by generated hosts.
     pub(super) fn new(values: &[Span]) -> Self {
         match values {
-            [] => Self::Inline([(0, 0); 2], 0),
-            [a] => Self::Inline([*a, (0, 0)], 1),
-            [a, b] => Self::Inline([*a, *b], 2),
+            [] => Self::Empty,
+            [a] => Self::One(*a),
+            [a, b] => Self::Two([*a, *b]),
             many => Self::Many(many.into()),
         }
     }
 
     fn values(&self) -> &[Span] {
         match self {
-            Self::Inline(v, n) => &v[..*n],
+            Self::Empty => &[],
+            Self::One(v) => std::slice::from_ref(v),
+            Self::Two(v) => v,
             Self::Many(v) => v,
         }
     }
