@@ -8,8 +8,8 @@ mod model;
 #[path = "src/site.rs"]
 mod site;
 
-use gate_codegen::{Kind, Rule};
-use model::RouteMatch;
+use gate_codegen::{Kind, Piece, Rule};
+use model::{Action, ProxyPath, RouteMatch};
 use std::{env, fmt::Write, fs, path::PathBuf};
 
 fn main() {
@@ -23,8 +23,6 @@ fn main() {
 fn generate(site: &model::Site, filename: &str) {
     let mut source = String::new();
     let mut selectors = Vec::new();
-    // Acyclic sites can specialize the dispatch loop to a single pass.
-    // Keep the same end-of-input template for accepting and rejecting states.
     for (i, host) in site.hosts.iter().enumerate() {
         let rules: Vec<_> = host
             .routes
@@ -40,16 +38,52 @@ fn generate(site: &model::Site, filename: &str) {
             })
             .collect();
         let prefixes = host.table_prefixes;
+        let templates = host
+            .routes
+            .iter()
+            .map(|r| match &r.action {
+                Action::File(file) => Some(file.relative),
+                Action::Redirect { target, .. } => Some(*target),
+                Action::Proxy {
+                    path: ProxyPath::Rewrite(t),
+                    ..
+                } => Some(*t),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
         // Every host gets a compiled selector. There is no runtime fallback:
         // a host that can't compile fails the build with an explanation.
-        match gate_codegen::compile(&rules, prefixes) {
-            Ok(body) => {
+        match gate_codegen::compile_host(&rules, &templates, prefixes) {
+            Ok(compiled) => {
+                let body = if compiled.tagged {
+                    compiled.body
+                } else {
+                    format!("fn plain(path:&[u8])->Option<RouteId>{{ {} }}\nplain(path).map(|id| (id,Spans::new(&[])))",compiled.body)
+                };
                 writeln!(
                     source,
-                    "#[allow(unused_mut, clippy::never_loop, clippy::question_mark)]\nfn host_{i}(path: &[u8]) -> Option<RouteId> {{\n{body}}}"
+                    "#[allow(unused_mut, unused_variables, unused_assignments, clippy::never_loop, clippy::question_mark)]\nfn host_{i}(path: &[u8]) -> Option<(RouteId,Spans)> {{\n{body}}}"
                 )
                 .unwrap();
-                selectors.push(format!("host_{i}"));
+                let mut plans = String::new();
+                if compiled.plans.iter().any(Option::is_some) {
+                    for plan in compiled.plans {
+                        if let Some(t) = plan {
+                            plans.push_str("Some(&[");
+                            for piece in t.pieces {
+                                match piece {
+                                    Piece::Text(s) => write!(plans, "Piece::Text({s:?}),"),
+                                    Piece::Group(k) => write!(plans, "Piece::Group({k}),"),
+                                }
+                                .unwrap();
+                            }
+                            plans.push_str("]),");
+                        } else {
+                            plans.push_str("None,");
+                        }
+                    }
+                }
+                selectors.push(format!("Selector {{ run:host_{i}, plans:&[{plans}] }}"));
             }
             Err(e) => {
                 eprintln!("{}", gate_codegen::explain(host.name, &rules, prefixes, &e));

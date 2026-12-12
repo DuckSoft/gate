@@ -2,7 +2,7 @@ mod request;
 use crate::{
     auth::{self, Auth, Identity},
     model::*,
-    routing::ListenerHosts,
+    routing::{canon, CanonicalPath, Captures, ListenerHosts},
     site::SITE,
 };
 use async_trait::async_trait;
@@ -82,40 +82,6 @@ impl Context {
 
 fn invalid() -> Box<pingora::Error> {
     pingora::Error::new(ErrorType::HTTPStatus(400))
-}
-fn canon(path: &str) -> Option<String> {
-    if !path.starts_with('/') || path.contains("//") {
-        return None;
-    }
-    let mut out = Vec::with_capacity(path.len());
-    let mut bytes = path.bytes();
-    while let Some(c) = bytes.next() {
-        if c == b'%' {
-            let h = (bytes.next()? as char).to_digit(16)?;
-            let l = (bytes.next()? as char).to_digit(16)?;
-            let v = (h * 16 + l) as u8;
-            if v < 32 || v == 127 || matches!(v, b'%' | b'/' | b'\\') {
-                return None;
-            }
-            if v.is_ascii_alphanumeric() || b"-._~".contains(&v) {
-                out.push(v)
-            } else {
-                out.extend(format!("%{v:02X}").bytes())
-            }
-        } else if c >= 128 {
-            // Clients should percent-encode non-ASCII bytes. Encode raw ones
-            // here so that routing and upstreams only ever see ASCII paths.
-            out.extend(format!("%{c:02X}").bytes())
-        } else {
-            if matches!(c, b'\\' | b'?' | b'#') || c <= 32 || c == 127 {
-                return None;
-            }
-            out.push(c)
-        }
-    }
-    let s = String::from_utf8(out).ok()?;
-    debug_assert!(s.is_ascii());
-    (!s.split('/').any(|x| x == "." || x == "..")).then_some(s)
 }
 
 // Check the expanded path before appending the untouched request query.

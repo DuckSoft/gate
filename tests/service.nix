@@ -68,6 +68,8 @@ pkgs.testers.runNixOSTest {
           { regex = "^/docs/special/([a-z]+)$"; redirect.target = "/first/$1"; }
           { regex = "^/docs/special/"; returnStatus = 409; }
           { regex = "^/(ap|api)(/item)?$"; redirect.target = "/picked/$1$2"; }
+          { regex = "^(/docs/cache.*)(/.*)$"; redirect.target = "/split$1"; }
+          { regex = "^/docs/(?P<product>[a-z]+)/([0-9]+)(/detail)?$"; redirect.target = "/item/$product/$2$3"; }
         ];
         locations."/health" = {
           match = "exact";
@@ -84,7 +86,11 @@ pkgs.testers.runNixOSTest {
         listeners = [ "test" ];
         access = "public";
         routing.tablePrefixes = [ "/" ];
-        patterns = [ { regex = "^/only$"; returnStatus = 204; } ];
+        patterns = [
+          { regex = "^/only$"; returnStatus = 204; }
+          { regex = "^/choose/(abc|a)"; redirect.target = "/saved/$1"; }
+          { regex = "^/escaped$"; redirect.target = "/literal/$$1"; }
+        ];
       };
       virtualHosts."words.test" = {
         publicOrigin = "http://words.test:8099";
@@ -138,6 +144,13 @@ pkgs.testers.runNixOSTest {
     query = "?tag=one&tag=two&empty=&q=a%26b"
     location = edge.succeed(base + "/ap/item'" + query + "' -o /dev/null -w '%header{location}'")
     assert location == "/picked/ap/item" + query, location
+    for path, target in [
+        ("/docs/cache/a/b.json", "/split/docs/cache/a"),
+        ("/docs/staples/314", "/item/staples/314"),
+        ("/docs/staples/314/detail", "/item/staples/314/detail"),
+    ]:
+        location = edge.succeed(base + path + "'" + query + "' -o /dev/null -w '%header{location}'")
+        assert location == target + query, location
     assert edge.succeed(base + "/api/other -o /dev/null -w '%{http_code}'") == "410"
     assert edge.succeed(base + "/ap/other -o /dev/null -w '%{http_code}'") == "404"
     words = "curl -sS -H 'Host: words.test:8099' -o /dev/null -w '%{http_code}' http://127.0.0.1:8099"
@@ -150,6 +163,8 @@ pkgs.testers.runNixOSTest {
     patterns = "curl -sS -H 'Host: PATTERNS.test:8099' -o /dev/null -w '%{http_code}' http://127.0.0.1:8099"
     assert edge.succeed(patterns + "/only") == "204"
     assert edge.succeed(patterns + "/health") == "404"
+    for path, target in [("/choose/abx", "/saved/a"), ("/choose/abc", "/saved/abc"), ("/escaped", "/literal/$1")]:
+        assert edge.succeed(patterns + path + " -w '%header{location}'") == target
     other = "curl -sS -o /dev/null -w '%{http_code}' http://192.0.2.10:8101/"
     assert edge.succeed(other + " -H 'Host: other.test:8101'") == "204"
     assert edge.succeed(other + " -H 'Host: edge.test:8099'") == "421"

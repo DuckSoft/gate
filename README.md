@@ -311,8 +311,9 @@ flowchart TD
 - **Nix evaluation** merges declarations from every module, resolves references
   to upstreams, policies and certificates, and rejects invalid values.
 - **The route compiler** turns each host's locations, patterns and exclusions
-  into a deterministic automaton and checks it against the original rules. It
-  emits the automaton as native Rust branches, or as a transition table for the
+  into a deterministic automaton. When a rewrite, redirect or file path uses
+  regex captures, the same pass that selects the route records the required
+  byte ranges. Gate emits native Rust branches, or a transition table for the
   subtrees listed in `routing.tablePrefixes`. A host that cannot compile fails
   the build with a message naming the fix.
 - **Cargo** compiles the site tables and the selectors together with Pingora

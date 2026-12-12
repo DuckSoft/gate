@@ -186,6 +186,11 @@
       locations."/inspect".proxyTo = "app";
       patterns = [
         {
+          regex = "^/admin-view/([a-z]+)$";
+          access = "admin";
+          redirect.target = "/inspect/$1";
+        }
+        {
           regex = "^/rewrite/([a-z]+)$";
           access = "public";
           proxyTo = "app";

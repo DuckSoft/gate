@@ -32,6 +32,7 @@ pkgs.testers.runNixOSTest {
         assert edge.succeed(c + " --http3-only " + base + "/api") == "verified-operator"
         assert edge.succeed(c + " --http3-only -o /dev/null -w '%{http_code}' " + base + "/admin") == "403"
     assert status("/admin") == "403"
+    assert status("/admin-view/report") == "403"
     edge.wait_for_open_port(9445)
     # Step through the shared callback and verify the ticket's host, browser and single-use binding.
     import shlex

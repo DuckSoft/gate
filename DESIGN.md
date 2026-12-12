@@ -17,8 +17,8 @@ A NixOS configuration chooses the listeners, applications and access policies of
 | Merge declarations and validate references | [NixOS module](nix/module.nix) | Each route selects one action. A host can use several policies for one native provider or use forward authentication. Aliases must be unique on each listener. |
 | Render configuration as data | [Site renderer](nix/render.nix) and [Rust syntax helpers](nix/rust.nix) | Attribute sets render in key order. Lists retain declaration order. Configuration strings pass through one Rust literal encoder that preserves Nix store references. |
 | Define the compiled representation | [Rust model](src/model.rs) | Enum variants carry the data for a match, an action, or an authentication backend. The compiler checks the handlers and the CLI inventory against these variants. |
-| Compile paths | [Build script](build.rs) and [route compiler](gate-codegen/src/lib.rs) | Cargo reads the same typed site as the binary and generates one Rust selector per host. Each selector returns a host-local route ID or a miss. A host that cannot compile fails the build with an explanation. |
-| Prepare runtime values | [Routing](src/routing.rs) | Gate parses networks and origins, prepares HTTP/3 advertisements and compiles capture regexes once before serving requests. |
+| Compile paths | [Build script](build.rs) and [route compiler](gate-codegen/src/lib.rs) | Cargo reads the same typed site as the binary and generates one Rust selector per host. The selector returns a miss or a host-local route ID with any needed capture spans. A host that cannot compile fails the build with an explanation. |
+| Prepare runtime values | [Routing](src/routing.rs) | Gate parses networks and origins and prepares HTTP/3 advertisements. Regex compilation and replacement parsing happen at build time. |
 
 Nix emits each named table in key order and resolves references to typed IDs in that table. Each listener maps canonical hostnames and aliases to host IDs. Shared callback paths map to provider IDs within their host. IDs can change between builds, so Gate keeps them out of persistent session records.
 
@@ -82,12 +82,29 @@ state and still need different code. At a handoff the table starts in the
 state already reached by the entire path so far. The compiler verifies
 that minimization and splitting preserve the initial state, every
 end-of-input answer and every ASCII transition under the corresponding
-state maps. Both [emitters](gate-codegen/src/emit.rs) use that checked graph.
+state maps. Hosts without reachable capture references use the
+[plain emitter](gate-codegen/src/emit.rs).
 
-The selected route still owns the action and access policy. When its
-template uses a dollar expansion, Gate extracts captures with the winning
-regex on the complete path. If that match fails, the request fails instead
-of moving to a lower-priority route.
+### Single-pass captures
+
+When a regex rewrite, redirect or relative file path reads capture groups,
+the [tagged compiler](gate-codegen/src/tagged/mod.rs) augments the host DFA
+with ordered Thompson searches. Gate's route order determines the winner.
+Within one pattern, Rust's leftmost-first order determines the submatches.
+At each boundary, only patterns that could win on some suffix need tracking.
+
+The resulting selector traverses the canonical path once. It records
+absolute offsets in a stack-local register bank. An edge reads the previous
+bank before writing the next one. A native-to-table transition carries the
+bank and the absolute cursor across the boundary. Returning early is safe
+when every printable byte loops back without changing any live register.
+The route alone can settle sooner than a greedy capture.
+
+Only the winning spans survive authorization. [Expansion](src/routing/captures.rs)
+interpolates the template once, then replaces `{path}` in the concatenated
+text. Existing action checks and query handling follow. Two spans fit inline.
+Larger outputs allocate once. The [specification](docs/tdfa-spec.md) gives
+the construction, proof assumptions and finite verification procedure.
 
 `gate describe` prints `routing native`, or `routing table` followed by the
 host's table prefixes.
@@ -102,6 +119,7 @@ a table.
 | The table exceeds 4 Mi cells | No. Reduce or split the host's routes. |
 | More than 65,536 DFA states, or the NFA or subset construction budget | No. A table encodes the same automaton. Unanchored patterns are the usual cause. |
 | More than 4,096 routes on one host | No. Split the host's routes. |
+| Tagged state, construction or register budget | No. Simplify competing patterns or split the host. Gate allows up to 256 live registers and 256 distinct group references per action. |
 | Word boundaries (`\b`, `\B`) | No. Spell the boundary out, for example `^/word(?:[^A-Za-z0-9_]\|$)`. |
 | Invalid regex, or a non-ASCII pattern | No. Fix the pattern. |
 

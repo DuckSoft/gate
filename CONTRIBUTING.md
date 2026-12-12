@@ -35,7 +35,10 @@ For a quicker iteration, build a single check, for example
 For a quick compiler check, run `cargo test --locked -p gate-codegen`.
 It compiles and runs the Rust emitted for the same routes natively, with
 some table prefixes and as a whole-host table, then compares each result with
-the reference matcher.
+the reference matcher. The capture tests compare exact byte ranges,
+including empty and absent groups. A separate finite check pairs the reduced
+machine with each rule's independent search and checks precedence and
+endpoint equality for every input length on its fixtures.
 Use `cargo test --locked --workspace` for both Rust crates.
 
 The VM tests use local fixtures. No production certificates, DNS credentials or

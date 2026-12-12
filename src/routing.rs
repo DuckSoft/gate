@@ -1,15 +1,24 @@
 // The generated site owns the indexes. Only parsed values such as HTTP
-// headers, regexes and IP networks need runtime storage.
+// headers and IP networks need runtime storage.
+mod captures;
+mod path;
+#[cfg(test)]
+use crate::model::RouteMatch;
 use crate::model::{
-    Action, AuthBackend, Host, HostId, Listener, Provider, Route, RouteId, RouteMatch, Site, Text,
+    Action, AuthBackend, Host, HostId, Listener, Provider, Route, RouteId, Site, Text,
 };
 use anyhow::{ensure, Context, Result};
+pub(crate) use captures::Captures;
+use captures::Selector;
+#[allow(unused_imports)] // Used by generated selectors when the site has templates.
+use captures::{Piece, Spans};
 use http::HeaderValue;
-use regex::{Captures, Regex};
+pub(crate) use path::{canon, CanonicalPath};
+#[cfg(test)]
+use regex::Regex;
 use std::net::IpAddr;
 
 use crate::site::SITE;
-type Selector = fn(&[u8]) -> Option<RouteId>;
 include!(concat!(env!("OUT_DIR"), "/selectors.rs"));
 
 /// Describe how a host's selector was compiled: `native`, or `table` with
@@ -144,15 +153,11 @@ fn validate_headers(r: &Route) -> Result<()> {
 
 pub struct RouteTable {
     pub login_provider: Option<&'static Provider>,
-    // Indexed by route ID. Present only for regex routes whose action
-    // templates expand captures.
-    captures: Box<[Option<Regex>]>,
     selector: Selector,
 }
 
 impl RouteTable {
     fn new(site: &'static Site, host: &'static Host, selector: Selector) -> Result<Self> {
-        let mut captures = Vec::with_capacity(host.routes.len());
         let mut login_provider = None;
         for route in host.routes {
             validate_headers(route).with_context(|| format!("headers for {}", route.path))?;
@@ -176,51 +181,23 @@ impl RouteTable {
                     login_provider = Some(&site.providers[provider.0]);
                 }
             }
-            captures.push(if route.matcher == RouteMatch::Regex {
-                // Compile every pattern so the runtime regex engine accepts it.
-                let regex = Regex::new(route.path)?;
-                uses_captures(route).then_some(regex)
-            } else {
-                None
-            });
         }
+        ensure!(
+            selector.plans.is_empty() || selector.plans.len() == host.routes.len(),
+            "compiled template count does not match site"
+        );
         Ok(Self {
             login_provider,
-            captures: captures.into_boxed_slice(),
             selector,
         })
     }
 
-    pub fn select<'p>(&self, path: &'p str) -> Result<Option<(RouteId, Option<Captures<'p>>)>> {
-        // canon() percent-encodes every non-ASCII byte before routing.
-        ensure!(path.is_ascii(), "non-ASCII path after canonicalization");
-        let Some(id) = (self.selector)(path.as_bytes()) else {
+    pub fn select<'p>(&self, path: &'p CanonicalPath) -> Result<Option<(RouteId, Captures<'p>)>> {
+        let Some((id, spans)) = (self.selector.run)(path.as_bytes()) else {
             return Ok(None);
         };
-        // Capture only for a template that uses the winner's full-path match.
-        let captures = match &self.captures[id.0 as usize] {
-            Some(regex) => Some(
-                regex
-                    .captures(path)
-                    .context("compiled selector disagrees with capture matcher")?,
-            ),
-            None => None,
-        };
-        Ok(Some((id, captures)))
-    }
-}
-
-fn uses_captures(route: &Route) -> bool {
-    // Include $0, named references and escaped dollars in the expansion path.
-    match &route.action {
-        Action::Return(_) => false,
-        Action::File(file) => file.relative.contains('$'),
-        Action::Redirect { target, .. } => target.contains('$'),
-        Action::Proxy {
-            path: crate::model::ProxyPath::Rewrite(template),
-            ..
-        } => template.contains('$'),
-        Action::Proxy { .. } => false,
+        let plan = self.selector.plans.get(id.0 as usize).copied().flatten();
+        Ok(Some((id, Captures::new(path, plan, spans)?)))
     }
 }
 
@@ -298,12 +275,41 @@ fn check_site(site: &'static Site, selectors: &[Selector]) -> Result<()> {
         {
             for suffix in ["", "/", "i", "/item", "-x", "%C3%A9"] {
                 let path = format!("{}{suffix}", encode(prefix));
+                let input = CanonicalPath::checked(&path);
+                let selected = table.select(&input)?;
                 assert_eq!(
-                    table.select(&path)?.map(|(id, _)| id),
+                    selected.as_ref().map(|(id, _)| *id),
                     reference(host, &path),
                     "host {} path {path:?}",
                     host.name
                 );
+                if let Some((id, captures)) = selected {
+                    let route = host.route(id);
+                    let template = match &route.action {
+                        Action::File(f) => f.relative,
+                        Action::Redirect { target, .. } => target,
+                        Action::Proxy {
+                            path: crate::model::ProxyPath::Rewrite(t),
+                            ..
+                        } => t,
+                        _ => continue,
+                    };
+                    let mut expected = String::new();
+                    if route.matcher == RouteMatch::Regex {
+                        Regex::new(route.path)?
+                            .captures(&path)
+                            .unwrap()
+                            .expand(template, &mut expected);
+                    } else {
+                        expected.push_str(template);
+                    }
+                    assert_eq!(
+                        captures.expand(template),
+                        expected.replace("{path}", &path),
+                        "host {} template {template:?} path {path:?}",
+                        host.name
+                    );
+                }
             }
         }
     }
@@ -318,7 +324,10 @@ fn check_site(site: &'static Site, selectors: &[Selector]) -> Result<()> {
 
 #[cfg(test)]
 pub(crate) mod fixture {
-    use super::{check_site, ListenerHosts, Result, RouteId, RouteTable, Selector};
+    use super::{
+        check_site, CanonicalPath, ListenerHosts, Piece, Result, RouteId, RouteTable, Selector,
+        Spans,
+    };
     include!("fixture.rs");
     include!(concat!(env!("OUT_DIR"), "/fixture_selectors.rs"));
 
@@ -340,10 +349,16 @@ pub(crate) mod fixture {
             ("/apis", 0),
             ("/caf%C3%A9/menu", 4),
         ] {
-            assert_eq!(table.select(path)?.unwrap().0, RouteId(expected), "{path}");
+            assert_eq!(
+                table.select(&CanonicalPath::checked(path))?.unwrap().0,
+                RouteId(expected),
+                "{path}"
+            );
         }
-        let (_, captures) = table.select("/api/123")?.unwrap();
-        assert_eq!(&captures.unwrap()[1], "123");
+        let input = CanonicalPath::checked("/api/123");
+        let (_, captures) = table.select(&input)?.unwrap();
+        assert_eq!(captures.get(0), Some("123"));
+        assert_eq!(captures.expand("/items/$1"), "/items/123");
         Ok(())
     }
 }

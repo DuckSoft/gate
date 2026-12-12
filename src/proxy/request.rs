@@ -6,7 +6,7 @@ struct BoundRequest {
     id: HostId,
     authority: Authority,
     port: u16,
-    path: String,
+    path: CanonicalPath,
     suffix: String,
     safe: bool,
     redirect: bool,
@@ -15,7 +15,7 @@ struct BoundRequest {
 struct RoutedRequest<'a> {
     request: &'a BoundRequest,
     route: &'static Route,
-    caps: Option<regex::Captures<'a>>,
+    caps: Captures<'a>,
     peer: Option<std::net::IpAddr>,
 }
 
@@ -83,12 +83,8 @@ fn check_headers(r: &Route, expected: &str, headers: &HeaderMap) -> std::result:
 
 // The selected literal has already matched the canonical path. Only a
 // user-supplied rewrite can introduce new path syntax to canonicalize.
-fn upstream_target(
-    transform: ProxyPath,
-    path: &str,
-    suffix: &str,
-    caps: &Option<regex::Captures<'_>>,
-) -> Option<String> {
+fn upstream_target(transform: ProxyPath, suffix: &str, caps: &Captures<'_>) -> Option<String> {
+    let path = caps.path();
     let mut target = match transform {
         ProxyPath::Preserve => path.to_owned(),
         ProxyPath::Strip(len) => {
@@ -99,7 +95,7 @@ fn upstream_target(
                 format!("/{rest}")
             }
         }
-        ProxyPath::Rewrite(template) => canon(&crate::routes::expand(template, caps, path))?,
+        ProxyPath::Rewrite(template) => canon(&caps.expand(template))?.into_string(),
     };
     target.push_str(suffix);
     Some(target)
@@ -113,7 +109,7 @@ impl Gateway {
         };
         ctx.host = Some(bound.id);
         let h = bound.host;
-        let path = bound.path.as_str();
+        let path: &str = &bound.path;
         if bound.redirect {
             if !bound.safe && !h.redirect_unsafe {
                 return reply(s, 403, &[], "").await;
@@ -146,7 +142,7 @@ impl Gateway {
                 None => reply(s, 404, &[], "").await,
             };
         }
-        let Some((route, caps)) = routes.select(path).map_err(|e| {
+        let Some((route, caps)) = routes.select(&bound.path).map_err(|e| {
             log::error!("route selection for {}: {e}", h.name);
             pingora::Error::new(ErrorType::InternalError)
         })?
@@ -433,7 +429,6 @@ impl Gateway {
             ..
         } = routed;
         let BoundRequest {
-            ref path,
             ref suffix,
             ref authority,
             port,
@@ -441,7 +436,7 @@ impl Gateway {
         } = *request;
         let (pool, transform) = match &r.action {
             Action::File(file) => {
-                let relative = crate::routes::expand(file.relative, &caps, path);
+                let relative = caps.expand(file.relative);
                 return self.rules.file(s, file, r.res_headers, relative).await;
             }
             Action::Redirect {
@@ -449,7 +444,7 @@ impl Gateway {
                 target,
                 status,
             } => {
-                let expanded = crate::routes::expand(target, &caps, path);
+                let expanded = caps.expand(target);
                 let Some(url) = redirect_location(origin, &expanded, suffix) else {
                     return reply(s, 400, &[], "").await;
                 };
@@ -458,7 +453,7 @@ impl Gateway {
             Action::Return(status) => return reply(s, *status, r.res_headers, "").await,
             Action::Proxy { pool, path } => (*pool, *path),
         };
-        let Some(target) = upstream_target(transform, path, suffix, &caps) else {
+        let Some(target) = upstream_target(transform, suffix, &caps) else {
             return reply(s, 400, &[], "").await;
         };
         ctx.target = target;
@@ -519,7 +514,7 @@ mod tests {
             (ProxyPath::strip("/api/"), "/api/sub", "/sub"),
             (ProxyPath::Rewrite("/item/{path}"), "/a", ""),
         ] {
-            let target = upstream_target(transform, path, suffix, &None);
+            let target = upstream_target(transform, suffix, &Captures::literal(path));
             if expected.is_empty() {
                 assert!(target.is_none());
             } else {

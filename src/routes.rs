@@ -4,7 +4,6 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use md5::{Digest, Md5};
 use pingora::utils::tls::WrappedX509;
 use pingora::{http::ResponseHeader, proxy::Session};
-use regex::Captures;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -116,15 +115,6 @@ impl Rules {
             Ok(())
         }
     }
-}
-pub fn expand(template: &str, caps: &Option<Captures<'_>>, path: &str) -> String {
-    let mut result = String::new();
-    if let Some(c) = caps {
-        c.expand(template, &mut result)
-    } else {
-        result = template.to_owned()
-    }
-    result.replace("{path}", path)
 }
 impl Rules {
     pub async fn file(
