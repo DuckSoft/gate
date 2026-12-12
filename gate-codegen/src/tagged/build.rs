@@ -1,0 +1,178 @@
+use super::{
+    limit,
+    search::{Frontier, Tracker},
+    Budget, Edge, Error, Finish, Graph, Programs, Result, Row, Rule, State, Template, FIRST,
+    MAX_STATES, WIDTH,
+};
+use std::{collections::HashMap, sync::Arc};
+
+// Reverse reachability computes the least fixed point of the set of
+// capture-using winners over all suffixes. On a forward edge it only shrinks.
+fn live(dfa: &[State], plans: &[Option<Template>], budget: &mut Budget) -> Result<Vec<Vec<usize>>> {
+    let mut pred = vec![Vec::new(); dfa.len()];
+    let mut ends = vec![Vec::new(); plans.len()];
+    for (i, q) in dfa.iter().enumerate() {
+        if let Some(id) = q.winner {
+            ends[id as usize].push(i);
+        }
+        let mut dest = q.next[FIRST..FIRST + WIDTH].to_vec();
+        dest.sort_unstable();
+        dest.dedup();
+        budget.reserve(dest.len() * size_of::<usize>())?;
+        for j in dest {
+            pred[j].push(i);
+        }
+    }
+    let mut sets = vec![Vec::new(); dfa.len()];
+    for (id, mut todo) in ends.into_iter().enumerate() {
+        if plans[id].as_ref().is_none_or(|t| t.groups.is_empty()) {
+            continue;
+        }
+        while let Some(q) = todo.pop() {
+            if sets[q].last() == Some(&id) {
+                continue;
+            }
+            budget.reserve(size_of::<usize>())?;
+            budget.spend(1 + pred[q].len())?;
+            sets[q].push(id);
+            todo.extend_from_slice(&pred[q]);
+        }
+    }
+    Ok(sets)
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct Key {
+    q: usize,
+    start: bool,
+    // Indexed by the live pattern list of q.
+    searches: Vec<Frontier>,
+}
+
+pub(super) fn machine(
+    dfa: &[State],
+    rules: &[Rule<'_>],
+    plans: &[Option<Template>],
+    budget: &mut Budget,
+) -> Result<Option<Graph>> {
+    let live = live(dfa, plans, budget)?;
+    if live[0].is_empty() {
+        return Ok(None);
+    }
+    let mut trackers = HashMap::new();
+    let mut memory = 0;
+    for &r in &live[0] {
+        let tracker = Tracker::new(r, rules[r].path, plans[r].as_ref().unwrap())?;
+        memory += tracker.nfa.memory_usage();
+        if memory > 64 << 20 {
+            return Err(limit("retained capture NFA bytes", 64 << 20));
+        }
+        trackers.insert(r, tracker);
+    }
+    let root = Arc::new(Key {
+        q: 0,
+        start: true,
+        searches: vec![Frontier::default(); live[0].len()],
+    });
+    let mut keys = vec![root.clone()];
+    let mut ids = HashMap::from([(root, 0)]);
+    let mut rows = vec![];
+    let mut programs = Programs::default();
+    while rows.len() < keys.len() {
+        let key = keys[rows.len()].clone();
+        let q = &dfa[key.q];
+        let mut count = 0;
+        let mut finish = Finish {
+            winner: q.winner,
+            values: vec![],
+        };
+        let mut bases = Vec::new();
+        for (&r, search) in live[key.q].iter().zip(&key.searches) {
+            let t = &trackers[&r];
+            bases.push(count);
+            if q.winner == Some(r as u32) {
+                let (end, values) = t.advance(search, count, key.start, None, budget)?;
+                if !end.saved {
+                    return Err(Error::Invalid {
+                        rule: Some(r),
+                        message: "capture search disagrees with the route DFA at EOF".into(),
+                    });
+                }
+                finish.values = values;
+            }
+            count += t.cells(search);
+        }
+        let mut edges = [Edge::default(); WIDTH];
+        for (b, edge) in edges.iter_mut().enumerate() {
+            let byte = b + FIRST;
+            let next = q.next[byte];
+            let mut searches = Vec::with_capacity(live[next].len());
+            let mut transfer = Vec::new();
+            let mut i = 0;
+            budget.spend(1 + live[key.q].len())?;
+            for &r in &live[next] {
+                // Both lists are sorted in declaration order.
+                while live[key.q][i] != r {
+                    i += 1;
+                }
+                let (f, values) = trackers[&r].advance(
+                    &key.searches[i],
+                    bases[i],
+                    key.start,
+                    Some(byte as u8),
+                    budget,
+                )?;
+                if (transfer.len() + values.len()) * size_of::<super::Source>() > 32 << 20 {
+                    return Err(limit("tagged transition bytes", 32 << 20));
+                }
+                searches.push(f);
+                transfer.extend(values);
+            }
+            let dst = Key {
+                q: next,
+                start: false,
+                searches,
+            };
+            let op = programs.intern(transfer, budget)?;
+            let to = if let Some(&id) = ids.get(&dst) {
+                id
+            } else {
+                let id = keys.len();
+                if id >= MAX_STATES {
+                    return Err(limit("tagged DFA states", MAX_STATES));
+                }
+                budget.reserve(
+                    size_of::<Row>() * 2
+                        + dst.searches.len() * size_of::<Frontier>()
+                        + dst
+                            .searches
+                            .iter()
+                            .map(|s| size_of_val(s.pending.as_slice()))
+                            .sum::<usize>(),
+                )?;
+                let dst = Arc::new(dst);
+                keys.push(dst.clone());
+                ids.insert(dst, id);
+                id
+            };
+            *edge = Edge { to, op };
+        }
+        rows.push(Row {
+            count,
+            finish,
+            edges,
+        });
+    }
+    // Check the route projection, including all byte columns before grouping.
+    for (key, row) in keys.iter().zip(&rows) {
+        let plain = &dfa[key.q];
+        assert_eq!(row.finish.winner, plain.winner);
+        for (b, e) in row.edges.iter().enumerate() {
+            assert_eq!(keys[e.to].q, plain.next[b + FIRST]);
+        }
+    }
+    Ok(Some(Graph {
+        rows,
+        ops: programs.data,
+    }))
+}

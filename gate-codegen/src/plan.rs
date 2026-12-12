@@ -3,7 +3,7 @@
 use super::{automaton, encode, Error, Result, State, MAX_STATES};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Stage {
     Tracking(usize),
     Native,
@@ -89,39 +89,73 @@ pub(super) struct Plan {
     pub table: Vec<bool>,
 }
 
+// Only control is lifted into the product. Tagged transfers and finishes
+// stay indexed by the original row, including on a crossing edge.
+pub(super) struct Location<const N: usize> {
+    pub base: usize,
+    pub table: bool,
+    pub next: [usize; N],
+}
+
+pub(super) fn partition<const N: usize>(
+    prefixes: &[&str],
+    first: usize,
+    step: impl Fn(usize, usize) -> usize,
+) -> Result<Vec<Location<N>>> {
+    let trie = Trie::build(prefixes)?;
+    let root = (0, Stage::at(&trie, 0));
+    let mut keys = vec![root];
+    let mut ids = BTreeMap::from([(root, 0)]);
+    let mut states = Vec::new();
+    while states.len() < keys.len() {
+        let (q, stage) = keys[states.len()];
+        let mut row = Location {
+            base: q,
+            table: stage == Stage::Table,
+            next: [0; N],
+        };
+        for (b, target) in row.next.iter_mut().enumerate() {
+            let pair = (step(q, b), stage.step(&trie, (first + b) as u8));
+            *target = *ids.entry(pair).or_insert_with(|| {
+                keys.push(pair);
+                keys.len() - 1
+            });
+        }
+        if keys.len() > MAX_STATES * 3 {
+            return Err(Error::Automaton {
+                budget: "partition states",
+                limit: MAX_STATES * 3,
+            });
+        }
+        states.push(row);
+    }
+    for (i, loc) in states.iter().enumerate() {
+        for (b, &to) in loc.next.iter().enumerate() {
+            assert_eq!(
+                keys[to],
+                (step(loc.base, b), keys[i].1.step(&trie, (first + b) as u8))
+            );
+        }
+    }
+    Ok(states)
+}
+
 impl Plan {
     pub fn new(dfa: &[State], prefixes: &[&str]) -> Result<Self> {
-        let trie = Trie::build(prefixes)?;
-        let root = (0, Stage::at(&trie, 0));
-        let mut keys = vec![root];
-        let mut ids = BTreeMap::from([(root, 0)]);
-        let mut states = Vec::new();
-        while states.len() < keys.len() {
-            let (q, stage) = keys[states.len()];
-            let mut row = dfa[q].clone();
-            for (b, target) in row.next.iter_mut().enumerate() {
-                let pair = (*target, stage.step(&trie, b as u8));
-                *target = *ids.entry(pair).or_insert_with(|| {
-                    keys.push(pair);
-                    keys.len() - 1
-                });
-            }
-            if keys.len() > MAX_STATES * 3 {
-                return Err(Error::Automaton {
-                    budget: "partition states",
-                    limit: MAX_STATES * 3,
-                });
-            }
-            states.push(row);
-        }
-        // Projection back to the original machine must preserve every
-        // transition and end-of-input answer, including across a handoff.
+        let locations = partition(prefixes, 0, |q, b| dfa[q].next[b])?;
+        let states = locations
+            .iter()
+            .map(|loc| State {
+                winner: dfa[loc.base].winner,
+                next: loc.next,
+            })
+            .collect::<Vec<_>>();
         automaton::verify(
             &states,
             dfa,
-            &keys.iter().map(|&(q, _)| q).collect::<Vec<_>>(),
+            &locations.iter().map(|loc| loc.base).collect::<Vec<_>>(),
         );
-        let table = keys.iter().map(|&(_, s)| s == Stage::Table).collect();
+        let table = locations.iter().map(|loc| loc.table).collect();
         Ok(Self { states, table })
     }
 }

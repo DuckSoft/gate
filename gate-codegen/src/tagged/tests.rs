@@ -1,0 +1,338 @@
+use super::*;
+use crate::{compile_host, machine as routes, template, tests::reference, Kind::*};
+use regex::Regex as Re;
+use std::{fmt::Write, fs, process::Command};
+
+fn pattern(s: &str) -> Rule<'_> {
+    Rule {
+        kind: Regex,
+        path: s,
+        exclude: &[],
+    }
+}
+
+fn run(graph: &Graph, path: &str) -> Option<(u32, Vec<usize>)> {
+    let mut s = 0;
+    let mut regs = vec![];
+    let apply = |op: &[Source], bank: &[usize], boundary: usize| {
+        op.iter()
+            .map(|v| match *v {
+                Source::Old(i) => bank[i],
+                Source::Unset => 0,
+                Source::Boundary => boundary + 1,
+            })
+            .collect::<Vec<_>>()
+    };
+    for (i, b) in path.bytes().enumerate() {
+        if graph.terminal(s) {
+            break;
+        }
+        let e = graph.rows[s].edges[b as usize - FIRST];
+        regs = apply(&graph.ops[e.op], &regs, i);
+        s = e.to;
+    }
+    let finish = &graph.rows[s].finish;
+    Some((finish.winner?, apply(&finish.values, &regs, path.len())))
+}
+
+fn inputs() -> Vec<String> {
+    fn extend(cases: &mut Vec<String>, prefix: String, n: usize) {
+        cases.push(prefix.clone());
+        if n > 0 {
+            for suffix in ["a", "b", "/"] {
+                extend(cases, format!("{prefix}{suffix}"), n - 1);
+            }
+        }
+    }
+    let mut cases = vec![String::new()];
+    extend(&mut cases, "/".into(), 6);
+    for s in [
+        "/abc",
+        "/abx",
+        "/ap",
+        "/ap/",
+        "/ap/x",
+        "/api/x",
+        "/api/pass",
+        "/cache/files/a/b.json",
+        "/v12/doc/x",
+        "/%C3%A9",
+        "/zzabq",
+        "/foo/bar",
+        "/xyz",
+        "/AbA",
+        "/123",
+        "/doc/",
+        "/a$1",
+        "/ababbb",
+    ] {
+        cases.push(s.into());
+    }
+    cases.push(format!("/v9/doc/{}", "x".repeat(8192)));
+    cases
+}
+
+fn expected(re: &Re, groups: &[usize], path: &str) -> Vec<usize> {
+    let captures = re.captures(path).unwrap();
+    groups
+        .iter()
+        .flat_map(|&g| {
+            captures
+                .get(g)
+                .map_or([0, 0], |m| [m.start() + 1, m.end() + 1])
+        })
+        .collect()
+}
+
+#[test]
+fn ordered_search_matches_regex_before_and_after_reduction() {
+    let cases = inputs();
+    for pat in [
+        "^/(a)?(b*)$",
+        "^/(a*?)(a*)$",
+        "^/(a*)(a*)$",
+        "^/(?:a(b)?)+$",
+        "(ab)",
+        "$",
+        "^()$",
+        "^/(abc|a)",
+        "^/(a|abc)",
+        "^/(?:x(a)|y(b))/.*$",
+        "^/(a)?[ab]*$",
+        "(a*)(b+)?",
+        "(a?)*",
+        "((a*)*?)b",
+        "(a|()|b)*",
+        "((a|b){1,3})+?",
+        "(?i)^(/cache/files.*)(/.*)",
+        "^/v[0-9]+(/doc/.*)",
+        "(?m:^(/.+?)$)",
+        "(?Rm)^(/.*)$",
+        "(?P<id>a*)/(.*)",
+        r"(\w+?)(?:/|$)",
+        "(?:ab|(a+?))+(b*)",
+        "^(a)?$",
+        "((a?)*)",
+        "(a|b)*?(a|$)",
+        "b(a?)|a(ab)",
+    ] {
+        let re = Re::new(pat).unwrap();
+        let rules = [pattern(pat)];
+        let plans = template::compile(&rules, &[Some("$0$1$2$3$4")]).unwrap();
+        let mut budget = Budget::new();
+        let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
+            .unwrap()
+            .unwrap();
+        raw.check(&plans);
+        let oracle = |p: &str| {
+            re.is_match(p)
+                .then(|| (0, expected(&re, &plans[0].as_ref().unwrap().groups, p)))
+        };
+        for path in &cases {
+            assert_eq!(run(&raw, path), oracle(path), "raw {pat} on {path:?}");
+        }
+        let graph = reduce::reduce(raw, &mut budget).unwrap();
+        graph.check(&plans);
+        assert_eq!(verify::check(&graph, &rules, &plans), Ok(()), "{pat}");
+        for path in &cases {
+            assert_eq!(run(&graph, path), oracle(path), "reduced {pat} on {path:?}");
+        }
+    }
+}
+
+#[test]
+fn replacement_only_or_unreachable_keeps_plain_body() {
+    let rules = [pattern(".*"), pattern("^/(a)$")];
+    let c = compile_host(&rules, &[Some("$$1$no"), Some("$1")], &[]).unwrap();
+    assert!(!c.tagged);
+    assert_eq!(c.body, crate::compile(&rules, &[]).unwrap());
+    assert!(c.plans[0].as_ref().unwrap().groups.is_empty());
+    assert!(compile_host(&rules, &[], &[]).is_err());
+}
+
+#[test]
+fn emitted_backends_preserve_absolute_ranges_and_priority() {
+    let rules = [
+        Rule {
+            kind: Prefix,
+            path: "/",
+            exclude: &["/xyz"],
+        },
+        Rule {
+            kind: Exact,
+            path: "/ab",
+            exclude: &[],
+        },
+        Rule {
+            exclude: &["/abc"],
+            ..pattern("^/(a)[b-z]*$")
+        },
+        pattern(r"^(/ap)(/.*)$"),
+        pattern(r"^/(?:ap|api)/(?P<item>.*)$"),
+        pattern("(?i)^(/cache/files.*)(/.*)"),
+        pattern("^/v[0-9]+(/doc/.*)"),
+        pattern("b(a?)"),
+        pattern("a"),
+        pattern("^/(a)?(/?)(a*)$"),
+    ];
+    let templates = [
+        None,
+        None,
+        Some("$0$1"),
+        Some("$2$1$0"),
+        Some("$item$0"),
+        Some("$1"),
+        Some("$1"),
+        Some("$1$0"),
+        Some("$0"),
+        Some("$1$2$3"),
+    ];
+    let select = reference(&rules);
+    let plans = template::compile(&rules, &templates).unwrap();
+    let mut budget = Budget::new();
+    let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
+        .unwrap()
+        .unwrap();
+    let reduced = reduce::reduce(raw, &mut budget).unwrap();
+    verify::check(&reduced, &rules, &plans).unwrap();
+    let regexes: Vec<_> = rules
+        .iter()
+        .map(|r| (r.kind == Regex).then(|| Re::new(r.path).unwrap()))
+        .collect();
+    let mut cases = String::new();
+    for path in inputs() {
+        let (id, spans) = select(&path).map_or((-1, vec![]), |id| {
+            let k = id as usize;
+            let offsets = plans[k].as_ref().map_or(vec![], |p| {
+                expected(regexes[k].as_ref().unwrap(), &p.groups, &path)
+            });
+            (id as i64, offsets)
+        });
+        writeln!(cases, "{id} {spans:?}\t{path}").unwrap();
+    }
+    let mut src = String::from(
+        r#"
+        struct RouteId(u32);
+        struct Spans(Vec<usize>);
+        impl Spans {fn new(pairs:&[(usize,usize)])->Self{Self(pairs.iter().flat_map(|&(a,b)|[a,b]).collect())}}
+    "#,
+    );
+    for (name, hints) in [
+        ("native", &[][..]),
+        ("mixed", &["/ap", "/cache", "/ap/nested"][..]),
+        ("table_only", &["/"][..]),
+    ] {
+        let c = compile_host(&rules, &templates, hints).unwrap();
+        assert!(c.tagged);
+        assert_eq!(
+            c.body,
+            compile_host(&rules, &templates, hints).unwrap().body
+        );
+        writeln!(
+            src,
+            "fn {name}(path:&[u8])->Option<(RouteId,Spans)>{{ {} }}",
+            c.body
+        )
+        .unwrap();
+    }
+    src.push_str(
+        r#"
+        fn main(){
+            for case in include_str!("cases").lines() {
+                let (expected,path)=case.split_once('\t').unwrap();
+                for f in [native,mixed,table_only] {
+                    let (id,v)=f(path.as_bytes()).map_or((-1,vec![]),|(id,s)|(id.0 as i64,s.0));
+                    assert_eq!(format!("{id} {v:?}"),expected,"{path}");
+                }
+            }
+        }
+    "#,
+    );
+    let dir = std::env::temp_dir().join(format!("gate-tdfa-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("probe.rs"), src).unwrap();
+    fs::write(dir.join("cases"), cases).unwrap();
+    assert!(Command::new("rustc")
+        .current_dir(&dir)
+        .args(["--edition=2021", "probe.rs"])
+        .status()
+        .unwrap()
+        .success());
+    assert!(Command::new(dir.join("probe")).status().unwrap().success());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn checker_finds_observable_faults_and_returns_real_witnesses() {
+    let rules = [pattern("(?i)^(/cache/files.*)(/.*)")];
+    let plans = template::compile(&rules, &[Some("$1")]).unwrap();
+    let mut budget = Budget::new();
+    let g = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
+        .unwrap()
+        .unwrap();
+    let mut g = reduce::reduce(g, &mut budget).unwrap();
+    let s = b"/cache/files/"
+        .iter()
+        .fold(0, |s, &b| g.rows[s].edges[b as usize - FIRST].to);
+    assert!(!g.terminal(s));
+    let original = g.rows[s].clone();
+    let original_op = g.ops.len();
+    let re = Re::new(r"(?i)^(/cache/files.*)(/.*)").unwrap();
+    for fault in 0..4 {
+        g.rows[s] = original.clone();
+        g.ops.truncate(original_op);
+        match fault {
+            0 => g.rows[s].finish.values[1] = g.rows[s].finish.values[0],
+            1 => g.rows[s].finish.winner = None,
+            2 => {
+                // A premature return is equivalent to freezing the bank.
+                g.ops.push((0..g.rows[s].count).map(Source::Old).collect());
+                g.rows[s].edges.fill(Edge {
+                    to: s,
+                    op: original_op,
+                });
+            }
+            _ => {
+                let e = &mut g.rows[s].edges[b'a' as usize - FIRST];
+                let mut op = g.ops[e.op].to_vec();
+                op.fill(Source::Boundary);
+                g.ops.push(op.into());
+                e.op = original_op;
+            }
+        }
+        let p = verify::check(&g, &rules, &plans).unwrap_err();
+        assert_ne!(
+            run(&g, &p),
+            Some((0, expected(&re, &[1], &p))),
+            "fault {fault}, {p}"
+        );
+    }
+}
+
+#[test]
+fn budgets_fail_closed_before_emission() {
+    let rules = [pattern("^/(a)?b+$")];
+    let plans = template::compile(&rules, &[Some("$1")]).unwrap();
+    let dfa = routes(&rules).unwrap();
+    for mut budget in [
+        Budget {
+            bytes: 1,
+            work: WORK,
+        },
+        Budget {
+            bytes: MEMORY,
+            work: 1,
+        },
+    ] {
+        assert!(matches!(
+            build::machine(&dfa, &rules, &plans, &mut budget),
+            Err(Error::Automaton { .. })
+        ));
+    }
+    for n in [256, 257] {
+        let pattern_text = "(a)".repeat(n);
+        let template_text = (1..=n).map(|k| format!("${k}")).collect::<String>();
+        let result = template::compile(&[pattern(&pattern_text)], &[Some(&template_text)]);
+        assert_eq!(result.is_ok(), n == 256);
+    }
+}

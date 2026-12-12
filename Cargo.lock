@@ -1185,6 +1185,7 @@ name = "gate-codegen"
 version = "0.4.0"
 dependencies = [
  "regex",
+ "regex-automata",
  "regex-syntax",
 ]
 

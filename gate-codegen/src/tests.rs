@@ -12,7 +12,7 @@ fn rule(kind: super::Kind, path: &str) -> Rule<'_> {
 
 // A deliberately simple reference. It shares neither the NFA lowering nor
 // the compiler's priority sort and evaluates the original regexes directly.
-fn reference<'a>(rules: &'a [Rule<'a>]) -> impl Fn(&str) -> Option<u32> + 'a {
+pub(crate) fn reference<'a>(rules: &'a [Rule<'a>]) -> impl Fn(&str) -> Option<u32> + 'a {
     let regexes: Vec<_> = rules
         .iter()
         .map(|r| (r.kind == Regex).then(|| ReferenceRegex::new(r.path).unwrap()))

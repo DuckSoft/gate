@@ -1,8 +1,12 @@
-//! Compile one host's ASCII path selector. Captures, actions and policies stay
-//! with the original route declaration. Only numeric IDs enter generated Rust.
+//! Compile a host's path selector and any capture-dependent template plans.
+//! The daemon receives numeric route IDs and offsets into the canonical path.
 mod automaton;
 mod emit;
 mod plan;
+mod tagged;
+mod template;
+
+pub use template::{Piece, Template};
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -131,6 +135,35 @@ pub fn compile(rules: &[Rule<'_>], prefixes: &[&str]) -> Result<String> {
     let states = machine(rules)?;
     let plan = plan::Plan::new(&states, prefixes)?;
     emit::render(&plan)
+}
+
+pub struct Compiled {
+    /// Plain bodies return Option<RouteId>. Tagged bodies return the ID and spans.
+    pub body: String,
+    pub tagged: bool,
+    pub plans: Vec<Option<Template>>,
+}
+
+/// Compile the exact action for each rule in original host order. A regex
+/// replacement can require a plan even if it only contains escaped dollars.
+pub fn compile_host(
+    rules: &[Rule<'_>],
+    templates: &[Option<&str>],
+    prefixes: &[&str],
+) -> Result<Compiled> {
+    let states = machine(rules)?;
+    let plans = template::compile(rules, templates)?;
+    let generated = tagged::compile(&states, rules, &plans, prefixes)?;
+    let tagged = generated.is_some();
+    let body = match generated {
+        Some(body) => body,
+        None => emit::render(&plan::Plan::new(&states, prefixes)?)?,
+    };
+    Ok(Compiled {
+        body,
+        tagged,
+        plans,
+    })
 }
 
 /// Explain a compile failure for one virtual host in terms of its NixOS options.

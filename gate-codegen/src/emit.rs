@@ -147,21 +147,7 @@ impl Native<'_> {
         let default = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&default);
         for (dest, keys) in groups {
-            let mut j = 0;
-            while j < keys.len() {
-                if j > 0 {
-                    src.push('|');
-                }
-                let start = keys[j];
-                write!(src, "{start}").unwrap();
-                while j + 1 < keys.len() && keys[j + 1] == keys[j] + 1 {
-                    j += 1;
-                }
-                if keys[j] != start {
-                    write!(src, "..={}", keys[j]).unwrap();
-                }
-                j += 1;
-            }
+            ranges(src, &keys);
             src.push_str(" => {\n");
             self.transition(src, dest, depth)?;
             src.push_str("}\n");
@@ -214,4 +200,22 @@ pub(super) fn render(plan: &Plan) -> Result<String> {
         return Err(too_large(plan));
     }
     Ok(src)
+}
+
+pub(super) fn ranges(src: &mut String, keys: &[usize]) {
+    let mut j = 0;
+    while j < keys.len() {
+        if j > 0 {
+            src.push('|');
+        }
+        let start = keys[j];
+        write!(src, "{start}").unwrap();
+        while j + 1 < keys.len() && keys[j + 1] == keys[j] + 1 {
+            j += 1;
+        }
+        if keys[j] != start {
+            write!(src, "..={}", keys[j]).unwrap();
+        }
+        j += 1;
+    }
 }
