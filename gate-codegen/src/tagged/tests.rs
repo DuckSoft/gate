@@ -212,6 +212,70 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         });
         writeln!(cases, "{id} {spans:?}\t{path}").unwrap();
     }
+    check_emitted("host", &cases, |hints| {
+        let c = compile_host(&rules, &templates, hints).unwrap();
+        assert!(c.tagged);
+        assert_eq!(
+            c.body,
+            compile_host(&rules, &templates, hints).unwrap().body
+        );
+        c.body
+    });
+}
+
+// Every pair of assignments over two old cells, missing, and the current
+// boundary is one byte class. A self-loop exercises simultaneous reads,
+// writes, and unchanged slots with a different register history each time.
+#[test]
+fn emitted_register_programs_compose_across_handoffs() {
+    use Source::*;
+    let operands = [Unset, Boundary, Old(0), Old(1)];
+    let mut ops: Vec<Arc<[Source]>> = vec![Arc::from([Boundary, Unset])];
+    let mut edges = [Edge { to: 1, op: 0 }; WIDTH];
+    for a in operands {
+        for b in operands {
+            let byte = b'a' as usize + ops.len() - 1;
+            edges[byte - FIRST].op = ops.len();
+            ops.push(Arc::from([a, b]));
+        }
+    }
+    let g = Graph {
+        ops,
+        rows: vec![
+            Row {
+                count: 0,
+                finish: Finish {
+                    winner: None,
+                    values: vec![],
+                },
+                edges: [Edge { to: 1, op: 0 }; WIDTH],
+            },
+            Row {
+                count: 2,
+                finish: Finish {
+                    winner: Some(0),
+                    values: vec![Old(0), Old(0), Old(1), Old(1)],
+                },
+                edges,
+            },
+        ],
+    };
+    let mut cases = String::new();
+    for prefix in ["/", "/ap/"] {
+        for a in 'a'..='p' {
+            for b in 'a'..='p' {
+                for c in 'a'..='p' {
+                    let path = format!("{prefix}{a}{b}{c}");
+                    let (id, spans) = run(&g, &path).unwrap();
+                    writeln!(cases, "{id} {spans:?}\t{path}").unwrap();
+                }
+            }
+        }
+    }
+    check_emitted("moves", &cases, |hints| emit::render(&g, hints).unwrap());
+}
+
+fn check_emitted(name: &str, cases: &str, generate: impl Fn(&[&str]) -> String) {
     let mut src = String::from(
         r#"
         struct RouteId(u32);
@@ -224,16 +288,10 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         ("mixed", &["/ap", "/cache", "/ap/nested"][..]),
         ("table_only", &["/"][..]),
     ] {
-        let c = compile_host(&rules, &templates, hints).unwrap();
-        assert!(c.tagged);
-        assert_eq!(
-            c.body,
-            compile_host(&rules, &templates, hints).unwrap().body
-        );
+        let body = generate(hints);
         writeln!(
             src,
-            "fn {name}(path:&[u8])->Option<(RouteId,Spans)>{{ {} }}",
-            c.body
+            "fn {name}(path:&[u8])->Option<(RouteId,Spans)>{{{body}}}"
         )
         .unwrap();
     }
@@ -250,7 +308,7 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         }
     "#,
     );
-    let dir = std::env::temp_dir().join(format!("gate-tdfa-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("gate-tdfa-{name}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("probe.rs"), src).unwrap();
     fs::write(dir.join("cases"), cases).unwrap();

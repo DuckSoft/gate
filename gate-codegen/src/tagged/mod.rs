@@ -130,6 +130,12 @@ struct Graph {
     ops: Vec<Arc<[Source]>>,
 }
 
+// Copying a prefix is also a no-op. The destination arity determines
+// which cells are readable, so a dropped tail is always unobservable.
+fn identity(op: &[Source]) -> bool {
+    op.iter().enumerate().all(|(j, &x)| x == Source::Old(j))
+}
+
 impl Graph {
     fn check(&self, plans: &[Option<Template>]) {
         assert_eq!(self.rows[0].count, 0);
@@ -151,13 +157,10 @@ impl Graph {
     }
 
     fn terminal(&self, s: usize) -> bool {
-        self.rows[s].edges.iter().all(|e| {
-            e.to == s
-                && self.ops[e.op]
-                    .iter()
-                    .enumerate()
-                    .all(|(j, x)| *x == Source::Old(j))
-        })
+        self.rows[s]
+            .edges
+            .iter()
+            .all(|e| e.to == s && identity(&self.ops[e.op]))
     }
 }
 
