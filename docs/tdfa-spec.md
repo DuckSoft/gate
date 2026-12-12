@@ -443,6 +443,27 @@ Each column gives **nanoseconds per selection**, rounded to the nearest nanoseco
 
 A host with many short literal requests and few capture hits may therefore spend more time in selection. Keep an eye on this mix when measuring a deployment. A route that settles before the end of a long path can have a very different cost from a greedy split. Proxy throughput, queueing, TLS and upstream latency are outside this measurement.
 
+### HTTP/2 comparison with v0.4.0
+
+Two four-vCPU NixOS guests each ran four pairs of release builds in alternating order. Both versions used the same generated site. Each executable had the same SHA-256 digest in both guests. The client, upstream and Gate shared the guest. The workload used eight HTTP/2 connections with four streams each and 5,644,800 measured requests across 16 cases, excluding warmups. Other builds ran on the host concurrently.
+
+Each change below is the median of eight within-pair changes. The range gives the smallest and largest observed throughput changes. CPU time comes from the Gate service cgroup. The mixed backend hands off at `/ap` within `/api`.
+
+| Workload | Requests/s change | Observed range | CPU per request change |
+| --- | ---: | ---: | ---: |
+| Plain host, local 204 | +0.8% | −6.6% to +6.5% | −0.4% |
+| Native, exact hit alongside captures | 0.0% | −13.3% to +6.7% | +0.3% |
+| Native, 95% exact hits and 5% captured redirects | +4.9% | −3.2% to +9.5% | −4.7% |
+| Native, two-field redirect | +3.3% | +0.2% to +10.0% | −5.2% |
+| Native, greedy split on a 4 KiB path | +22.8% | +17.0% to +39.0% | −33.6% |
+| Mixed, same split | +21.1% | +17.0% to +35.9% | −31.9% |
+| Whole table, same split | +17.9% | +10.3% to +24.7% | −22.5% |
+| Native, two-field upstream rewrite | +0.1% | −16.3% to +40.4% | +0.3% |
+
+Long captured redirects improved in every pair. Literal hits, long misses and proxied requests varied in both directions. The median per-round p95 of the native split fell from 3.12 to 2.76 ms. Median Gate RSS one second after load was 23.50 MiB in v0.4.0 and 20.61 MiB with tagged selection. These short runs cannot establish long-term memory use.
+
+In a separate instrumented selector run, zero, one and two requested groups required no heap allocations. Three groups required one allocation for the returned spans. Rendering still allocates the output string. In the default development fixture the compiler reported a 4,040-byte request filter future and a 2,616-byte dispatch future in both versions.
+
 ### Construction and physical limits
 
 The initial reducer spent its entire work budget attempting to merge rows on both stress fixtures below. Preserving the existing route projection leaves no ambiguous rows on the repeat and only two on the mixed host. For each stress fixture the independent backward comparison established equivalence between the raw and optimized graphs on all words over the routing alphabet. Compiled probes separately exercised the generated table code.
@@ -453,6 +474,8 @@ The initial reducer spent its entire work budget attempting to merge rows on bot
 | 2,048 exact paths plus `^/doc/(.*)$` | 47,357 | 47,357 | 9,373,652 | 4,609 |
 
 Before the compiler shared byte intervals these fixtures charged 733,341 and 17,999,696 work units respectively. The emitted selectors stayed byte-for-byte identical. The regression suite also checks all $94^2$ two-byte suffixes for a rule where the route is constant and overlapping classes change the winning captures.
+
+An additional sweep varied the position of the service name in two-field patterns, the rule count (8, 32, 128 or 256) and all three backends. All 30 previously accepted selectors stayed byte-identical. The six unanchored cases with 128 or 256 rules now finished within the unchanged work budget. Their compiled selectors passed 11,526 checks. With 256 rules the optimized generator took about 2.1 seconds per backend. Compiling one standalone program containing all three versions with `rustc -O` took 303 seconds and peaked at 946 MiB. Large native matchers can still be expensive to compile.
 
 On the larger host, a standalone optimized Rust probe with packed cells compiled in 2.67 seconds with a peak resident set of 317 MiB. The earlier tuple emitter took 45.74 seconds and 3,399 MiB on the same fixture. The binary shrank from 12,300,784 to 6,426,984 bytes. The escaped source grew from 9,416,737 to 19,197,918 bytes. The new table encodes the transitions in one byte literal, so the Rust parser builds far fewer syntax nodes. These single-run figures include compiling the probe, excluding generation of its source and the rest of Gate. The emitted syntax tree, binary size, table payload and compiler peak memory are distinct costs.
 
