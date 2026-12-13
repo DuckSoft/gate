@@ -489,5 +489,8 @@ pkgs.runCommandCC "gate-render" { nativeBuildInputs = [ pkgs.rustc ]; } ''
   grep -F '/var/lib/gate-tailscale/${node}/fullchain.pem' ${tailConfig.system.build.gateSource}
   rustc --edition=2021 --crate-name render_test ${test} -o render-test
   ./render-test
+  rustc --edition=2021 -Dwarnings --crate-name group_test \
+    ${pkgs.writeText "group-test.rs" (import ./groups.nix { inherit lib; })} -o group-test
+  ./group-test
   touch "$out"
 ''
