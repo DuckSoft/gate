@@ -974,7 +974,7 @@ non-empty string
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.match
 
-Match a literal location exactly or as a path segment prefix\. Patterns always use their regex\.
+Match a literal location exactly or as a path segment prefix\.
 
 *Type:*
 one of “prefix”, “exact”
@@ -1124,7 +1124,7 @@ null
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewritePath
 
-Replace the upstream path, overriding stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
+Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
 
 *Type:*
 null or string
@@ -1318,19 +1318,6 @@ Directory containing the files\. The Gate service must be able to read it\.
 *Type:*
 non-empty string
 
-## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.match
-
-Match a literal location exactly or as a path segment prefix\. Patterns always use their regex\.
-
-*Type:*
-one of “prefix”, “exact”
-
-*Default:*
-
-```nix
-"prefix"
-```
-
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.maxBodyBytes
 
 Maximum request body size in bytes\. Zero disables the route limit\.
@@ -1477,7 +1464,7 @@ null
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewritePath
 
-Replace the upstream path, overriding stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
+Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
 
 *Type:*
 null or string

@@ -134,6 +134,13 @@ For example, `/v1/items?tag=a&tag=b` reaches the upstream as
 `/api/items?tag=a&tag=b`. A redirect to another origin also carries
 the original query. Choose a destination trusted to receive those values.
 
+Only literal locations have a `match` option. Patterns already specify
+`regex`. Remove any `match` field from patterns when upgrading. Use
+`stripPrefix = true;` on literal proxy routes only. To transform a regex
+route, use `rewritePath` with captures. If both settings were present,
+remove `stripPrefix` to retain the previous rewrite. Omit an empty
+`rewritePath` and remove both options from non-proxy actions.
+
 When upgrading, remove any literal query or fragment from `rewritePath`
 and `redirect.target`. Gate rejects such declarations during Nix evaluation.
 If an application needs to add or replace query parameters, handle that in

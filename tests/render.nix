@@ -261,6 +261,11 @@ let
     { services.gate.virtualHosts."render.test".serverAliases = [ "alias.test" ]; }
     { services.gate.virtualHosts."render.test".listeners = [ "missing" ]; }
     { services.gate.virtualHosts."render.test".tls.useACMEHost = "render.test"; }
+    { services.gate.virtualHosts."render.test".patterns = [
+        { regex = "^/api"; match = "exact"; returnStatus = 204; }
+      ];
+    }
+    { services.gate.virtualHosts."render.test".locations."/status".regex = "abc"; }
     { services.gate.virtualHosts."render.test".locations."/status".proxyTo = "first"; }
     { services.gate.virtualHosts."render.test".locations."/missing".proxyTo = "unknown"; }
     { services.gate.virtualHosts."render.test".locations."/bad//path".returnStatus = 204; }
@@ -280,9 +285,9 @@ let
     { services.gate.accessPolicies.native.requireAnyGroup = [ "staff" ]; }
     { services.gate.virtualHosts."render.test".locations."/proxy".access = "other"; }
     { services.gate.virtualHosts."render.test".locations."/empty".redirect.target = ""; }
-    { services.gate.virtualHosts."render.test".locations."/proxy".rewritePath = "/other?foo=bar"; }
-    { services.gate.virtualHosts."render.test".locations."/proxy".rewritePath = "/other#notes"; }
-    { services.gate.virtualHosts."render.test".locations."/proxy".rewritePath = "https://docs.test/"; }
+    { services.gate.virtualHosts."render.test".locations."/rewrite" = { proxyTo = "first"; rewritePath = "/other?foo=bar"; }; }
+    { services.gate.virtualHosts."render.test".locations."/rewrite" = { proxyTo = "first"; rewritePath = "/other#notes"; }; }
+    { services.gate.virtualHosts."render.test".locations."/rewrite" = { proxyTo = "first"; rewritePath = "https://docs.test/"; }; }
     { services.gate.virtualHosts."render.test".locations."/go".redirect.target = "/other?foo=bar"; }
     { services.gate.virtualHosts."render.test".locations."/go".redirect.target = "https://docs.test/#notes"; }
     { services.gate.virtualHosts."render.test".locations."/go".redirect.target = "//docs.test/"; }
@@ -382,6 +387,25 @@ assert builtins.all (pair: rejectsAt "upstreams.first" {
   { old = "keepaliveTimeoutSeconds"; new = "keepaliveTimeout"; }
   { old = "websocketIdleTimeoutSeconds"; new = "websocketIoTimeout"; }
 ];
+assert rejectsAt ''virtualHosts."render.test".locations."/proxy"'' {
+  services.gate.virtualHosts."render.test".locations."/proxy".rewritePath = "/other";
+} "remove stripPrefix";
+assert rejectsAt ''virtualHosts."render.test".locations."/status"'' {
+  services.gate.virtualHosts."render.test".locations."/status".stripPrefix = true;
+} "require proxyTo";
+assert rejectsAt ''virtualHosts."render.test".locations."/rewrite"'' {
+  services.gate.virtualHosts."render.test".locations."/rewrite" = { proxyTo = "first"; rewritePath = ""; };
+} "rewritePath";
+assert rejectsAt ''virtualHosts."render.test".patterns[0]'' {
+  services.gate.virtualHosts."render.test".patterns = lib.mkForce [
+    { regex = "^/prefix"; proxyTo = "first"; stripPrefix = true; }
+  ];
+} "stripPrefix";
+assert rejectsAt ''virtualHosts."render.test".patterns[0]'' {
+  services.gate.virtualHosts."render.test".patterns = lib.mkForce [
+    { regex = "^/redirect"; redirect.target = "/"; rewritePath = "/other"; }
+  ];
+} "require proxyTo";
 # Certificate acquisition and transport can each be used on their own.
 assert valid (lib.recursiveUpdate certOnly { services.tailscale.enable = true; });
 assert valid (change {
