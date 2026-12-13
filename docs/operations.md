@@ -2,6 +2,35 @@
 
 Start with the [complete NixOS example](../README.md#quick-start). The snippets below extend an existing HTTPS host.
 
+## Inspecting Gate
+
+Before switching, run `./result/bin/gate describe` on the
+[configured build](../README.md#quick-start). It prints a digest of the
+generated site, followed by listeners, hosts, routes and access policies.
+It works even when the service is stopped. To inspect the exact timeout
+values, build the generated Rust source for your host.
+
+```sh
+nix build .#nixosConfigurations.web.config.system.build.gateSource -o gate-source
+less gate-source
+```
+
+After switching, use the running executable to check what is active. Run
+these commands as root on the host.
+
+```sh
+systemctl status gate.service
+pid=$(systemctl show gate.service -p MainPID --value)
+/proc/"$pid"/exe describe
+/proc/"$pid"/exe status
+```
+
+Compare the two `describe` digests to check that the running process has the
+site you built. `status` asks the daemon which TLS hosts it has loaded and
+which device bindings are ready. It does not probe upstream applications.
+Use `systemctl reload gate.service` to reload certificates. Changing a
+timeout, policy or route requires a new build and switch.
+
 ## Access logs
 
 Gate logs the configured listener, host, route and HTTP status for each request.
@@ -11,25 +40,32 @@ Use `RUST_LOG` for runtime filtering when access logging is compiled in.
 
 ## Connection timeouts
 
-Set a listener timeout to control how long Gate waits for another client
-request. Set an upstream timeout to control how long Gate waits for the
-application. For example, a dashboard can take three minutes to produce
-its first response byte while Gate releases idle HTTP/1.1 connections after
-30 seconds.
+Start with the defaults. If a timeout needs adjusting, first identify
+which side of Gate is waiting.
+
+- **A client keeps a connection open after a response.** The listener
+  controls how long Gate waits for the next request. Several applications
+  can share that connection.
+- **An application goes quiet during a request.** Set `ioTimeout` on its
+  upstream. This includes waiting for the first response byte and gaps
+  between reads, such as a pause between server-sent events.
+- **Gate keeps an unused connection to the application.** Set the upstream's
+  `keepaliveTimeout` to control how long that socket stays in the pool.
+
+For example, this host waits 30 seconds for the next HTTP/1.x request on
+every listener. Only the dashboard gets three minutes for backend I/O.
 
 ```nix
 services.gate = {
   defaults.listener.http1IdleTimeout = "30s";
-  defaults.upstream.connectTimeout = "3s";
-  listeners.https.http2IdleTimeout = "2m";
   upstreams.dashboard.ioTimeout = "3m";
 };
 ```
 
-Each listener and pool inherits its defaults field by field. An application
-module can override one value without copying the rest. Durations use the
-same syntax as [OIDC sessions](#session-renewal). Use one positive integer
-of up to eight digits without leading zeros followed by `s`, `m`, `h` or `d`.
+Use `services.gate.defaults.listener` and `services.gate.defaults.upstream`
+for host-wide settings. Each named listener or upstream inherits each field
+independently. Durations use the same syntax as [OIDC sessions](#session-renewal).
+Use up to eight digits, starting with 1–9, followed by `s`, `m`, `h` or `d`.
 Nix converts these values to seconds when it generates the site.
 
 | Owner | Option | Default | Applies to |
@@ -41,10 +77,24 @@ Nix converts these values to seconds when it generates the site.
 | Upstream | `keepaliveTimeout` | `"1m"` | Unused connections retained in the backend pool |
 | Upstream | `websocketIoTimeout` | `"1h"` | Backend reads and writes for WebSocket requests |
 
-The listener limits leave active responses and upgraded WebSockets alone.
-The backend I/O limits still apply during a request, so allow for the longest
-quiet interval in a stream. Closing a connection leaves login expiry unchanged.
+An active response can outlast the listener's idle timeout. For example,
+a two-hour download can use the default `ioTimeout` if each backend read
+and write completes within a minute. Closing a socket leaves login expiry
+unchanged. WebSocket frames do not refresh the OIDC session.
 [HTTP/3](#http3-behavior) has a separate 30-second application idle interval.
+
+### Moving from nginx
+
+If you used `proxy_read_timeout` and `proxy_send_timeout` with the same
+value, set `ioTimeout` once on the corresponding upstream. Gate uses one
+value for both directions. If your previous limits differed, choose the
+longest pause you are willing to allow in either direction. The setting
+applies to **every route using that upstream**.
+
+If you raised the nginx limits only for WebSockets, start with just
+`websocket = true;` on the route. Gate uses `websocketIoTimeout` for
+WebSocket upgrade requests and `ioTimeout` for ordinary HTTP requests
+to the same URL. Server-sent events use the ordinary HTTP setting.
 
 ### Migrating integer timeouts
 
@@ -347,7 +397,10 @@ The [design specification](../DESIGN.md) covers compilation, routing, authentica
 | `locations.<path>.signedLink` | Validates an expiring nginx-compatible download signature. File routes can use `file.downloadNameParameter` for an attachment filename. |
 | `locations.<path>.clientNetworks` | Restricts access by the connecting peer's IP. A client-supplied forwarding header cannot grant access. |
 
-Publish a new system generation for routing or authorization changes. Use a certificate reload for renewal. On first boot a TLS host becomes available once its certificate validates. A failed renewal retains the last verified pair until expiry. HTTP is available independently of certificate issuance. A service restart interrupts connections and persistent native sessions remain available for subsequent requests.
+On first boot a TLS host becomes available once its certificate validates.
+A failed renewal retains the last verified pair until expiry. HTTP is available
+independently of certificate issuance. A service restart interrupts connections
+and persistent native sessions remain available for subsequent requests.
 
 ## Security checks and deployment responsibilities
 

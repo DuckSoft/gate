@@ -5,17 +5,17 @@
 [![Built on Pingora](https://img.shields.io/badge/built%20on-Pingora-orange.svg)](https://github.com/cloudflare/pingora)
 [![NixOS module](https://img.shields.io/badge/NixOS-module-5277C3.svg?logo=nixos&logoColor=white)](nix/module.nix)
 
-> A reverse proxy compiled from your NixOS config. Pingora speed, built-in
-> OIDC, routes checked at build time, rollbacks included.
+Gate compiles your NixOS configuration into a [Pingora](https://github.com/cloudflare/pingora)
+reverse proxy with built-in OpenID Connect. It can take the place of nginx
+or httpd on a NixOS host.
 
-Gate replaces nginx or httpd as the reverse proxy on a NixOS host. You declare
-listeners, upstreams, access policies and virtual hosts under `services.gate`,
-and Nix builds a [Pingora](https://github.com/cloudflare/pingora) proxy made
-for that host.
+The module that runs a dashboard already knows its port. It can declare the
+dashboard's upstream and routes right there, while a shared module defines
+the HTTPS listener and sign-in policy. Nix merges those declarations and
+builds one executable for the host.
 
-- 🦀 **One binary per host.** Your `services.gate` options become typed Rust tables compiled into the proxy.
-- ⚡ **Compiled routing.** Each virtual host's locations and patterns compile to one verified DFA that picks a route in a single pass over the path.
-- 🧪 **Mistakes fail the build.** Bad regexes, unknown upstreams or policies, and invalid origins stop `nixos-rebuild`, not production traffic.
+- ⚡ **Single-pass routing.** Gate picks a route and records the regex captures its action needs in one pass over the path.
+- 🧪 **Build-time checks.** Invalid regexes, unknown upstreams or policies, and invalid origins fail the build before activation.
 - 🔐 **OIDC sign-in and group policies built in.** Protect apps that have no login of their own.
 - ⏪ **Rolls back with the system.** The proxy, its routes and its policies live in the same NixOS generation as the services behind them.
 - 🌐 **Modern transport.** HTTP/1.1, HTTP/2 and experimental HTTP/3, ACME certificates reloaded without dropping connections, and per-interface listeners for Tailscale, Nebula and Yggdrasil.
@@ -23,8 +23,10 @@ for that host.
 ## Contents
 
 - [Quick start](#quick-start)
+- [Choosing timeouts](#choosing-timeouts)
 - [Sign-in with OpenID Connect](#sign-in-with-openid-connect)
 - [Public and Tailscale sites on one port](#public-and-tailscale-sites-on-one-port)
+- [Named transports](#named-transports)
 - [How it works](#how-it-works)
 - [Is Gate for you?](#is-gate-for-you)
 - [Documentation](#documentation)
@@ -125,7 +127,7 @@ nix build .#nixosConfigurations.web.config.system.build.gate
 ```
 
 ```text
-site sha256 3f1c…
+site sha256 3a3e…
 listener http ["0.0.0.0:80", "[::]:80"] Any
 listener https ["0.0.0.0:443", "[::]:443"] Any
 host app.example.net https://app.example.net
@@ -136,13 +138,30 @@ host app.example.net https://app.example.net
 
 Then run `nixos-rebuild switch` as usual. Changing routes or policies builds a
 new binary and restarts `gate.service` on the next switch. To read the
-generated Rust tables, build `config.system.build.gateSource`.
+generated Rust tables, build `config.system.build.gateSource`. See
+[Inspecting Gate](docs/operations.md#inspecting-gate) for live status and
+certificate reloads.
 
-Gate closes idle HTTP/1.x and HTTP/2 client connections after one minute by
-default. A dashboard that takes longer to answer can set
-`services.gate.upstreams.dashboard.ioTimeout = "3m";` independently.
-See [connection timeouts and migration](docs/operations.md#connection-timeouts)
-if your configuration uses the former `*TimeoutSeconds` options.
+## Choosing timeouts
+
+The dashboard above needs no timeout settings. By default Gate waits up to
+one minute for another HTTP/1.x request, or one minute with no active HTTP/2
+streams. Closing an idle connection leaves the user's login intact.
+
+Suppose a report takes two minutes to produce its first byte. Give only
+the dashboard more time by adding this to its NixOS module.
+
+```nix
+services.gate.upstreams.dashboard.ioTimeout = "3m";
+```
+
+This limits each wait for backend I/O. A download can run for hours while
+data keeps flowing. WebSocket requests already get a separate one-hour
+I/O timeout, even on a route that also serves ordinary HTTP.
+
+See [connection timeouts](docs/operations.md#connection-timeouts) for
+host-wide defaults and [migration from integer options](docs/operations.md#migrating-integer-timeouts)
+if you previously set `*TimeoutSeconds`.
 
 ## Sign-in with OpenID Connect
 
@@ -282,9 +301,10 @@ services.gate = {
 };
 ```
 
-A virtual host with `listeners = [ "dashboard" "intranet" ];` serves both
-networks. Set `listeners = [ "reports" ];` on a host that should use only
-the lab's port 8443.
+Every listener needs at least one virtual host. A host with
+`listeners = [ "dashboard" "intranet" ];` serves both networks on port 443.
+Give the reports host `listeners = [ "reports" ];` and include the port in
+its origin, for example `publicOrigin = "https://reports.example.net:8443";`.
 
 You can also name a Tailscale, Yggdrasil or custom device binding. Gate
 waits for missing interfaces in the background and reopens sockets when
@@ -296,15 +316,14 @@ for the available types, startup behavior and migration from Gate 0.3.0.
 NixOS modules can already describe how a service should be reached. The
 nixpkgs Paperless module, for example, can add its own nginx upstream, static
 files and WebSocket route. Once Nix has merged these declarations, it knows how
-to route every request for the machine. Gate goes one step further: instead of
-generating a config file for a general-purpose proxy, it builds the proxy.
+which routes the host needs. Gate uses that information to build the proxy.
 
 ```mermaid
 flowchart TD
     subgraph build ["nixos-rebuild"]
         A["services.gate"] --> B["Nix validation"]
         B --> C["Typed site tables"]
-        C -->|"routes"| D["Route compiler builds a DFA"]
+        C -->|"routes"| D["Route compiler builds a tagged DFA"]
         D --> N["Native Rust branches"]
         D -->|"tablePrefixes"| T["Transition table"]
         C -->|"config data"| P["Cargo build with Pingora"]
@@ -348,8 +367,9 @@ Things to know first:
 
 | Guide | What it covers |
 | --- | --- |
-| [Operations guide](docs/operations.md) | Rewrites and redirects, Tailscale, browser access and forward auth, routing, build errors, operational settings, security responsibilities |
+| [Operations guide](docs/operations.md) | Live status, timeouts, rewrites, device bindings, authentication, deployment and troubleshooting |
 | [Design notes](DESIGN.md) | Build and activation, the Nix-to-Rust boundary, path compilation, concurrency, identity, performance |
+| [Routing specification](docs/tdfa-spec.md) | Route precedence, regex captures and how the tagged DFA preserves both |
 | [Module options](docs/options.md) | Every `services.gate` option, with descriptions |
 | [OIDC example](example-proxy.nix) | A complete `proxy.nix` with sign-in and group policies |
 | [Contributing and testing](CONTRIBUTING.md) | `nix flake check`, the NixOS VM tests and the benchmark |

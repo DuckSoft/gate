@@ -47,6 +47,27 @@ The VM tests use local fixtures. No production certificates, DNS credentials or
 identity provider accounts are needed. Nix can reuse successful check outputs
 when their inputs are unchanged.
 
+### Testing timeout changes
+
+Run the `render`, `service` and `login` checks together when changing timeouts.
+
+```sh
+nix build --no-link -L .#checks.x86_64-linux.{render,service,login}
+```
+
+- [Render](tests/render.nix) checks inheritance, equivalent durations,
+  migration diagnostics and the seconds compiled into the site.
+- [Service](tests/keepalive.py) keeps client sockets open while Gate expires
+  them. It checks reuse, renewal after another request, EOF on the original
+  sockets and recovery of the daemon's file descriptors. The
+  [service VM](tests/service.nix) checks backend pool expiry separately.
+- [Login](tests/traffic.py) checks HTTP/1.1 reuse over TLS, quiet active
+  responses and HTTP/2 streams sharing one connection.
+
+Keep the original socket when testing reuse. A client that reconnects
+automatically can return a successful response even if Gate closed the
+connection too early.
+
 ## Reading the benchmark
 
 After the correctness checks, GitHub Actions builds the NixOS test driver and runs it

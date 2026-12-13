@@ -15,6 +15,7 @@ A NixOS configuration chooses the listeners, applications and access policies of
 | Responsibility | Owner | Contract |
 | --- | --- | --- |
 | Merge declarations and validate references | [NixOS module](nix/module.nix) | Each route selects one action. A host can use several policies for one native provider or use forward authentication. Aliases must be unique on each listener. |
+| Resolve durations | [Timeout options](nix/timeouts.nix) | Each listener and upstream inherits defaults per field. The renderer converts durations, including OIDC session settings, to integer seconds. Equivalent spellings such as `60s` and `1m` produce the same Rust source. |
 | Render configuration as data | [Site renderer](nix/render.nix) and [Rust syntax helpers](nix/rust.nix) | Attribute sets render in key order. Lists retain declaration order. Configuration strings pass through one Rust literal encoder that preserves Nix store references. |
 | Define the compiled representation | [Rust model](src/model.rs) | Enum variants carry the data for a match, an action, or an authentication backend. The compiler checks the handlers and the CLI inventory against these variants. |
 | Compile paths | [Build script](build.rs) and [route compiler](gate-codegen/src/lib.rs) | Cargo reads the same typed site as the binary and generates one Rust selector per host. The selector returns a miss or a host-local route ID with any needed capture spans. A host that cannot compile fails the build with an explanation. |
@@ -145,6 +146,30 @@ An optional device reports its first binding result before readiness. A required
 [Device-bound listeners](src/device.rs) use Linux `SO_BINDTODEVICE` on both TCP and UDP before binding. Each interface gets its own Pingora descriptor table because Pingora keys descriptors by address and port. This allows distinct interfaces to bind the same wildcard address and port. A binding becomes active after Gate binds TCP and any UDP sockets and verifies the interface index again. Device replacement retires the endpoints while retaining the listener's HTTP/3 proxy.
 
 A task checks each configured device's kernel index once a second. When the index disappears or changes, the task shuts down that device's accept loops and opens new sockets when the device returns. It never falls back to an unrestricted socket. `gate status` reports the state of each device and the loaded TLS hosts. The state lock is used only for transitions, readiness and status.
+
+### Connection lifetimes
+
+A client connection belongs to a listener. The next request on that
+connection can select another route or upstream, so the current route
+cannot determine how long Gate waits for that request.
+
+- **HTTP/1.x.** Pingora recalculates persistence while parsing each request.
+  Its keepalive value can be `None` (close), `Some(0)` (wait indefinitely)
+  or a positive number of seconds. Gate's [early request filter](src/proxy.rs)
+  caps unlimited and longer waits before any local or proxied response.
+  Pingora retains control of the socket and applies the limit when reading
+  the next request. Disabled reuse and shorter limits survive unchanged.
+- **HTTP/2.** [Ingress](src/ingress.rs) sets Pingora's `h2_idle_timeout`.
+  The connection becomes idle when the last active stream finishes.
+- **HTTP/3.** [QUIC ingress](src/quic.rs) owns the stream tasks and tracks
+  its own idle interval, described below.
+
+On the backend side, Gate bounds DNS lookup and sets Pingora's peer options
+for connection establishment, reads, writes and pool retention. The
+[request checks](src/proxy/request.rs) identify WebSocket upgrades before
+[peer selection](src/proxy.rs) chooses the I/O timeout. Ordinary requests
+on a WebSocket-enabled route keep the ordinary timeout. See the
+[operations guide](docs/operations.md#connection-timeouts) for defaults.
 
 ## Request handling
 
