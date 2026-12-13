@@ -18,7 +18,15 @@ let
   flag = opt types.bool false;
   text = opt types.str "";
   optionalText = opt (types.nullOr types.str) null;
-  timeouts = import ./timeouts.nix { inherit lib cfg rule; };
+  # Record presence only. Even an explicit null should get the migration hint.
+  removedOption = lib.types.mkOptionType {
+    name = "removed option";
+    emptyValue.value = false;
+    merge = _: _: true;
+  };
+
+  groupsPolicy = import ./groups.nix { inherit lib; };
+  timeouts = import ./timeouts.nix { inherit lib cfg rule removedOption; };
   duration = opt timeouts.duration;
   privatePath = types.addCheck types.str (
     s:
@@ -105,7 +113,7 @@ let
           let
             a = cfg.accessPolicies.${p} or { };
           in
-          if (a.forwardAuth or null) != null then { forward = true; } else { oidc = a.provider or ""; }
+          if (a.forwardAuth or null) != null then { forward = true; } else { oidc = a.oidc.provider or ""; }
         ) (builtins.filter (p: p != "public") ps)
       );
     in
@@ -187,20 +195,24 @@ let
     ]
   )
   ++ mapRules cfg.accessPolicies (
-    n: p: [
-      (rule (
-        n != "public"
-        && (
-          if p.forwardAuth != null then
-            p.provider == ""
-            && p.requireAnyGroup == [ ]
-            && lib.hasPrefix "/" p.forwardAuth.loginPath
-            && !lib.hasPrefix "//" p.forwardAuth.loginPath
-          else
-            builtins.hasAttr p.provider cfg.oidc.providers
-            && (p.requireAnyGroup == [ ] || (cfg.oidc.providers.${p.provider}.groupsClaim or "") != "")
-        )
-      ) "accessPolicies.${n} invalid provider or groups claim")
+    name: p:
+    let
+      path = lib.showOption [ "accessPolicies" name ];
+      client = if p.oidc == null then null else cfg.oidc.providers.${p.oidc.provider} or null;
+    in
+    [
+      (rule (!p.provider) "${path}.provider was removed. Use ${path}.oidc.provider instead.")
+      (rule (!p.requireAnyGroup)
+        "${path}.requireAnyGroup was removed. Use ${path}.oidc.allow.any or omit allow for an empty list.")
+      (rule (name != "public") "${path} is reserved for anonymous access")
+      (rule ((p.oidc != null) != (p.forwardAuth != null))
+        "${path} requires exactly one of oidc and forwardAuth")
+      (rule (p.oidc == null || client != null) "${path}.oidc.provider references an unknown client")
+      (rule (client == null || p.oidc.allow == null || client.groupsClaim != "")
+        "${path}.oidc.allow requires groupsClaim on the selected provider")
+      (rule (p.forwardAuth == null || (
+        lib.hasPrefix "/" p.forwardAuth.loginPath && !lib.hasPrefix "//" p.forwardAuth.loginPath
+      )) "${path}.forwardAuth.loginPath requires a local path")
     ]
   );
   failures = map (r: r.message) (lib.filter (r: !r.assertion) checks);
@@ -209,7 +221,7 @@ let
       throw (lib.concatStringsSep "\n" failures)
     else
       import ./render.nix {
-        inherit lib pkgs routes tailscaleCertDirectory;
+        inherit lib pkgs routes groupsPolicy tailscaleCertDirectory;
         inherit (timeouts) seconds;
         cfg = cfg // { inherit listeners; };
         certs = acme;
@@ -336,7 +348,7 @@ in
             "Start refreshing on the first request within this interval of ID token expiry. Gate limits the interval to half the token lifetime. Use a positive duration in s, m, h or d.";
         };
       };
-      groupsClaim = text "Name of the ID token claim containing an array of group names. Required for requireAnyGroup.";
+      groupsClaim = text "Top-level ID token claim containing an array of group identifiers. Required for group expressions.";
       signingAlgorithm = opt (types.enum [
         "RS256"
         "ES256"
@@ -353,7 +365,12 @@ in
     accessPolicies =
       collection
         {
-          provider = text "Name of the native OIDC provider. Leave empty when using forwardAuth.";
+          provider = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.provider."; };
+          requireAnyGroup = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.allow.any."; };
+          oidc = opt (types.nullOr (sub {
+            provider = req types.nonEmptyStr "Name of the client configured in `oidc.providers`.";
+            allow = groupsPolicy.option;
+          })) null "Authenticate with Gate's native OpenID Connect client. Choose exactly one of oidc and forwardAuth.";
           forwardAuth =
             opt
               (types.nullOr (sub {
@@ -365,7 +382,6 @@ in
               }))
               null
               "Delegate authentication to an external HTTP service. A successful 2xx check admits the request.";
-          requireAnyGroup = list "Allow a native OIDC user who belongs to at least one listed group. Empty accepts any authenticated user.";
           passIdentity = flag "Send X-Gate-Issuer and X-Gate-Subject to the upstream. With forwardAuth these identify the policy and the returned user.";
         }
         "Named rules referenced by host or route access. The name `public` is reserved for anonymous access.";

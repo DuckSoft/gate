@@ -2,6 +2,7 @@
   lib,
   cfg,
   rule,
+  removedOption,
 }:
 let
   # Keep options readable to other Nix modules. Convert only at the Rust boundary.
@@ -19,13 +20,6 @@ let
       };
     in
     toString (lib.toInt (builtins.head parts) * scale.${builtins.elemAt parts 1});
-
-  # Record presence only. Even an explicit null should get the migration hint.
-  removedOption = lib.types.mkOptionType {
-    name = "removed timeout";
-    emptyValue.value = false;
-    merge = _: _: true;
-  };
 
   # The defaults and named objects expose the same typed fields. Only the
   # latter inherit values, so overriding one field never replaces its siblings.

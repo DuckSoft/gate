@@ -63,7 +63,7 @@ let
               clientSecretFile = "/run/example/client-secret";
               sharedCallback = { host = "render.test"; path = "/login"; };
             };
-            accessPolicies.native.provider = "external";
+            accessPolicies.native.oidc.provider = "external";
             accessPolicies.other.forwardAuth.checkUrl = "http://127.0.0.1:8080/check";
           };
         }
@@ -282,7 +282,12 @@ let
     { services.gate.oidc.providers.external.session.refresh.beforeExpiry = "-1m"; }
     { services.gate.oidc.providers.external.scopes = [ "profile" ]; }
     { services.gate.signedLinks.invalid.secretFile = "/nix/store/example/signing-key"; }
-    { services.gate.accessPolicies.native.requireAnyGroup = [ "staff" ]; }
+    { services.gate.accessPolicies.native.oidc.allow = "staff"; }
+    { services.gate.accessPolicies.native.forwardAuth.checkUrl = "http://127.0.0.1/check"; }
+    { services.gate.accessPolicies.empty = { }; }
+    { services.gate.accessPolicies.absent.oidc.provider = "missing"; }
+    { services.gate.accessPolicies.public.oidc.provider = "external"; }
+    { services.gate.accessPolicies.native.oidc.allow.all = [ { any = [ "" ]; } ]; }
     { services.gate.virtualHosts."render.test".locations."/proxy".access = "other"; }
     { services.gate.virtualHosts."render.test".locations."/empty".redirect.target = ""; }
     { services.gate.virtualHosts."render.test".locations."/rewrite" = { proxyTo = "first"; rewritePath = "/other?foo=bar"; }; }
@@ -364,7 +369,7 @@ let
         assert_eq!(routes[3].path, r"^/a/(\d+)$");
         assert!(matches!(routes[3].action, Action::Redirect { origin: "", target: "/one/$1", .. }));
         assert!(matches!(routes[4].action, Action::Redirect { origin: "https://docs.test:8443", target: "{path}", .. }));
-        assert!(matches!(site.policies[0].backend, AuthBackend::Oidc(id) if site.providers[id.0].name == "external"));
+        assert!(matches!(site.policies[0].backend, AuthBackend::Oidc { provider, allow } if site.providers[provider.0].name == "external" && allow(&[])));
         assert!(matches!(site.policies[1].backend, AuthBackend::Forward { .. }));
     }
   '';
@@ -377,6 +382,21 @@ assert (evaluate {
     oidc.providers.external.session.maxAge = "168h";
   };
 }).config.system.build.gateSource == generated;
+assert rejectsAt "accessPolicies.native.provider" {
+  services.gate.accessPolicies.native.provider = "external";
+} "oidc.provider";
+assert rejectsAt "accessPolicies.native.requireAnyGroup" {
+  services.gate.accessPolicies.native.requireAnyGroup = [ ];
+} "oidc.allow.any";
+assert rejectsAt "accessPolicies.native.oidc.allow" {
+  services.gate.accessPolicies.native.oidc.allow = "staff";
+} "groupsClaim";
+assert valid {
+  services.gate = {
+    oidc.providers.external.groupsClaim = "groups";
+    accessPolicies.native.oidc.allow.all = [ "staff" { any = [ "ops" "admins" ]; } ];
+  };
+};
 assert rejects { services.gate.listeners.edge.http2IdleTimeoutSeconds = 5; } "http2IdleTimeout =";
 assert rejectsAt "upstreams.first" { services.gate.upstreams.first.idleTimeoutSeconds = null; } "ioTimeout =";
 assert builtins.all (pair: rejectsAt "upstreams.first" {

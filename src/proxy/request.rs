@@ -271,8 +271,8 @@ impl Gateway {
                 AuthBackend::Forward { login, .. } => {
                     self.forward_auth(req, ctx, &routed, policy, login).await?
                 }
-                AuthBackend::Oidc(provider) => {
-                    self.native_auth(req, ctx, &routed, policy, provider)
+                AuthBackend::Oidc { provider, allow } => {
+                    self.native_auth(req, ctx, &routed, policy, provider, allow)
                         .await?
                 }
             }
@@ -369,6 +369,7 @@ impl Gateway {
         routed: &RoutedRequest<'_>,
         policy: &Policy,
         provider: ProviderId,
+        allow: fn(&[String]) -> bool,
     ) -> std::result::Result<(), Denial> {
         let headers = &req.headers;
         let r = routed.route;
@@ -395,12 +396,7 @@ impl Gateway {
                 return Err(Denial::Status(401));
             }
         };
-        if !policy.groups.is_empty()
-            && !me
-                .groups
-                .iter()
-                .any(|g| policy.groups.contains(&g.as_str()))
-        {
+        if !allow(&me.groups) {
             return Err(Denial::Status(403));
         }
         if r.origin_policy == OriginPolicy::Default

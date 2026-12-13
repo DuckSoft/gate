@@ -5,6 +5,7 @@
   certs,
   tailscaleCertDirectory,
   routes,
+  groupsPolicy,
   seconds,
 }:
 let
@@ -238,14 +239,16 @@ let
       name = quote name;
       backend =
         if p.forwardAuth == null then
-          "AuthBackend::Oidc(${providerIds.${p.provider}})"
+          struct "AuthBackend::Oidc" {
+            provider = providerIds.${p.oidc.provider};
+            allow = groupsPolicy.predicate p.oidc.allow;
+          }
         else
           struct "AuthBackend::Forward" {
             check = quote p.forwardAuth.checkUrl;
             socket = optionalString p.forwardAuth.unixSocket;
             login = quote p.forwardAuth.loginPath;
           };
-      groups = strings p.requireAnyGroup;
       identity = boolToString p.passIdentity;
     };
   site = struct "Site" {
