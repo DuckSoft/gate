@@ -292,6 +292,12 @@ impl Gateway {
         s.client_addr().and_then(|a| a.as_inet()).map(|a| a.ip())
     }
 }
+// Pingora re-evaluates HTTP/1 persistence when it parses each request.
+// None disables reuse, while Some(0) permits an unlimited wait.
+fn needs_idle_cap(keepalive: Option<u64>, limit: u64) -> bool {
+    keepalive.is_some_and(|seconds| seconds == 0 || seconds > limit)
+}
+
 #[async_trait]
 impl ProxyHttp for Gateway {
     type CTX = Context;
@@ -304,6 +310,15 @@ impl ProxyHttp for Gateway {
     }
     fn new_ctx(&self) -> Context {
         Context::default()
+    }
+    async fn early_request_filter(&self, s: &mut Session, _: &mut Context) -> Result<()> {
+        // Apply before any local response. Pingora carries the limit to the
+        // next request on this socket, independently of the active response.
+        let limit = self.listener.http1_idle_seconds;
+        if needs_idle_cap(s.get_keepalive(), limit) {
+            s.set_keepalive(Some(limit));
+        }
+        Ok(())
     }
     // Keep callback codes, signed query strings, and user-supplied paths out of the journal.
     fn request_summary(&self, _: &Session, ctx: &Context) -> String {
@@ -564,6 +579,15 @@ impl ProxyHttp for Gateway {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_cap_only_shortens_reusable_connections() {
+        assert!(!needs_idle_cap(None, 60));
+        assert!(!needs_idle_cap(Some(15), 60));
+        assert!(!needs_idle_cap(Some(60), 60));
+        assert!(needs_idle_cap(Some(61), 60));
+        assert!(needs_idle_cap(Some(0), 60));
+    }
 
     #[test]
     fn targets_keep_query_and_path_separate() {

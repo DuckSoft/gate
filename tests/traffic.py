@@ -256,6 +256,21 @@ def check_http2_idle_timeout():
 
 
 check_http2_idle_timeout()
+
+# The listener has a 2s HTTP/1 idle timeout too. Reuse the original TLS
+# socket across an auth denial and a proxied response, then wait for EOF.
+with closing(http.client.HTTPSConnection("app.test", 9443, context=ctx, timeout=6)) as c:
+    c.connect()
+    original = c.sock
+    for path, status in [("/api", 401), ("/inspect", 200)]:
+        c.request("GET", path)
+        r = c.getresponse()
+        assert r.status == status
+        r.read()
+        assert c.sock is original
+    assert original.recv(1) == b""
+
+# A quiet active response can outlast the idle timeout.
 t = time.monotonic()
 c, r = get("/events")
 assert r.readline() == b"data: first\n" and time.monotonic() - t < 2

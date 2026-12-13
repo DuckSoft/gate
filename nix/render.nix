@@ -5,6 +5,7 @@
   certs,
   tailscaleCertDirectory,
   redirectOrigin,
+  seconds,
 }:
 let
   rust = import ./rust.nix { inherit lib; };
@@ -65,7 +66,8 @@ let
       name = quote name;
       names = listenerNames name;
       https = boolToString (l.protocol == "https");
-      http2_idle_seconds = toString l.http2IdleTimeoutSeconds;
+      http1_idle_seconds = seconds l.http1IdleTimeout;
+      http2_idle_seconds = seconds l.http2IdleTimeout;
       http3 = boolToString l.http3;
       compression = toString l.compressionLevel;
       redirect_plain = boolToString l.redirectPlainHTTP;
@@ -94,10 +96,10 @@ let
       sni = optionalString u.tls.serverName;
       ca = optionalString u.tls.caFile;
       authority = optionalString u.hostHeader;
-      connect = toString u.connectTimeoutSeconds;
-      idle = toString u.idleTimeoutSeconds;
-      keepalive = toString u.keepaliveTimeoutSeconds;
-      ws_idle = toString u.websocketIdleTimeoutSeconds;
+      connect = seconds u.connectTimeout;
+      idle = seconds u.ioTimeout;
+      keepalive = seconds u.keepaliveTimeout;
+      ws_idle = seconds u.websocketIoTimeout;
       endpoints = array (map endpoint u.endpoints);
     };
   certificate =
@@ -206,13 +208,6 @@ let
       table_prefixes = strings (lib.unique h.routing.tablePrefixes);
       inherit routes;
     };
-  seconds =
-    duration:
-    let
-      parts = builtins.match "([0-9]+)([smhd])" duration;
-      scale = { s = 1; m = 60; h = 3600; d = 86400; };
-    in
-    toString (lib.toInt (builtins.head parts) * scale.${builtins.elemAt parts 1});
   provider =
     name: p:
     struct "Provider" {

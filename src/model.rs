@@ -33,6 +33,7 @@ pub struct Listener {
     pub binds: &'static [Text],
     pub https: bool,
     pub http3: bool,
+    pub http1_idle_seconds: u64,
     pub http2_idle_seconds: u64,
     pub redirect_plain: bool,
     pub compression: u32,

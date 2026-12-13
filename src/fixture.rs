@@ -34,6 +34,7 @@ pub static SITE: Site = Site {
         binds: &["127.0.0.1:8080"],
         https: false,
         http3: false,
+        http1_idle_seconds: 60,
         http2_idle_seconds: 60,
         redirect_plain: false,
         compression: 0,

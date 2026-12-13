@@ -18,7 +18,8 @@ let
   flag = opt types.bool false;
   text = opt types.str "";
   optionalText = opt (types.nullOr types.str) null;
-  sessionDuration = opt (types.strMatching "[1-9][0-9]{0,7}[smhd]");
+  timeouts = import ./timeouts.nix { inherit lib cfg rule; };
+  duration = opt timeouts.duration;
   privatePath = types.addCheck types.str (
     s:
     lib.hasPrefix "/" s
@@ -167,6 +168,8 @@ let
     ) endpoints) "listeners overlap on the same address, port and interface")
   ]
   ++ bindings.checks
+  ++ mapRules cfg.listeners timeouts.listener.checks
+  ++ mapRules cfg.upstreams timeouts.upstream.checks
   ++ mapRules listeners (
     n: l:
     let
@@ -346,6 +349,7 @@ let
     else
       import ./render.nix {
         inherit lib pkgs redirectOrigin tailscaleCertDirectory;
+        inherit (timeouts) seconds;
         cfg = cfg // { inherit listeners; };
         certs = acme;
       };
@@ -388,7 +392,9 @@ in
       addresses = list "IPv4 or IPv6 addresses to bind on each interface, without brackets. Required for device, optional for nebula (defaults to 0.0.0.0). Omit for tailscale (dual stack) and yggdrasil (IPv6).";
       requiredForReadiness = flag "Wait for every device and socket of listeners using this transport before notifying systemd. By default missing devices retry in the background.";
     } "Reusable network bindings for listeners. The names ip, tailscale, nebula and yggdrasil are reserved.";
-    listeners = collection {
+    defaults.listener = timeouts.listener.defaults;
+    defaults.upstream = timeouts.upstream.defaults;
+    listeners = collection (timeouts.listener.options // {
       transport = opt types.str "ip"
         "Use ip, tailscale, yggdrasil or the name of a services.gate.transports entry. For Nebula, define a named transport with type nebula.";
       interfaces = list "Limit IP sockets to these Linux interfaces. An empty list accepts all interfaces. Omit for other transports.";
@@ -400,15 +406,13 @@ in
         "https"
       ]) "Accept plain HTTP or serve HTTPS with certificates supplied by the virtual hosts.";
       openFirewall = flag "Open TCP and, for HTTP/3, UDP in the NixOS firewall. Scoped listeners open ports only on their interfaces.";
-      http2IdleTimeoutSeconds = opt types.ints.positive 60
-        "Seconds to keep a downstream HTTP/2 connection open with no active request streams. Each accepted stream starts a fresh idle interval after all streams finish.";
       http3 = flag "Accept HTTP/3 over QUIC and advertise it to clients of this HTTPS listener.";
       redirectPlainHTTP = flag "Redirect plain HTTP requests arriving on this HTTPS port to the canonical origin with status 307.";
       compressionLevel =
         opt (types.ints.between 0 9) 0
           "Response compression level from 0 to 9. Zero disables compression.";
-    } "Named sockets shared by virtual hosts. Overlapping addresses and ports require disjoint interfaces.";
-    upstreams = collection {
+    }) "Named sockets shared by virtual hosts. Overlapping addresses and ports require disjoint interfaces.";
+    upstreams = collection (timeouts.upstream.options // {
       endpoints = req (types.listOf (sub {
         address = optionalText "Backend hostname or IP address, without a scheme or port.";
         port = opt (types.nullOr types.port) null "TCP port of this backend.";
@@ -421,19 +425,7 @@ in
       tls.serverName = text "Name used for TLS SNI and certificate verification. Required for HTTPS and empty for HTTP.";
       tls.caFile = text "PEM trust bundle for the upstream. Empty uses the default trust roots.";
       hostHeader = text "Host header sent to the backend. Empty preserves the client request authority.";
-      connectTimeoutSeconds =
-        opt types.ints.positive 5
-          "Timeout in seconds for address resolution and for establishing a backend connection.";
-      idleTimeoutSeconds =
-        opt types.ints.positive 60
-          "Read and write timeouts in seconds for ordinary upstream requests.";
-      keepaliveTimeoutSeconds =
-        opt types.ints.positive 60
-          "Seconds to retain an unused backend connection for reuse after a request completes.";
-      websocketIdleTimeoutSeconds =
-        opt types.ints.positive 3600
-          "Read and write timeouts in seconds for upgraded WebSocket connections.";
-    } "Named backend pools referenced by proxyTo.";
+    }) "Named backend pools referenced by proxyTo.";
     virtualHosts =
       collection
         {
@@ -481,14 +473,14 @@ in
         "openid"
       ] "Scopes requested at login. Include `openid` and any scopes needed for identity or group claims.";
       session = {
-        maxAge = sessionDuration "7d"
+        maxAge = duration "7d"
           "Maximum session age since login. Refresh never extends this deadline. Use a positive duration such as 30m, 8h or 7d. Without refresh the ID token can expire sooner.";
-        idleTimeout = sessionDuration "24h"
+        idleTimeout = duration "24h"
           "Expire a session after this much time without an authenticated request. WebSocket frames do not count as requests. Use a positive duration in s, m, h or d.";
         refresh = {
           enable = opt types.bool true
             "Refresh identity on demand when the provider issues a refresh token. Gate stores the token encrypted and requires a fresh signed ID token to renew access.";
-          beforeExpiry = sessionDuration "2m"
+          beforeExpiry = duration "2m"
             "Start refreshing on the first request within this interval of ID token expiry. Gate limits the interval to half the token lifetime. Use a positive duration in s, m, h or d.";
         };
       };

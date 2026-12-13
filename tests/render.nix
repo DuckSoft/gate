@@ -180,7 +180,31 @@ let
     ) rules) "Missing Gate assertion for ${option}";
   rejects = rejectsAt "listeners.edge";
   rejectsResearch = rejectsAt "transports.research";
+  overrides = {
+    services.gate = {
+      defaults.listener.http1IdleTimeout = "30s";
+      defaults.upstream = {
+        connectTimeout = "3s";
+        ioTimeout = "3m";
+        websocketIoTimeout = "2h";
+      };
+      listeners.edge.http2IdleTimeout = "5m";
+      upstreams.first = {
+        ioTimeout = "15s";
+        keepaliveTimeout = "2m";
+      };
+    };
+  };
+  customized = (evaluate overrides).config.system.build.gateSource;
   invalid = [
+    { services.gate.listeners.edge.http1IdleTimeout = 60; }
+    { services.gate.defaults.listener.http1IdleTimeout = "0s"; }
+    { services.gate.upstreams.first.connectTimeout = "0.5s"; }
+    { services.gate.upstreams.first.keepaliveTimeout = "1h30m"; }
+    { services.gate.defaults.upstream.ioTimeout = "100000000d"; }
+    { services.gate.upstreams.first.websocketIoTimeout = "60"; }
+    { services.gate.listeners.edge.http2IdleTimeoutSeconds = 60; }
+    { services.gate.upstreams.first = { idleTimeoutSeconds = 60; ioTimeout = "1m"; }; }
     (scoped "no-such-transport")
     (lib.recursiveUpdate nebula { services.gate.transports.research.network = "missing"; })
     (lib.recursiveUpdate nebula { services.gate.transports.research.network = ""; })
@@ -286,9 +310,22 @@ let
     mod model;
     #[path = "${generated}"]
     mod site;
+    #[path = "${customized}"]
+    mod customized;
     use model::{Action, AuthBackend, RouteMatch};
     fn main() {
         let site = &site::SITE;
+        let listener = &site.listeners[0];
+        assert_eq!((listener.http1_idle_seconds, listener.http2_idle_seconds), (60, 60));
+        let pool = &site.pools[0];
+        assert_eq!((pool.connect, pool.idle, pool.keepalive, pool.ws_idle), (5, 60, 60, 3600));
+        let edge = &customized::SITE.listeners[0];
+        assert_eq!((edge.http1_idle_seconds, edge.http2_idle_seconds), (30, 300));
+        let first = &customized::SITE.pools[0];
+        let other = &customized::SITE.pools[1];
+        assert_eq!(first.name, "first");
+        assert_eq!((first.connect, first.idle, first.keepalive, first.ws_idle), (3, 15, 120, 7200));
+        assert_eq!((other.connect, other.idle, other.keepalive, other.ws_idle), (3, 180, 60, 7200));
         let host = &site.hosts[0];
         assert_eq!(host.table_prefixes, ["/ap", "/a/b", "/café"]);
         let routes = host.routes;
@@ -327,6 +364,24 @@ let
     }
   '';
 in
+assert (evaluate {
+  services.gate = {
+    defaults.listener.http2IdleTimeout = "60s";
+    listeners.edge.http1IdleTimeout = "60s";
+    upstreams.first.ioTimeout = "60s";
+    oidc.providers.external.session.maxAge = "168h";
+  };
+}).config.system.build.gateSource == generated;
+assert rejects { services.gate.listeners.edge.http2IdleTimeoutSeconds = 5; } "http2IdleTimeout =";
+assert rejectsAt "upstreams.first" { services.gate.upstreams.first.idleTimeoutSeconds = null; } "ioTimeout =";
+assert builtins.all (pair: rejectsAt "upstreams.first" {
+  services.gate.upstreams.first.${pair.old} = 15;
+} "${pair.new} =") [
+  { old = "connectTimeoutSeconds"; new = "connectTimeout"; }
+  { old = "idleTimeoutSeconds"; new = "ioTimeout"; }
+  { old = "keepaliveTimeoutSeconds"; new = "keepaliveTimeout"; }
+  { old = "websocketIdleTimeoutSeconds"; new = "websocketIoTimeout"; }
+];
 # Certificate acquisition and transport can each be used on their own.
 assert valid (lib.recursiveUpdate certOnly { services.tailscale.enable = true; });
 assert valid (change {

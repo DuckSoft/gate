@@ -138,6 +138,12 @@ Then run `nixos-rebuild switch` as usual. Changing routes or policies builds a
 new binary and restarts `gate.service` on the next switch. To read the
 generated Rust tables, build `config.system.build.gateSource`.
 
+Gate closes idle HTTP/1.x and HTTP/2 client connections after one minute by
+default. A dashboard that takes longer to answer can set
+`services.gate.upstreams.dashboard.ioTimeout = "3m";` independently.
+See [connection timeouts and migration](docs/operations.md#connection-timeouts)
+if your configuration uses the former `*TimeoutSeconds` options.
+
 ## Sign-in with OpenID Connect
 
 Gate can put any application behind your identity provider. It redirects

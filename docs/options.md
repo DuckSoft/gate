@@ -132,6 +132,84 @@ list of string
 [ ]
 ```
 
+## services\.gate\.defaults\.listener\.http1IdleTimeout
+
+Maximum idle wait for the next request on a reusable HTTP/1\.x client connection\. Does not limit active responses or upgraded connections\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+"1m"
+```
+
+## services\.gate\.defaults\.listener\.http2IdleTimeout
+
+Close an HTTP/2 client connection after this long with no active streams\. The interval starts again when all streams finish\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+"1m"
+```
+
+## services\.gate\.defaults\.upstream\.connectTimeout
+
+Timeout for address resolution and for each backend connection attempt\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+"5s"
+```
+
+## services\.gate\.defaults\.upstream\.ioTimeout
+
+Timeout for individual backend reads and writes on ordinary requests\. A streaming response may run longer\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+"1m"
+```
+
+## services\.gate\.defaults\.upstream\.keepaliveTimeout
+
+How long to retain an unused backend connection for reuse after a request completes\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+"1m"
+```
+
+## services\.gate\.defaults\.upstream\.websocketIoTimeout
+
+Timeout for backend reads and writes on WebSocket requests\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+"1h"
+```
+
 ## services\.gate\.listeners
 
 Named sockets shared by virtual hosts\. Overlapping addresses and ports require disjoint interfaces\.
@@ -171,17 +249,30 @@ integer between 0 and 9 (both inclusive)
 0
 ```
 
-## services\.gate\.listeners\.\<name>\.http2IdleTimeoutSeconds
+## services\.gate\.listeners\.\<name>\.http1IdleTimeout
 
-Seconds to keep a downstream HTTP/2 connection open with no active request streams\. Each accepted stream starts a fresh idle interval after all streams finish\.
+Maximum idle wait for the next request on a reusable HTTP/1\.x client connection\. Does not limit active responses or upgraded connections\. Use a positive duration such as 30s, 5m, 1h or 1d\.
 
 *Type:*
-positive integer, meaning >0
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
 ```nix
-60
+config.services.gate.defaults.listener.http1IdleTimeout
+```
+
+## services\.gate\.listeners\.\<name>\.http2IdleTimeout
+
+Close an HTTP/2 client connection after this long with no active streams\. The interval starts again when all streams finish\. Use a positive duration such as 30s, 5m, 1h or 1d\.
+
+*Type:*
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
+
+*Default:*
+
+```nix
+config.services.gate.defaults.listener.http2IdleTimeout
 ```
 
 ## services\.gate\.listeners\.\<name>\.http3
@@ -343,7 +434,7 @@ list of string
 Expire a session after this much time without an authenticated request\. WebSocket frames do not count as requests\. Use a positive duration in s, m, h or d\.
 
 *Type:*
-string matching the pattern \[1-9]\[0-9]{0,7}\[smhd]
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
@@ -356,7 +447,7 @@ string matching the pattern \[1-9]\[0-9]{0,7}\[smhd]
 Maximum session age since login\. Refresh never extends this deadline\. Use a positive duration such as 30m, 8h or 7d\. Without refresh the ID token can expire sooner\.
 
 *Type:*
-string matching the pattern \[1-9]\[0-9]{0,7}\[smhd]
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
@@ -382,7 +473,7 @@ true
 Start refreshing on the first request within this interval of ID token expiry\. Gate limits the interval to half the token lifetime\. Use a positive duration in s, m, h or d\.
 
 *Type:*
-string matching the pattern \[1-9]\[0-9]{0,7}\[smhd]
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
@@ -567,17 +658,17 @@ attribute set of (submodule)
 { }
 ```
 
-## services\.gate\.upstreams\.\<name>\.connectTimeoutSeconds
+## services\.gate\.upstreams\.\<name>\.connectTimeout
 
-Timeout in seconds for address resolution and for establishing a backend connection\.
+Timeout for address resolution and for each backend connection attempt\. Use a positive duration such as 30s, 5m, 1h or 1d\.
 
 *Type:*
-positive integer, meaning >0
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
 ```nix
-5
+config.services.gate.defaults.upstream.connectTimeout
 ```
 
 ## services\.gate\.upstreams\.\<name>\.endpoints
@@ -639,30 +730,30 @@ string
 ""
 ```
 
-## services\.gate\.upstreams\.\<name>\.idleTimeoutSeconds
+## services\.gate\.upstreams\.\<name>\.ioTimeout
 
-Read and write timeouts in seconds for ordinary upstream requests\.
+Timeout for individual backend reads and writes on ordinary requests\. A streaming response may run longer\. Use a positive duration such as 30s, 5m, 1h or 1d\.
 
 *Type:*
-positive integer, meaning >0
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
 ```nix
-60
+config.services.gate.defaults.upstream.ioTimeout
 ```
 
-## services\.gate\.upstreams\.\<name>\.keepaliveTimeoutSeconds
+## services\.gate\.upstreams\.\<name>\.keepaliveTimeout
 
-Seconds to retain an unused backend connection for reuse after a request completes\.
+How long to retain an unused backend connection for reuse after a request completes\. Use a positive duration such as 30s, 5m, 1h or 1d\.
 
 *Type:*
-positive integer, meaning >0
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
 ```nix
-60
+config.services.gate.defaults.upstream.keepaliveTimeout
 ```
 
 ## services\.gate\.upstreams\.\<name>\.protocol
@@ -704,17 +795,17 @@ string
 ""
 ```
 
-## services\.gate\.upstreams\.\<name>\.websocketIdleTimeoutSeconds
+## services\.gate\.upstreams\.\<name>\.websocketIoTimeout
 
-Read and write timeouts in seconds for upgraded WebSocket connections\.
+Timeout for backend reads and writes on WebSocket requests\. Use a positive duration such as 30s, 5m, 1h or 1d\.
 
 *Type:*
-positive integer, meaning >0
+string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 
 *Default:*
 
 ```nix
-3600
+config.services.gate.defaults.upstream.websocketIoTimeout
 ```
 
 ## services\.gate\.virtualHosts

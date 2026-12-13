@@ -9,6 +9,57 @@ On busy sites, set `services.gate.accessLog = false;` to compile out these
 records. This leaves service diagnostics, warnings and errors available.
 Use `RUST_LOG` for runtime filtering when access logging is compiled in.
 
+## Connection timeouts
+
+Set a listener timeout to control how long Gate waits for another client
+request. Set an upstream timeout to control how long Gate waits for the
+application. For example, a dashboard can take three minutes to produce
+its first response byte while Gate releases idle HTTP/1.1 connections after
+30 seconds.
+
+```nix
+services.gate = {
+  defaults.listener.http1IdleTimeout = "30s";
+  defaults.upstream.connectTimeout = "3s";
+  listeners.https.http2IdleTimeout = "2m";
+  upstreams.dashboard.ioTimeout = "3m";
+};
+```
+
+Each listener and pool inherits its defaults field by field. An application
+module can override one value without copying the rest. Durations use the
+same syntax as [OIDC sessions](#session-renewal). Use one positive integer
+of up to eight digits without leading zeros followed by `s`, `m`, `h` or `d`.
+Nix converts these values to seconds when it generates the site.
+
+| Owner | Option | Default | Applies to |
+| --- | --- | --- | --- |
+| Listener | `http1IdleTimeout` | `"1m"` | Waiting for the next request on a reusable HTTP/1.x connection |
+| Listener | `http2IdleTimeout` | `"1m"` | Time with no active HTTP/2 streams |
+| Upstream | `connectTimeout` | `"5s"` | DNS lookup and each connection attempt separately |
+| Upstream | `ioTimeout` | `"1m"` | Individual backend reads and writes |
+| Upstream | `keepaliveTimeout` | `"1m"` | Unused connections retained in the backend pool |
+| Upstream | `websocketIoTimeout` | `"1h"` | Backend reads and writes for WebSocket requests |
+
+The listener limits leave active responses and upgraded WebSockets alone.
+The backend I/O limits still apply during a request, so allow for the longest
+quiet interval in a stream. Closing a connection leaves login expiry unchanged.
+[HTTP/3](#http3-behavior) has a separate 30-second application idle interval.
+
+### Migrating integer timeouts
+
+If you used Gate's defaults, no edits are needed. Otherwise rename the
+options and include a unit. For example, `idleTimeoutSeconds = 180;` becomes
+`ioTimeout = "3m";`.
+
+| Previous option | Replacement on the same listener or upstream |
+| --- | --- |
+| `http2IdleTimeoutSeconds` | `http2IdleTimeout` |
+| `connectTimeoutSeconds` | `connectTimeout` |
+| `idleTimeoutSeconds` | `ioTimeout` |
+| `keepaliveTimeoutSeconds` | `keepaliveTimeout` |
+| `websocketIdleTimeoutSeconds` | `websocketIoTimeout` |
+
 ## Rewrites, redirects and query strings
 
 Gate matches the normalized path. It keeps the request query separate and
