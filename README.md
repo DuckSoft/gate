@@ -167,7 +167,7 @@ if you previously set `*TimeoutSeconds`.
 
 Gate can put any application behind your identity provider. It redirects
 signed-out visitors to the provider, validates the ID token and keeps the
-session itself. Each route can require sign-in, a group, or nothing.
+session itself. Routes can be public, require sign-in, or check a combination of groups.
 
 To extend the quick start, remove the host’s `access = "public";` from
 `proxy.nix` and add the following settings in a separate NixOS module.
@@ -184,8 +184,15 @@ services.gate = {
   };
 
   accessPolicies = {
-    login     = { provider = "company"; passIdentity = true; };
-    operators = { provider = "company"; requireAnyGroup = [ "operators" "admins" ]; passIdentity = true; };
+    login = { oidc.provider = "company"; passIdentity = true; };
+    operators = {
+      oidc.provider = "company";
+      oidc.allow.all = [
+        "employees"
+        { any = [ "operators" "admins" ]; }
+      ];
+      passIdentity = true;
+    };
   };
 
   # Extends the virtual host from the quick start.
@@ -203,6 +210,17 @@ services.gate = {
   };
 };
 ```
+
+The admin page requires membership in `employees` and either `operators`
+or `admins`. For a single group, use `oidc.allow = "operators";`. Gate
+compiles these expressions into Rust and checks the session locally on
+each request. The provider must include the configured group array in
+the signed ID token.
+
+**Upgrading from the flat policy layout?** Move `provider` to
+`oidc.provider` and replace a nonempty `requireAnyGroup` with
+`oidc.allow.any`. For an empty list, omit `allow`. See the
+[policy migration guide](docs/operations.md#group-policies).
 
 If the provider issues refresh tokens, Gate renews the identity on demand
 and checks group membership again. The default session lasts up to seven

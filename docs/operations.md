@@ -272,7 +272,9 @@ issue. Each must be a full `.ts.net` hostname without aliases.
     scopes = ["openid" "groups"]; groupsClaim = "groups";
   };
   services.gate.accessPolicies.staff = {
-    provider = "company"; requireAnyGroup = ["operators"]; passIdentity = true;
+    oidc.provider = "company";
+    oidc.allow = "operators";
+    passIdentity = true;
   };
   services.gate.virtualHosts."app.example.net".access = "staff";
 }
@@ -301,6 +303,54 @@ When upgrading from 0.1, remove `legacyIdentityHeaders`, `legacyUserClaim` and `
 Register `https://login.example.net/oauth2/callback` with the provider. The callback host can return 404 for its other paths. Gate returns a single-use ticket to the initiating application's canonical origin. That origin checks its browser cookie before Gate exchanges the authorization code and creates the local session. An existing provider SSO session can carry a user through subsequent application logins.
 
 To retain an existing OAuth2 Proxy deployment, define a policy with `forwardAuth.checkUrl` pointing at its internal auth endpoint and `forwardAuth.loginPath` pointing at the local sign-in route. An optional `forwardAuth.unixSocket` selects a Unix transport. A 2xx check admits the request. A 401 starts login on eligible routes and a 403 denies access. With `passIdentity`, the policy name is the issuer and the returned user is the subject. A protected route can set `passAuthorization = true` when an authenticated application also expects its own authorization header. The auth check itself receives the session cookies. Grant socket access via `services.gate.supplementaryGroups`.
+
+### Group policies
+
+Choose exactly one of `oidc` and `forwardAuth` per named policy. A host
+can share a single OIDC client across many policies. A route with no
+`access` inherits the host policy. A named override replaces the whole
+policy, including `passIdentity`. Gate never retries another route after
+denying access.
+
+| Previous policy setting | Replacement |
+| --- | --- |
+| `provider = "company";` | `oidc.provider = "company";` |
+| `requireAnyGroup = [ ];` | Omit `oidc.allow` for login only |
+| `requireAnyGroup = [ "staff" ];` | `oidc.allow = "staff";` |
+| `requireAnyGroup = [ "ops" "admins" ];` | `oidc.allow.any = [ "ops" "admins" ];` |
+
+Keep `passIdentity` at policy level. Existing forward authentication and
+`oidc.providers` declarations stay unchanged. Remove the old keys even when
+using the new fields. Changing only the rule keeps compatible sessions.
+
+For a dashboard restricted to employees who are also managers or auditors,
+use the following expression in a policy for the same client.
+
+```nix
+services.gate.accessPolicies.finance.oidc = {
+  provider = "company";
+  allow.all = [
+    "employees"
+    { any = [ "managers" "auditors" ]; }
+  ];
+};
+```
+
+Group names and UUIDs must match the strings in the signed ID token
+exactly. Configure the provider to include the array named by `groupsClaim`.
+An absent, malformed or empty array satisfies no group rule. The user
+receives 403 on a group-restricted route and can still use login-only
+routes. Each `all` or `any` requires a nonempty list. The maximum is 16
+levels including the root and 256 nodes including group names. Define
+the whole expression once. Compose lists explicitly in Nix if multiple
+modules contribute alternatives.
+
+A change at the provider takes effect when a new login or successful
+renewal supplies the changed groups. Ending the provider's browser session
+does not immediately end Gate's local session. Gate learns about a rejected
+grant on renewal. With `session.refresh.enable = false;`, the original
+groups last until local logout or session expiry. WebSockets are checked
+on connection and reconnect.
 
 ### Session renewal
 

@@ -199,6 +199,16 @@ Native OIDC uses the Rust OpenID Connect client directly inside Pingora. The def
 
 [Session lifetimes](src/auth/session.rs) separate the signed identity's expiry from the browser's absolute and idle deadlines. A refresh token allows the cookie to live until the fixed maximum age. Otherwise the cookie expires at the earlier of that deadline and ID token expiry. A lookup also applies the current provider limits so shorter limits take effect after a configuration change. The [operator guide](docs/operations.md#session-renewal) covers the defaults and provider requirements.
 
+[Group expressions](nix/groups.nix) are validated during Nix evaluation.
+The renderer emits a capture-free Rust function per native policy. The
+function accepts a borrowed slice of session groups, compares exact
+identifiers and short-circuits `all` and `any`. Omitting the expression
+admits any authenticated identity of the configured client. The route
+selector supplies a policy ID and never inspects a user's identity.
+Authorization adds no network calls, persistent decisions or session
+fields. A new policy applies on the next request using the same compatible
+session.
+
 [On-demand renewal](src/auth/refresh.rs) shares a single exchange across concurrent TCP and QUIC requests for the same session. Only sessions due for refresh enter the in-flight map. The leader checks the database again after election and runs independently of the initiating connection. No database transaction or map lock spans network I/O. The exchange has a ten-second deadline. Waiters read the committed session again, including its latest groups, before applying their own route policies.
 
 Gate requires a fresh signed ID token during renewal. Login and renewal share issuer, client audience, allowed algorithm and expiry checks. The subject must remain the same. Gate checks the original nonce if the issuer returns it. A rejected grant or invalid identity ends the session. A temporary failure delays another attempt for three seconds and cannot extend the lifetime of the old identity.

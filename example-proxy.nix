@@ -63,12 +63,15 @@
 
     accessPolicies = {
       login = {
-        provider = "company";
+        oidc.provider = "company";
         passIdentity = true;
       };
       operators = {
-        provider = "company";
-        requireAnyGroup = [ "operators" "admins" ];
+        oidc.provider = "company";
+        oidc.allow.all = [
+          "employees"
+          { any = [ "operators" "admins" ]; }
+        ];
         passIdentity = true;
       };
     };
@@ -90,7 +93,7 @@
           proxyTo = "dashboard";
           unauthenticated = "status401";
         };
-        # Signed-in users outside the operators and admins groups receive 403.
+        # Require an employee who belongs to operators or admins.
         "/admin" = {
           proxyTo = "dashboard";
           access = "operators";
