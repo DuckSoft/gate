@@ -1,6 +1,6 @@
 # Operating Gate
 
-Start with the [complete NixOS example](../README.md#quick-start). The snippets below extend an existing HTTPS host.
+Start with the [configuration guide and complete examples](README.md). The snippets below extend an existing HTTPS host.
 
 ## Inspecting Gate
 

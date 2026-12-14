@@ -10,7 +10,7 @@ in
 pkgs.runCommand "gate-options.md" { } ''
   echo '# Gate module options' > "$out"
   echo >> "$out"
-  echo 'Generated from [the NixOS module](../nix/module.nix). See the [quick start](../README.md#quick-start) for a complete site.' >> "$out"
+  echo 'Generated from [the NixOS module](../nix/module.nix). Browse the [module outline](README.md#module-outline) or [try an example](README.md#examples).' >> "$out"
   echo >> "$out"
   # Collapse extra blank lines between paragraphs in the CommonMark output.
   awk 'NF { if (blank && printed) print ""; print; printed=1; blank=0; next } { blank=1 }' \

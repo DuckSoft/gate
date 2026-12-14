@@ -1,6 +1,6 @@
 # Gate module options
 
-Generated from [the NixOS module](../nix/module.nix). See the [quick start](../README.md#quick-start) for a complete site.
+Generated from [the NixOS module](../nix/module.nix). Browse the [module outline](README.md#module-outline) or [try an example](README.md#examples).
 
 ## services\.gate\.enable
 

@@ -9,6 +9,8 @@ Gate compiles your NixOS configuration into a [Pingora](https://github.com/cloud
 reverse proxy with built-in OpenID Connect. It can take the place of nginx
 or httpd on a NixOS host.
 
+**[Configuration guide →](docs/README.md)** · [Ready-to-use examples](docs/README.md#examples) · [All options](docs/options.md)
+
 The module that runs a dashboard already knows its port. It can declare the
 dashboard's upstream and routes right there, while a shared module defines
 the HTTPS listener and sign-in policy. Nix merges those declarations and
