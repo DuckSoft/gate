@@ -33,12 +33,47 @@ example calls the host `web`.
 
 ## 2. Add your first site
 
-Save [localhost.nix](../examples/localhost.nix) as `proxy.nix` alongside
-`flake.nix`. If your flake is in Git, run `git add proxy.nix` so Nix can see it.
+Create `proxy.nix` alongside `flake.nix` with the following contents.
+
+```nix
+# A first site with no backend, credentials or firewall changes.
+{ pkgs, ... }:
+{
+  services.gate = {
+    enable = true;
+
+    listeners.local = {
+      addresses = [ "127.0.0.1" ];
+      port = 8080;
+      protocol = "http";
+    };
+
+    virtualHosts.localhost = {
+      publicOrigin = "http://localhost:8080";
+      listeners = [ "local" ];
+      access = "public";
+
+      locations."/" = {
+        match = "exact";
+        file = {
+          root = toString (pkgs.writeTextDir "hello.txt" "Hello from Gate!\n");
+          relative = "hello.txt";
+        };
+      };
+      locations."/healthz" = {
+        match = "exact";
+        returnStatus = 204;
+      };
+    };
+  };
+}
+```
 
 The listener binds to `127.0.0.1:8080`. The virtual host selects that listener
 by name and declares two exact paths. Gate serves a file at `/` and returns
 an empty 204 response at `/healthz`.
+
+If your flake is in Git, run `git add proxy.nix` so Nix can see it.
 
 ## 3. Inspect the build
 
