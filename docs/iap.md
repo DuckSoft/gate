@@ -182,8 +182,8 @@ $g$ and a nonempty sequence of selectors $e_1, \ldots, e_n$,
 $$
 \begin{aligned}
 P_G(g) &= (g \in G) \\
-P_G(\operatorname{all}(e_1, \ldots, e_n)) &= \bigwedge_{i=1}^{n} P_G(e_i) \\
-P_G(\operatorname{any}(e_1, \ldots, e_n)) &= \bigvee_{i=1}^{n} P_G(e_i).
+P_G(\mathrm{all}(e_1, \ldots, e_n)) &= \bigwedge_{i=1}^{n} P_G(e_i) \\
+P_G(\mathrm{any}(e_1, \ldots, e_n)) &= \bigvee_{i=1}^{n} P_G(e_i).
 \end{aligned}
 $$
 

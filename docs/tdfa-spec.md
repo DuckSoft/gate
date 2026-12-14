@@ -44,7 +44,7 @@ Use the host's original route indices as IDs. Let $E$ be [Gate's encoding](../ga
 | --- | --- | --- |
 | Exact | $p=E(r.\mathrm{path})$ | $(0,0,r.\mathrm{id})$ |
 | Regex | Rust search succeeds anywhere in $p$ with the declared anchors | $(1,0,r.\mathrm{id})$ |
-| Prefix | $u=E(r.\mathrm{path})\preceq p$ and either $u=p$, $u$ ends in `/`, or the next byte is `/` | $(2,-\operatorname{len}(u),r.\mathrm{id})$ |
+| Prefix | $u=E(r.\mathrm{path})\preceq p$ and either $u=p$, $u$ ends in `/`, or the next byte is `/` | $(2,-\mathrm{len}(u),r.\mathrm{id})$ |
 
 Let $W(p)$ be the eligible ID of least lexicographic rank, or **miss** if none exists. Thus an exclusion `/ap` also suppresses `/api`, while a location prefix `/ap` does not match `/api`. With just patterns `b` then `a` on `/ab` the first pattern wins, even though `a` occurs earlier. A single ordinary leftmost-first search across all patterns would get this wrong.
 
@@ -55,7 +55,7 @@ Let $G_r$ be the ordered list of distinct, valid group indices read by route $r$
 The normative result is
 
 $$
-\operatorname{Spec}(p)=
+\mathrm{Spec}(p)=
 \begin{cases}
 \mathsf{Miss} & W(p)=\mathsf{miss},\\
 \mathsf{Hit}\bigl(r,(C_r(p,g))_{g\in G_r}\bigr) & W(p)=r .
@@ -84,7 +84,7 @@ Expansion concatenates runs and captured slices, with missing groups contributin
 Equivalently, if $(t_1,\ldots,t_m)$ is the plan in order, write $V_p$ for literal text or the selected slice, and let $V_p$ of a missing group be the empty string. The action sees
 
 $$
-\operatorname{ReplacePath}\left(V_p(t_1)\cdots V_p(t_m),p\right).
+\mathrm{ReplacePath}\left(V_p(t_1)\cdots V_p(t_m),p\right).
 $$
 
 For example, `$$1` as a regex replacement yields `$1` even on a host with a plain selector. The same template on a literal route yields `$$1`. Storing the action plan independently of the presence of a tracker preserves this distinction.
@@ -212,7 +212,7 @@ The usual Pike search takes the next closure in successor order immediately. Del
 
 *Proof.* Traverse the ordered operation, labelling each visited instruction with a tuple of formal sources. A split duplicates a tuple. A write replaces one component by the boundary symbol. A fresh start creates the all-unset tuple. Acceptance saves a tuple. A prior fallback is copied as is. All choices, including first visitation and seeding, inspect only the control information. Substituting any concrete valuation before these operations gives the same tuples as substituting afterwards. This also proves that projection to requested slots commutes with stepping. In particular a skipped subgroup in a later repetition retains its earlier writes when the graph does so.
 
-**Theorem · Selector correctness.** Suppose $A$ implements the route order of Section 2 and the chosen Thompson graph implements the locked engine's captures on $\Sigma^*$. For every host that compiles within budget and every $p\in\Sigma^*$, the constructed machine returns $\operatorname{Spec}(p)$.
+**Theorem · Selector correctness.** Suppose $A$ implements the route order of Section 2 and the chosen Thompson graph implements the locked engine's captures on $\Sigma^*$. For every host that compiles within budget and every $p\in\Sigma^*$, the constructed machine returns $\mathrm{Spec}(p)$.
 
 *Proof.* After a prefix $u$, maintain the following invariant.
 
@@ -326,7 +326,7 @@ Let $c$ be the candidate's EOF result projected to the ID, $B_r$ the independent
 $$
 (c=r\implies B_r)
 \quad\land\quad
-(B_r\implies \operatorname{rank}(c)\le\operatorname{rank}(r)).
+(B_r\implies \mathrm{rank}(c)\le\mathrm{rank}(r)).
 $$
 
 The first implication prevents a spurious winner. The second rules out both a missed rule and a lower-priority winner. Total order gives exactly $W$. This argument also covers a host with no rules once the ID range check is imposed. When $c=r$, apply the span tests of Section 7.2 to the requested groups of that rule.
@@ -343,11 +343,11 @@ Suppose a stored start $x$ is already defined at boundary $i$, and a loop must p
 
 ### A terminal row is a statement about every suffix
 
-For a reachable configuration $(s,\rho)$ after $u$, write $\operatorname{run}(s,\rho,u,v)$ for continuing over $v$ from absolute boundary $|u|$ and then finishing. Early return at that point is correct precisely when
+For a reachable configuration $(s,\rho)$ after $u$, write $\mathrm{run}(s,\rho,u,v)$ for continuing over $v$ from absolute boundary $|u|$ and then finishing. Early return at that point is correct precisely when
 
 $$
 \forall v\in\Sigma^*,\qquad
-\operatorname{run}(s,\rho,u,v)=F_s(\rho,|u|+|v|).
+\mathrm{run}(s,\rho,u,v)=F_s(\rho,|u|+|v|).
 $$
 
 For a static row shortcut require this on **every** history reaching the row. Here $|u|+|v|$ is the original path length available to the selector.
