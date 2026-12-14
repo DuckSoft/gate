@@ -89,6 +89,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
           module = self.nixosModules.gate;
         };
+        kanidm = import ./tests/kanidm.nix {
+          inherit pkgs;
+          module = self.nixosModules.gate;
+        };
         login = import ./tests/login.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           module = self.nixosModules.gate;

@@ -1,10 +1,13 @@
 """Fixed-work HTTP/2 benchmark. Runs inside a disposable NixOS guest."""
 
 import json
+import ssl
 import statistics
 import subprocess
 import time
+from http.cookiejar import CookieJar
 from pathlib import Path
+from urllib.request import HTTPCookieProcessor, HTTPSHandler, Request, build_opener
 
 CGROUP = Path("/sys/fs/cgroup/system.slice/gate.service")
 PID = (CGROUP / "cgroup.procs").read_text().strip()
@@ -26,7 +29,20 @@ def rss_mib():
     raise RuntimeError("Gate RSS unavailable")
 
 
-def batch(url, count, status, size):
+def sign_in(url):
+    # Only the disposable issuer and guest CA participate in this workload.
+    context = ssl.create_default_context(cafile="/run/fixture/ca.pem")
+    jar = CookieJar()
+    browser = build_opener(HTTPSHandler(context=context), HTTPCookieProcessor(jar))
+    login = Request("https://app.test:9443/work", headers={"Accept": "text/html"})
+    with browser.open(login, timeout=15) as response:
+        assert response.read() == b"verified-operator"
+    target = Request(url)
+    jar.add_cookie_header(target)
+    return ["-H", "cookie: " + target.get_header("Cookie")]
+
+
+def batch(url, count, status, size, headers):
     log = Path("/tmp/h2load.tsv")
     log.unlink(missing_ok=True)
     command = [
@@ -41,6 +57,7 @@ def batch(url, count, status, size):
         "2",
         "-n",
         str(count),
+        *headers,
         url,
     ]
     before = cpu_us()
@@ -80,9 +97,16 @@ for name, url, count, code, size in [
     ("local", "https://alternate.test:9446/", 40000, 204, 0),
     ("capture", "https://app.test:9443/move/item", 40000, 302, 0),
     ("proxy", "https://app.test:9443/strip/bulk", 2000, 200, 131072),
+    ("iap", "https://app.test:9443/api", 2000, 200, len(b"verified-operator")),
 ]:
-    batch(url, count // 10, code, size)
-    runs = [batch(url, count, code, size) for _ in range(ROUNDS)]
+    headers = sign_in(url) if name == "iap" else []
+    issuer = Path("/run/fixture/issuer-requests")
+    if headers:
+        calls = issuer.stat().st_size
+    batch(url, count // 10, code, size, headers)
+    runs = [batch(url, count, code, size, headers) for _ in range(ROUNDS)]
+    if headers:
+        assert issuer.stat().st_size == calls, "unexpected issuer request during IAP load"
     report[name] = {
         "requests_per_round": count,
         "median": {key: statistics.median(r[key] for r in runs) for key in runs[0]},

@@ -1,5 +1,14 @@
 { pkgs, module }:
-{ lib, ... }: {
+{ lib, ... }:
+let
+  sharedHost = host: {
+    access = "shared";
+    publicOrigin = "https://${host}:9443";
+    listeners = [ "edge" ];
+    tls.files = { fullchainFile = "/run/fixture/server.pem"; keyFile = "/run/fixture/server.key"; };
+    locations."/".proxyTo = "app";
+  };
+in {
   imports = [ module ];
   virtualisation.memorySize = 2400;
   environment.systemPackages = [
@@ -11,6 +20,7 @@
     "id.test"
     "central.test"
     "shared.test"
+    "second.test"
     "legacy.test"
     "alternate.test"
     "alias.test"
@@ -24,7 +34,7 @@
       if [ ! -e server.pem ]; then
         openssl req -x509 -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -newkey rsa:2048 -nodes -subj /CN=Gate-Test-CA -days 2 -keyout ca.key -out ca.pem
         openssl req -new -newkey rsa:2048 -nodes -subj /CN=app.test -keyout server.key -out leaf.csr
-        echo 'subjectAltName=DNS:app.test,DNS:id.test,DNS:legacy.test,DNS:central.test,DNS:shared.test,DNS:alternate.test,DNS:alias.test' >ext
+        echo 'subjectAltName=DNS:app.test,DNS:id.test,DNS:legacy.test,DNS:central.test,DNS:shared.test,DNS:second.test,DNS:alternate.test,DNS:alias.test' >ext
         openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 -extfile ext -out server.pem
         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=Unrelated-CA -days 2 -keyout other.key -out other.pem
         printf fixture-pass >client-secret
@@ -110,13 +120,8 @@
       tls.files = { fullchainFile = "/run/fixture/server.pem"; keyFile = "/run/fixture/server.key"; };
       locations."/".returnStatus = 404;
     };
-    virtualHosts."shared.test" = {
-      access = "shared";
-      publicOrigin = "https://shared.test:9443";
-      listeners = [ "edge" ];
-      tls.files = { fullchainFile = "/run/fixture/server.pem"; keyFile = "/run/fixture/server.key"; };
-      locations."/".proxyTo = "app";
-    };
+    virtualHosts."shared.test" = sharedHost "shared.test";
+    virtualHosts."second.test" = sharedHost "second.test";
     accessPolicies.login = {
       oidc.provider = "demo";
       passIdentity = true;

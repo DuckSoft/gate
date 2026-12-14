@@ -69,7 +69,7 @@ jobs:
             "",
             "| Workload | Requests/s | p50 ms | p95 ms | p99 ms | CPU µs/request | RSS MiB |",
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-            (("local", "capture", "proxy") as $w | .[$w].median |
+            (("local", "capture", "proxy", "iap") as $w | .[$w].median |
               "| \($w) | \(.req_s) | \(.p50_ms) | \(.p95_ms) | \(.p99_ms) | \(.gate_cpu_us_per_req) | \(.rss_after_mib) |"),
             "",
             "Peak cgroup memory was \(.gate_cgroup_peak_mib) MiB. Idle RSS went from \(.rss_idle_mib) to \(.rss_after_idle_mib) MiB."

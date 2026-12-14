@@ -1,7 +1,19 @@
 { pkgs, module }:
 pkgs.testers.runNixOSTest {
   name = "gate-login";
-  nodes.edge = import ./login-node.nix { inherit pkgs module; };
+  nodes.edge = { extendModules, lib, ... }:
+    let
+      strict = extendModules {
+        modules = [ {
+          services.gate.accessPolicies.staff.oidc.allow = lib.mkForce {
+            all = [ "employees" "admins" ];
+          };
+        } ];
+      };
+    in {
+      imports = [ (import ./login-node.nix { inherit pkgs module; }) ];
+      environment.etc."gate-test/strict".source = "${strict.config.system.build.gate}/bin/gate";
+    };
   testScript = ''
     import re
     edge.start()
@@ -71,6 +83,8 @@ pkgs.testers.runNixOSTest {
     sessions = "${pkgs.python3}/bin/python ${./sessions.py}"
     with subtest("concurrent OIDC callbacks, session reads and logout"):
         edge.succeed(sessions + " login")
+    with subtest("eight browsers each finish two shared-callback logins out of order"):
+        edge.succeed(sessions + " shared")
     edge.succeed("systemctl restart gate")
     edge.wait_for_open_port(9443)
     with subtest("a failed discovery is shared and the issuer can recover"):
@@ -91,6 +105,19 @@ pkgs.testers.runNixOSTest {
         edge.fail("grep -aq 'fixture-grant-' /var/lib/gate/sessions.redb")
         edge.fail("journalctl -u gate --no-pager | grep -q 'fixture-grant-'")
     assert edge.succeed(c + base + "/api") == "verified-operator"
+    with subtest("a policy rebuild and rollback re-evaluate the same persisted identity"):
+        before = edge.succeed("wc -c < /run/fixture/issuer-requests")
+        override = "/run/systemd/system/gate.service.d/policy.conf"
+        edge.succeed("mkdir -p /run/systemd/system/gate.service.d")
+        edge.succeed("printf '%s\\n' '[Service]' 'ExecStart=' 'ExecStart=/etc/gate-test/strict serve' > " + override)
+        for expected in ["403", "200"]:
+            if expected == "200":
+                edge.succeed("rm " + override)
+            edge.succeed("systemctl daemon-reload && systemctl restart gate")
+            edge.wait_for_open_port(9443)
+            assert edge.succeed(c + base + "/signed-in") == "verified-operator"
+            assert status("/api") == expected
+            assert edge.succeed("wc -c < /run/fixture/issuer-requests") == before
     page = edge.succeed(c + base + "/_gate/oidc/logout")
     match = re.search("value='([^']+)'", page)
     assert match is not None

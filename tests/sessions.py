@@ -91,6 +91,29 @@ SHARED = "https://shared.test:9443"
 API = APP + "/api"
 
 
+def shared_apps(i):
+    # One cookie jar per browser, two pending apps per jar. Complete the
+    # callbacks in reverse order so the latest start cannot stand in for both.
+    browser = f"shared-{i}"
+    sites = [SHARED, "https://second.test:9443"]
+    pending = []
+    for index, site in enumerate(sites):
+        original = f"{site}/work?app={index}&browser={i}"
+        auth = request(browser, original, "-H", "Accept: text/html", status=302, save=True)
+        subject = f"operator-{i}-{index}"
+        callback = request(browser, auth, "-H", f"X-Fixture-User: {subject}", status=302)
+        assert callback.startswith("https://central.test:9443/oauth2/callback?")
+        pending.append((site, original, callback, subject))
+    ready.wait(timeout=30)
+    for site, original, callback, subject in reversed(pending):
+        handoff = request(browser, callback, status=303, save=True)
+        assert handoff.startswith(site + "/_gate/oidc/callback?")
+        assert request(browser, handoff, status=303, save=True) == original
+    for site, original, _, subject in pending:
+        assert request(browser, original) == subject
+        assert json.loads(request(browser, site + "/inspect"))["subject"] == subject
+
+
 def renewed(name):
     marker = ROOT / f"renewed-{name}"
     return len(marker.read_bytes()) if marker.exists() else 0
@@ -215,6 +238,9 @@ with ThreadPoolExecutor(max_workers=len(BROWSERS)) as pool:
         sys.exit(0)
     if sys.argv[1] == "outage":
         list(pool.map(unavailable, BROWSERS))
+        sys.exit(0)
+    if sys.argv[1] == "shared":
+        list(pool.map(shared_apps, BROWSERS))
         sys.exit(0)
     if sys.argv[1] == "login":
         list(pool.map(login, BROWSERS))

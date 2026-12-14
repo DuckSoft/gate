@@ -17,13 +17,15 @@ let
     (nested 17) (wide 256) { all = [ (wide 127) (wide 127) ]; }
   ];
   leaves = [ "a" "b" ''c"\$'' ];
-  pairs = lib.concatMap (x: lib.concatMap (y: [
+  # Every ordered binary selector with up to three leaves, including
+  # repetitions and both associations. Also keep deeper and wider cases.
+  combine = left: right: lib.concatMap (x: lib.concatMap (y: [
     { all = [ x y ]; } { any = [ x y ]; }
-  ]) leaves) leaves;
-  trees = leaves ++ pairs ++ lib.concatMap (pair: [
-    { all = [ "a" pair ]; } { any = [ "b" pair ]; }
-    { any = [ pair { all = [ "b" "a" ]; } ]; }
-  ]) pairs ++ [ (nested 16) (wide 255) ];
+  ]) right) left;
+  pairs = combine leaves leaves;
+  trees = leaves ++ pairs ++ combine leaves pairs ++ combine pairs leaves
+    ++ map (pair: { any = [ pair { all = [ "b" "a" ]; } ]; }) pairs
+    ++ [ (nested 16) (wide 255) ];
   samples = lib.foldl' (sets: group: sets ++ map (set: set ++ [ group ]) sets)
     [ [ ] ] leaves ++ [ [ "A" "B" ] [ "a" "a" ] [ "team-254" ] ];
   eval = names: expr:

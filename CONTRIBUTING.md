@@ -28,10 +28,11 @@ For a quicker iteration, build a single check, for example
 | --- | --- |
 | `examples` | Render each [configuration guide](docs/README.md#examples) module into Rust independently |
 | `gate` | Release build, generated selector comparisons against an independent matcher, pruning equivalence, compiler limits and build-failure messages, session persistence and upstream selection |
-| `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values and typed references |
+| `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values, typed references and compiled group selectors against a Nix interpreter |
 | `build-failure` | A host with an unsupported pattern fails the configured build with an explanation |
 | `service` | Shared workers, listener isolation, shutdown and bind failure recovery, table handoffs and captures, non-ASCII locations, network restrictions, upstream refusal and recovery, read timeouts and POST delivery after disconnect |
-| `login` | Private directory permissions, browser login, concurrent OIDC callbacks, refresh-token rotation across restart, group changes, issuer outages, WebSocket reconnects, logout during renewal, policy enforcement, TLS resumption, concurrent aliases, file ranges, caching and streaming. Checks query preservation and upload limits over HTTP/1.1, HTTP/2 and HTTP/3, plus multiplexed HTTP/3 cancellation, backpressure, truncation, trailers, shutdown and UDP bind failure |
+| `login` | Private directory permissions, browser login, concurrent two-app sign-ins through a shared callback, policy rebuild and rollback with an existing session, refresh-token rotation across restart, group changes, issuer outages, WebSocket reconnects, logout during renewal, policy enforcement, TLS resumption, concurrent aliases, file ranges, caching and streaming. Checks query preservation and upload limits over HTTP/1.1, HTTP/2 and HTTP/3, plus multiplexed HTTP/3 cancellation, backpressure, truncation, trailers, shutdown and UDP bind failure |
+| `kanidm` | Discovery against a locally provisioned Kanidm client and the authorization redirect, including the shared callback URI and PKCE |
 | `tailscale` | Interface isolation on port 443, reusable device bindings, optional and required readiness, repeated device replacement, HTTP/1.1 through HTTP/3, independent certificate retrieval and rotation using the Tailscale CLI and a local API fixture |
 | `dns01` | Wildcard issuance, renewal with an open connection and recovery from an invalid replacement |
 
@@ -49,6 +50,21 @@ Use `cargo test --locked --workspace` for both Rust crates.
 The VM tests use local fixtures. No production certificates, DNS credentials or
 identity provider accounts are needed. Nix can reuse successful check outputs
 when their inputs are unchanged.
+
+### Testing identity-aware access
+
+Run `nix build --no-link -L .#checks.x86_64-linux.{render,login,kanidm}`.
+
+- `render` compares every ordered binary selector with up to three leaves over
+  three group names against every subset of those groups. It also checks case,
+  duplicate names, escaping, and the depth and width limits.
+- `login` uses a programmable issuer for complete sign-ins and renewals.
+  Eight browsers each start two logins and finish them in reverse order.
+  A separate test keeps the same browser and redb state while switching to a
+  stricter Gate build and back. The protected route must return 200, 403, then
+  200 again without another issuer request.
+- `kanidm` replaces the shared issuer with a real Kanidm server. It stops
+  before interactive sign-in, so it needs no user account.
 
 ### Testing timeout changes
 
@@ -83,6 +99,10 @@ To reproduce it, run the benchmark command above on its own.
 | `local` | 40,000 | TLS, routing and a local 204 on the secondary listener |
 | `capture` | 40,000 | TLS, a regex capture and a 302 redirect from `/move/item` to `https://docs.test:8443/guide/item` |
 | `proxy` | 2,000 | TLS, prefix stripping and a 128 KiB response from the local HTTP/1.1 backend |
+| `iap` | 2,000 | TLS, an existing session, a group selector and a proxied identity response from `/api` |
+
+The IAP client signs in once before warm-up. The guest checks that the issuer
+receives no further requests during warm-up or any measured round.
 
 Each workload starts with a 10% warm-up. Two h2load threads use eight
 connections with up to four streams each. Access logging is disabled.
