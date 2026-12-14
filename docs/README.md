@@ -30,7 +30,8 @@ flowchart TD
 Gate tries exact locations first, then patterns in list order, then the
 longest matching segment prefix. If `/admin` requires a group and a signed-in
 user lacks it, Gate returns 403. It never retries the less restrictive `/`
-route. A group check reads the current session locally.
+route. See [Gate as an identity-aware proxy](iap.md) for how sign-in,
+group checks and session renewal fit together.
 
 ## Module outline
 

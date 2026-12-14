@@ -8,7 +8,7 @@
 Gate compiles your NixOS configuration into a reverse proxy built on
 [Cloudflare’s Pingora](https://github.com/cloudflare/pingora). With native
 OpenID Connect and per-route access policies, Gate also works as an
-**identity-aware proxy (IAP)** for applications without their own sign-in.
+**[identity-aware proxy (IAP)](docs/iap.md)** for applications without their own sign-in.
 
 **[Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Module options](docs/options.md)**
 
@@ -82,6 +82,7 @@ restarts `gate.service` when you switch generations.
 | --- |
 | [Getting started](docs/getting-started.md) |
 | [Configuration guide](docs/README.md) |
+| [Identity-aware proxy (IAP)](docs/iap.md) |
 | [Option reference](docs/options.md) |
 | [Examples](docs/README.md#examples) |
 | [Operations guide](docs/operations.md) |
