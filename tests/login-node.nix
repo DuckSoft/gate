@@ -100,7 +100,7 @@
       sharedCallback = { host = "central.test"; path = "/oauth2/callback"; };
     };
     accessPolicies.shared = {
-      provider = "shared";
+      oidc.provider = "shared";
       passIdentity = true;
     };
     virtualHosts."central.test" = {
@@ -117,14 +117,21 @@
       tls.files = { fullchainFile = "/run/fixture/server.pem"; keyFile = "/run/fixture/server.key"; };
       locations."/".proxyTo = "app";
     };
+    accessPolicies.login = {
+      oidc.provider = "demo";
+      passIdentity = true;
+    };
     accessPolicies.staff = {
-      provider = "demo";
-      requireAnyGroup = [ "operators" ];
+      oidc.provider = "demo";
+      oidc.allow.all = [
+        "employees"
+        { any = [ "operators" "managers" ]; }
+      ];
       passIdentity = true;
     };
     accessPolicies.admin = {
-      provider = "demo";
-      requireAnyGroup = [ "admins" ];
+      oidc.provider = "demo";
+      oidc.allow = "admins";
     };
     signedLinks.files = {
       secretFile = "/run/fixture/signed";
@@ -169,6 +176,7 @@
       locations."/trusted/" = { access = "public"; proxyTo = "trusted"; stripPrefix = true; };
       locations."/wrong-name/" = { access = "public"; proxyTo = "wrong-name"; stripPrefix = true; };
       locations."/wrong-ca/" = { access = "public"; proxyTo = "wrong-ca"; stripPrefix = true; };
+      locations."/signed-in" = { access = "login"; proxyTo = "app"; };
       locations."/admin" = {
         access = "admin";
         proxyTo = "app";

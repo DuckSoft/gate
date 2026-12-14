@@ -8,7 +8,9 @@ Both checks are part of `nix flake check`.
 
 After changing module options, regenerate the [options reference](docs/options.md)
 with `nix build .#options && cat result > docs/options.md`.
-The `options` check compares the committed reference with the module output.
+Keep the [configuration guide](docs/README.md#module-outline) in sync. The
+`options` check compares the committed reference with the module output and
+checks that the guide links to every published option.
 
 Run the same checks as GitHub Actions from the repository root on Linux. Enable Nix
 flakes and make KVM available to the Nix builder and to the user running the
@@ -24,6 +26,7 @@ For a quicker iteration, build a single check, for example
 
 | Check | What it exercises |
 | --- | --- |
+| `examples` | Render each [configuration guide](docs/README.md#examples) module into Rust independently |
 | `gate` | Release build, generated selector comparisons against an independent matcher, pruning equivalence, compiler limits and build-failure messages, session persistence and upstream selection |
 | `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values and typed references |
 | `build-failure` | A host with an unsupported pattern fails the configured build with an explanation |

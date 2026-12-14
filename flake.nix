@@ -54,8 +54,26 @@
         in {
         options = pkgs.runCommand "gate-options-check" { } ''
           diff -u ${./docs/options.md} ${self.packages.${system}.options}
+          # GitHub drops punctuation from these option headings.
+          awk '/^## services/ { gsub(/[^a-zA-Z0-9]/, ""); print tolower($0) }' ${./docs/options.md} | sort > expected
+          grep -oE 'options[.]md#servicesgate[a-z0-9]+' ${./docs/README.md} | cut -d'#' -f2 | sort -u > linked
+          diff -u expected linked
           touch "$out"
         '';
+        # Render each documented site independently, without credentials or a running backend.
+        examples = pkgs.linkFarm "gate-examples" (map (example:
+          let
+            site = pkgs.nixos { imports = [ self.nixosModules.gate example ]; };
+          in {
+            name = "${baseNameOf example}.rs";
+            path = site.config.system.build.gateSource;
+          }
+        ) [
+          ./examples/localhost.nix
+          ./examples/https.nix
+          ./example-proxy.nix
+          ./examples/tailscale.nix
+        ]);
         fmt = craneLib.cargoFmt { inherit (package) src; };
         clippy = craneLib.cargoClippy {
           inherit (package) src cargoArtifacts;

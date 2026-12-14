@@ -4,7 +4,8 @@
   cfg,
   certs,
   tailscaleCertDirectory,
-  redirectOrigin,
+  routes,
+  groupsPolicy,
   seconds,
 }:
 let
@@ -124,13 +125,13 @@ let
     in
     if source == null then "None" else "Some(${struct "Certificate" fields})";
   action =
-    path: matcher: r:
+    path: r:
     if r.proxyTo != null then
       struct "Action::Proxy" {
         pool = poolIds.${r.proxyTo};
         path =
-          if r.rewritePath != null && r.rewritePath != "" then "ProxyPath::Rewrite(${quote r.rewritePath})"
-          else if r.stripPrefix && path != "/" && matcher != "RouteMatch::Regex" then "ProxyPath::strip(${quote path})"
+          if r.rewritePath != null then "ProxyPath::Rewrite(${quote r.rewritePath})"
+          else if r.stripPrefix && path != "/" then "ProxyPath::strip(${quote path})"
           else "ProxyPath::Preserve";
       }
     else if r.returnStatus != null then
@@ -138,7 +139,7 @@ let
     else if r.redirect != null then
       let
         # Only the path is a template. Keep the configured authority out of expansion.
-        origin = redirectOrigin r.redirect.target;
+        origin = routes.redirectOrigin r.redirect.target;
       in
       struct "Action::Redirect" {
         origin = quote origin;
@@ -158,11 +159,11 @@ let
     struct "Route" {
       inherit matcher;
       path = quote path;
-      action = action path matcher r;
+      action = action path r;
       websocket = boolToString r.websocket;
       policy =
         let
-          p = if r.access == null then host.access else r.access;
+          p = routes.access host r;
         in
         if p == "public" then "None" else "Some(${policyIds.${p}})";
       signed = optionalString r.signedLink;
@@ -238,14 +239,16 @@ let
       name = quote name;
       backend =
         if p.forwardAuth == null then
-          "AuthBackend::Oidc(${providerIds.${p.provider}})"
+          struct "AuthBackend::Oidc" {
+            provider = providerIds.${p.oidc.provider};
+            allow = groupsPolicy.predicate p.oidc.allow;
+          }
         else
           struct "AuthBackend::Forward" {
             check = quote p.forwardAuth.checkUrl;
             socket = optionalString p.forwardAuth.unixSocket;
             login = quote p.forwardAuth.loginPath;
           };
-      groups = strings p.requireAnyGroup;
       identity = boolToString p.passIdentity;
     };
   site = struct "Site" {

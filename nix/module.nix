@@ -18,7 +18,15 @@ let
   flag = opt types.bool false;
   text = opt types.str "";
   optionalText = opt (types.nullOr types.str) null;
-  timeouts = import ./timeouts.nix { inherit lib cfg rule; };
+  # Record presence only. Even an explicit null should get the migration hint.
+  removedOption = lib.types.mkOptionType {
+    name = "removed option";
+    emptyValue.value = false;
+    merge = _: _: true;
+  };
+
+  groupsPolicy = import ./groups.nix { inherit lib; };
+  timeouts = import ./timeouts.nix { inherit lib cfg rule removedOption; };
   duration = opt timeouts.duration;
   privatePath = types.addCheck types.str (
     s:
@@ -29,109 +37,11 @@ let
   );
   ident = s: builtins.match "[a-zA-Z0-9_-]+" s != null;
   hostName = s: builtins.match "[a-z0-9]([a-z0-9.-]*[a-z0-9])?" s != null;
-  # Literal locations and ordered regex patterns share the same actions and policy overrides.
-  routeOpts = {
-    match =
-      opt
-        (types.enum [
-          "prefix"
-          "exact"
-        ])
-        "prefix"
-        "Match a literal location exactly or as a path segment prefix. Patterns always use their regex.";
-    access = optionalText "Access policy for this route. Null inherits the host policy. Use `public` to allow anonymous requests.";
-    proxyTo = optionalText "Name of the upstream pool to receive matching requests. Choose exactly one of proxyTo, returnStatus, redirect or file.";
-    returnStatus = opt (types.nullOr (
-      types.addCheck types.int (s: s == 204 || (s >= 400 && s <= 599))
-    )) null "Send an empty response with status 204 or a status from 400 through 599.";
-    unauthenticated =
-      opt
-        (types.enum [
-          "redirect"
-          "status401"
-        ])
-        "redirect"
-        "Start login for eligible browser requests or always return 401 when the session is missing.";
-    websocket = flag "Allow HTTP/1.1 WebSocket upgrades on this route.";
-    stripPrefix = flag "Remove the matched literal prefix before proxying. The upstream path always starts with a slash.";
-    rewritePath = optionalText "Replace the upstream path, overriding stripPrefix. Use `{path}` or a regex capture such as `$1`. Omit the query and fragment. Gate preserves the original query verbatim.";
-    redirect = opt (types.nullOr (sub {
-      status = opt (types.enum [
-        301
-        302
-        303
-        307
-        308
-      ]) 302 "HTTP status for this redirect. Use 307 or 308 to preserve the request method.";
-      target = req types.nonEmptyStr "Local path or absolute HTTP(S) URL with a fixed origin. Use `{path}` and regex captures only in the path. Omit the query and fragment. Gate preserves the original query verbatim.";
-    })) null "Redirect the client to another URL and preserve the request query string.";
-    file = opt (types.nullOr (sub {
-      root = req types.nonEmptyStr "Directory containing the files. The Gate service must be able to read it.";
-      relative = req types.str "Path below the root. Use `{path}` or regex captures such as `$1` to select a file.";
-      downloadNameParameter = text "Query parameter supplying an attachment filename. Leave empty to serve the file inline.";
-    })) null "Serve a file below a fixed directory for GET and HEAD requests.";
-    signedLink = optionalText "Name of the signing key used to verify the `md5` and `expires` query parameters.";
-    clientNetworks = list "Allowed client IP networks in CIDR notation. An empty list allows any peer address.";
-    excludePrefix = list "Skip this route when the path starts with any listed string and continue matching other routes.";
-    requestHeaders =
-      opt (types.attrsOf types.str) { }
-        "Headers to set on the upstream request. An empty value removes the header.";
-    responseHeaders =
-      opt (types.attrsOf types.str) { }
-        "Headers to set on proxied responses, local status replies and file responses.";
-    rejectCrossSite = flag "Reject requests marked `cross-site` by the Sec-Fetch-Site header.";
-    originPolicy =
-      opt
-        (types.enum [
-          "default"
-          "same-origin"
-          "same-origin-or-absent"
-        ])
-        "default"
-        "Check Origin against the public origin. The default checks native OIDC WebSockets and methods other than GET, HEAD and OPTIONS. The explicit modes check every request and differ on missing Origin.";
-    maxBodyBytes =
-      opt types.ints.unsigned 0
-        "Maximum request body size in bytes. Zero disables the route limit.";
-    strictCookies = flag "Set Secure, HttpOnly and SameSite=Strict on cookies returned by the upstream.";
-    passAuthorization = flag "Preserve the client's Authorization header on a protected route when the backend also authenticates requests.";
-    dropRequestHeaders = list "Header names to remove before applying upstreamOrigin and requestHeaders.";
-    upstreamOrigin = optionalText "Replace an existing Origin header when forwarding to the backend. Empty leaves it unchanged.";
-  };
-  validTarget =
-    s:
-    builtins.match "[^[:space:][:cntrl:]?#]*" s != null
-    && !(lib.hasInfix "\\" s);
-  pathTemplate =
-    s:
-    (lib.hasPrefix "/" s && !(lib.hasPrefix "//" s))
-    || lib.hasPrefix "{path}" s
-    || lib.hasPrefix "$" s;
-  # {path} includes its leading slash and can directly follow the origin.
-  redirectOrigin =
-    s:
-    let
-      parts = builtins.match "(https?://[^/@%{}$]+)(/.*|[{]path[}].*)?" s;
-    in
-    if parts == null then "" else builtins.head parts;
-  validRedirect = s: validTarget s && (pathTemplate s || redirectOrigin s != "");
-  validPath =
-    p:
-      lib.hasPrefix "/" p
-      && !(lib.hasInfix "?" p)
-      && !(lib.hasInfix "%" p)
-      && !(lib.hasInfix "//" p)
-      && !(lib.hasInfix "\\" p)
-      && !(builtins.any (
-        s:
-        builtins.elem s [
-          "."
-          ".."
-          "_gate"
-        ]
-      ) (lib.splitString "/" p));
   hosts = builtins.attrValues cfg.virtualHosts;
   acme = config.security.acme.certs;
-  used = h: r: if r.access == null then h.access else r.access;
+  routes = import ./routes.nix {
+    inherit lib cfg opt req sub flag text list optionalText rule allowedPolicy;
+  };
   rule = assertion: message: {
     inherit assertion;
     message = "services.gate." + message;
@@ -196,14 +106,14 @@ let
         h.tls.files
         h.tls.useACMEHost
       ];
-      ps = map (r: used h r) ((builtins.attrValues h.locations) ++ h.patterns);
+      ps = map (routes.access h) ((builtins.attrValues h.locations) ++ h.patterns);
       providers = lib.unique (
         map (
           p:
           let
             a = cfg.accessPolicies.${p} or { };
           in
-          if (a.forwardAuth or null) != null then { forward = true; } else { oidc = a.provider or ""; }
+          if (a.forwardAuth or null) != null then { forward = true; } else { oidc = a.oidc.provider or ""; }
         ) (builtins.filter (p: p != "public") ps)
       );
     in
@@ -211,7 +121,7 @@ let
       (rule (
         builtins.all (
           p:
-          validPath p
+          routes.validPath p
           && (p == "/" || !lib.hasSuffix "/" p)
           && builtins.match "[^[:space:][:cntrl:]]+" p != null
           && !lib.hasInfix "#" p
@@ -246,48 +156,7 @@ let
         && (providers == [ ] || tls)
       ) "virtualHosts.${n} scheme and listener mismatch")
     ]
-    ++ lib.concatMap (r: [
-      (rule (
-        (builtins.length (
-          lib.filter (v: v != null) [
-            r.proxyTo
-            r.returnStatus
-            r.redirect
-            r.file
-          ]
-        )) == 1
-        && (r.proxyTo == null || builtins.hasAttr r.proxyTo cfg.upstreams)
-      ) "virtualHosts.${n} route needs one valid action")
-      (rule (
-        r.rewritePath == null
-        || r.rewritePath == ""
-        || (validTarget r.rewritePath && pathTemplate r.rewritePath)
-      ) "virtualHosts.${n} rewritePath requires a proxy path without query, fragment, whitespace or backslash")
-      (rule (
-        r.redirect == null || validRedirect r.redirect.target
-      ) "virtualHosts.${n} redirect.target requires a local path or fixed HTTP(S) origin without query or fragment")
-      (rule (builtins.all (
-        k:
-        builtins.match "[a-zA-Z0-9-]+" k != null
-        && !(builtins.elem (lib.toLower k) [
-          "host"
-          "content-length"
-          "transfer-encoding"
-          "connection"
-          "upgrade"
-          "trailer"
-        ])
-      ) r.dropRequestHeaders) "virtualHosts.${n} invalid request header removal")
-      (rule (
-        allowedPolicy (used h r) && (r.signedLink == null || builtins.hasAttr r.signedLink cfg.signedLinks)
-      ) "virtualHosts.${n} unknown access policy or signed-link secret")
-    ]) ((builtins.attrValues h.locations) ++ h.patterns)
-    ++ mapRules h.locations (
-      p: r: [
-        (rule (validPath p) "virtualHosts.${n}.locations.${p} invalid path")
-        (rule (allowedPolicy (used h r)) "virtualHosts.${n}.locations.${p}.access unknown")
-      ]
-    )
+    ++ routes.checks n h
   )
   ++ mapRules cfg.upstreams (
     n: u: [
@@ -326,20 +195,24 @@ let
     ]
   )
   ++ mapRules cfg.accessPolicies (
-    n: p: [
-      (rule (
-        n != "public"
-        && (
-          if p.forwardAuth != null then
-            p.provider == ""
-            && p.requireAnyGroup == [ ]
-            && lib.hasPrefix "/" p.forwardAuth.loginPath
-            && !lib.hasPrefix "//" p.forwardAuth.loginPath
-          else
-            builtins.hasAttr p.provider cfg.oidc.providers
-            && (p.requireAnyGroup == [ ] || (cfg.oidc.providers.${p.provider}.groupsClaim or "") != "")
-        )
-      ) "accessPolicies.${n} invalid provider or groups claim")
+    name: p:
+    let
+      path = lib.showOption [ "accessPolicies" name ];
+      client = if p.oidc == null then null else cfg.oidc.providers.${p.oidc.provider} or null;
+    in
+    [
+      (rule (!p.provider) "${path}.provider was removed. Use ${path}.oidc.provider instead.")
+      (rule (!p.requireAnyGroup)
+        "${path}.requireAnyGroup was removed. Use ${path}.oidc.allow.any or omit allow for an empty list.")
+      (rule (name != "public") "${path} is reserved for anonymous access")
+      (rule ((p.oidc != null) != (p.forwardAuth != null))
+        "${path} requires exactly one of oidc and forwardAuth")
+      (rule (p.oidc == null || client != null) "${path}.oidc.provider references an unknown client")
+      (rule (client == null || p.oidc.allow == null || client.groupsClaim != "")
+        "${path}.oidc.allow requires groupsClaim on the selected provider")
+      (rule (p.forwardAuth == null || (
+        lib.hasPrefix "/" p.forwardAuth.loginPath && !lib.hasPrefix "//" p.forwardAuth.loginPath
+      )) "${path}.forwardAuth.loginPath requires a local path")
     ]
   );
   failures = map (r: r.message) (lib.filter (r: !r.assertion) checks);
@@ -348,7 +221,7 @@ let
       throw (lib.concatStringsSep "\n" failures)
     else
       import ./render.nix {
-        inherit lib pkgs redirectOrigin tailscaleCertDirectory;
+        inherit lib pkgs routes groupsPolicy tailscaleCertDirectory;
         inherit (timeouts) seconds;
         cfg = cfg // { inherit listeners; };
         certs = acme;
@@ -450,18 +323,9 @@ in
           })) null "Explicit certificate and key files for HTTPS when using an external certificate manager.";
           tls.trustBundleFile = text "PEM trust roots for validating this host's certificate at load time. Empty uses system roots.";
           routing.tablePrefixes = list "Compile these path subtrees as DFA tables instead of native Rust branches. / selects the whole host. /api covers /api and its descendants, never /apiary. No location declaration is required. If a host's native selector exceeds the size limit, the build fails and suggests this option.";
-          locations = collection routeOpts "Routes keyed by literal path. Gate tries exact matches, then patterns, then the longest matching segment prefix.";
+          locations = collection routes.location "Routes keyed by literal path. Gate tries exact matches, then patterns, then the longest matching segment prefix.";
           patterns =
-            opt
-              (types.listOf (
-                sub (
-                  routeOpts
-                  // {
-                    regex = req types.str "Rust regular expression matched against the normalized path. Anchor it with ^ to match from the start.";
-                  }
-                )
-              ))
-              [ ]
+            opt (types.listOf (sub routes.pattern)) [ ]
               "Regex routes tested in list order. The first eligible match wins. Each pattern supports the same actions as a location.";
         }
         "Sites keyed by lowercase canonical hostname. Each host selects listeners, an access policy and routes.";
@@ -484,7 +348,7 @@ in
             "Start refreshing on the first request within this interval of ID token expiry. Gate limits the interval to half the token lifetime. Use a positive duration in s, m, h or d.";
         };
       };
-      groupsClaim = text "Name of the ID token claim containing an array of group names. Required for requireAnyGroup.";
+      groupsClaim = text "Top-level ID token claim containing an array of group identifiers. Required for group expressions.";
       signingAlgorithm = opt (types.enum [
         "RS256"
         "ES256"
@@ -501,7 +365,12 @@ in
     accessPolicies =
       collection
         {
-          provider = text "Name of the native OIDC provider. Leave empty when using forwardAuth.";
+          provider = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.provider."; };
+          requireAnyGroup = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.allow.any."; };
+          oidc = opt (types.nullOr (sub {
+            provider = req types.nonEmptyStr "Name of the client configured in `oidc.providers`.";
+            allow = groupsPolicy.option;
+          })) null "Authenticate with Gate's native OpenID Connect client. Choose exactly one of oidc and forwardAuth.";
           forwardAuth =
             opt
               (types.nullOr (sub {
@@ -513,7 +382,6 @@ in
               }))
               null
               "Delegate authentication to an external HTTP service. A successful 2xx check admits the request.";
-          requireAnyGroup = list "Allow a native OIDC user who belongs to at least one listed group. Empty accepts any authenticated user.";
           passIdentity = flag "Send X-Gate-Issuer and X-Gate-Subject to the upstream. With forwardAuth these identify the policy and the returned user.";
         }
         "Named rules referenced by host or route access. The name `public` is reserved for anonymous access.";

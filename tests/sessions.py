@@ -121,7 +121,8 @@ def refresh(pool):
     invalid = [
         "revoked", "other-subject", "bad-nonce", "missing-id", "changed-auth-time", "missing-azp",
     ]
-    list(pool.map(new_session, invalid + [
+    cleared = ["no-groups", "bad-groups", "empty-groups"]
+    list(pool.map(new_session, invalid + cleared + [
         "no-grant", "groups", "unavailable", "rotate", "reuse", "shared", "race", "socket", "disconnect",
     ]))
     csrf = re.search("value='([^']+)'", request("race", LOGOUT))[1]
@@ -150,7 +151,13 @@ def refresh(pool):
 
     request("groups", API, status=403)
     request("groups", APP + "/admin")
+    request("groups", APP + "/admin-view/report", status=302)
     assert renewed("groups") == 1
+    for name in cleared:
+        request(name, API, status=403)
+        request(name, APP + "/admin-view/report", status=403)
+        assert request(name, APP + "/signed-in") == name
+        assert renewed(name) == 1
     for name in invalid:
         request(name, API, status=401)
         request(name, API, status=401)

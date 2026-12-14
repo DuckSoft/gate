@@ -177,7 +177,7 @@ impl RouteTable {
                 }
             }
             if let Some(id) = route.policy {
-                if let AuthBackend::Oidc(provider) = site.policies[id.0].backend {
+                if let AuthBackend::Oidc { provider, .. } = site.policies[id.0].backend {
                     login_provider = Some(&site.providers[provider.0]);
                 }
             }

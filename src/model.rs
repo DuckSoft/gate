@@ -207,7 +207,10 @@ pub struct Provider {
 }
 #[derive(Debug, Clone, Copy)]
 pub enum AuthBackend {
-    Oidc(ProviderId),
+    Oidc {
+        provider: ProviderId,
+        allow: fn(&[String]) -> bool,
+    },
     Forward {
         check: Text,
         socket: Option<Text>,
@@ -219,7 +222,6 @@ pub enum AuthBackend {
 pub struct Policy {
     pub name: Text,
     pub backend: AuthBackend,
-    pub groups: &'static [Text],
     pub identity: bool,
 }
 pub struct Site {

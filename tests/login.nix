@@ -28,11 +28,14 @@ pkgs.testers.runNixOSTest {
     edge.succeed("touch /run/fixture/release-discovery")
     edge.wait_until_succeeds("test \"$(systemctl show held-login -p SubState --value)\" = exited")
     assert edge.succeed(c + " -L -H 'Accept: text/html' " + base + "/work?q=1") == "verified-operator"
+    calls = edge.succeed("wc -c < /run/fixture/issuer-requests")
     with subtest("the same OIDC session works over HTTP/3"):
         assert edge.succeed(c + " --http3-only " + base + "/api") == "verified-operator"
         assert edge.succeed(c + " --http3-only -o /dev/null -w '%{http_code}' " + base + "/admin") == "403"
     assert status("/admin") == "403"
     assert status("/admin-view/report") == "403"
+    assert status("/signed-in") == "200"
+    assert edge.succeed("wc -c < /run/fixture/issuer-requests") == calls
     edge.wait_for_open_port(9445)
     # Step through the shared callback and verify the ticket's host, browser and single-use binding.
     import shlex

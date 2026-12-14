@@ -30,7 +30,7 @@ grant_lock = threading.Lock()
 renewals = {
     "rotate", "reuse", "groups", "revoked", "unavailable", "race",
     "other-subject", "bad-nonce", "missing-id", "shared", "disconnect", "socket",
-    "changed-auth-time", "missing-azp",
+    "changed-auth-time", "missing-azp", "no-groups", "bad-groups", "empty-groups",
 }
 
 
@@ -62,6 +62,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if self.server.server_port == 9444:
+            with (root / "issuer-requests").open("ab") as marker:
+                marker.write(b"x")
+        return True
 
     def do_GET(self):
         path = urlparse(self.path)
@@ -280,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
             iat=now,
             exp=now + ttl,
             nonce=tx["nonce"][0],
-            groups=["operators"],
+            groups=["employees", "operators"],
         )
         if subject in {"shared", "changed-auth-time", "missing-azp"}:
             payload.update(azp=CLIENT, auth_time=tx["login_time"])
@@ -297,6 +305,12 @@ class Handler(BaseHTTPRequestHandler):
                 payload["nonce"] = "wrong"
             if subject == "groups":
                 payload["groups"] = ["admins"]
+            elif subject == "no-groups":
+                del payload["groups"]
+            elif subject == "bad-groups":
+                payload["groups"] = ["employees", "operators", 42]
+            elif subject == "empty-groups":
+                payload["groups"] = []
         msg = segment(dict(alg=ALG, kid="test")) + "." + segment(payload)
         if ALG == "ES256":
             r, s = utils.decode_dss_signature(

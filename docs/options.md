@@ -1,6 +1,6 @@
 # Gate module options
 
-Generated from [the NixOS module](../nix/module.nix). See the [quick start](../README.md#quick-start) for a complete site.
+Generated from [the NixOS module](../nix/module.nix). Browse the [module outline](README.md#module-outline) or [try an example](README.md#examples).
 
 ## services\.gate\.enable
 
@@ -93,6 +93,55 @@ null or string
 null
 ```
 
+## services\.gate\.accessPolicies\.\<name>\.oidc
+
+Authenticate with Gate’s native OpenID Connect client\. Choose exactly one of oidc and forwardAuth\.
+
+*Type:*
+null or (submodule)
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.accessPolicies\.\<name>\.oidc\.allow
+
+Require exact, case-sensitive group membership from the signed ID token\.
+Use a string for one group, or nest ` all ` and ` any ` with nonempty lists
+(up to 16 levels and 256 nodes)\. Define the entire expression once\.
+Omit this option to require only login\.
+
+*Type:*
+group identifier or an all/any expression
+
+*Default:*
+Any authenticated user of this client
+
+*Example:*
+
+```nix
+{
+  all = [
+    "employees"
+    {
+      any = [
+        "operators"
+        "admins"
+      ];
+    }
+  ];
+}
+```
+
+## services\.gate\.accessPolicies\.\<name>\.oidc\.provider
+
+Name of the client configured in ` oidc.providers `\.
+
+*Type:*
+non-empty string
+
 ## services\.gate\.accessPolicies\.\<name>\.passIdentity
 
 Send X-Gate-Issuer and X-Gate-Subject to the upstream\. With forwardAuth these identify the policy and the returned user\.
@@ -104,32 +153,6 @@ boolean
 
 ```nix
 false
-```
-
-## services\.gate\.accessPolicies\.\<name>\.provider
-
-Name of the native OIDC provider\. Leave empty when using forwardAuth\.
-
-*Type:*
-string
-
-*Default:*
-
-```nix
-""
-```
-
-## services\.gate\.accessPolicies\.\<name>\.requireAnyGroup
-
-Allow a native OIDC user who belongs to at least one listed group\. Empty accepts any authenticated user\.
-
-*Type:*
-list of string
-
-*Default:*
-
-```nix
-[ ]
 ```
 
 ## services\.gate\.defaults\.listener\.http1IdleTimeout
@@ -396,7 +419,7 @@ string
 
 ## services\.gate\.oidc\.providers\.\<name>\.groupsClaim
 
-Name of the ID token claim containing an array of group names\. Required for requireAnyGroup\.
+Top-level ID token claim containing an array of group identifiers\. Required for group expressions\.
 
 *Type:*
 string
@@ -974,7 +997,7 @@ non-empty string
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.match
 
-Match a literal location exactly or as a path segment prefix\. Patterns always use their regex\.
+Match a literal location exactly or as a path segment prefix\.
 
 *Type:*
 one of “prefix”, “exact”
@@ -1124,7 +1147,7 @@ null
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewritePath
 
-Replace the upstream path, overriding stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
+Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
 
 *Type:*
 null or string
@@ -1318,19 +1341,6 @@ Directory containing the files\. The Gate service must be able to read it\.
 *Type:*
 non-empty string
 
-## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.match
-
-Match a literal location exactly or as a path segment prefix\. Patterns always use their regex\.
-
-*Type:*
-one of “prefix”, “exact”
-
-*Default:*
-
-```nix
-"prefix"
-```
-
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.maxBodyBytes
 
 Maximum request body size in bytes\. Zero disables the route limit\.
@@ -1477,7 +1487,7 @@ null
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewritePath
 
-Replace the upstream path, overriding stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
+Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
 
 *Type:*
 null or string

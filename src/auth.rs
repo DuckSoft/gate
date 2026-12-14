@@ -119,7 +119,7 @@ impl Auth {
         if !SITE
             .policies
             .iter()
-            .any(|p| matches!(p.backend, AuthBackend::Oidc(_)))
+            .any(|p| matches!(p.backend, AuthBackend::Oidc { .. }))
         {
             return Ok(None);
         }
