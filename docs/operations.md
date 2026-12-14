@@ -5,7 +5,7 @@ Start with the [configuration guide and complete examples](README.md). The snipp
 ## Inspecting Gate
 
 Before switching, run `./result/bin/gate describe` on the
-[configured build](../README.md#quick-start). It prints a digest of the
+[configured build](getting-started.md#3-inspect-the-build). It prints a digest of the
 generated site, followed by listeners, hosts, routes and access policies.
 It works even when the service is stopped. To inspect the exact timeout
 values, build the generated Rust source for your host.
@@ -214,6 +214,49 @@ direct or preset listener. Gate exits on startup timeout after 25 seconds
 and systemd retries. The setting affects the initial readiness notification
 only. Healthy listeners keep serving if a device later disappears.
 
+### Reuse a Nebula transport
+
+Suppose NixOS already runs two Nebula networks, `lab` and
+`office`. Both can serve HTTPS on port 443 because each has its own
+interface. A second service on the lab network can reuse the same transport
+on port 8443. Gate uses the transport name to select the Nebula network
+unless you set `network` explicitly.
+
+```nix
+services.gate = {
+  transports = {
+    research = { type = "nebula"; network = "lab"; };
+    office.type = "nebula";
+  };
+
+  listeners = {
+    dashboard = {
+      transport = "research";
+      protocol = "https";
+      port = 443;
+      openFirewall = true;
+    };
+    reports = {
+      transport = "research";
+      protocol = "https";
+      port = 8443;
+      openFirewall = true;
+    };
+    intranet = {
+      transport = "office";
+      protocol = "https";
+      port = 443;
+      openFirewall = true;
+    };
+  };
+};
+```
+
+Every listener needs at least one virtual host. A host with
+`listeners = [ "dashboard" "intranet" ];` serves both networks on port 443.
+Give the reports host `listeners = [ "reports" ];` and include the port in
+its origin, for example `publicOrigin = "https://reports.example.net:8443";`.
+
 ## HTTP/3 behavior
 
 Set `http3 = true` on an HTTPS listener. Clients need UDP on the same port
@@ -241,8 +284,53 @@ have up to 60 seconds to drain. Successful requests do not consume this budget.
 
 ## Tailscale listeners and certificates
 
-The [Tailscale example](../README.md#public-and-tailscale-sites-on-one-port) shares one port across
-two interfaces. Leave `addresses` and `interfaces` unset on the Tailscale
+The [standalone Tailscale example](../examples/tailscale.nix) publishes
+Prometheus on the tailnet. To share port 443 with a public site, start
+from the [public HTTPS module](../examples/https.nix) instead. Add the
+following declarations in a separate module. Replace `enp3s0` with your
+public interface and use your machine’s full MagicDNS name. This example
+assumes a metrics backend on `127.0.0.1:9090`.
+
+```nix
+{
+  services.tailscale.enable = true;
+
+  services.gate = {
+    listeners.https.interfaces = [ "enp3s0" ];   # the public listener stays on the public NIC
+
+    listeners.tailnet = {
+      transport = "tailscale";                   # binds to services.tailscale.interfaceName
+      port = 443;
+      protocol = "https";
+      http3 = true;
+      openFirewall = true;                       # opens 443 on the Tailscale interface only
+    };
+
+    upstreams.metrics.endpoints = [ { address = "127.0.0.1"; port = 9090; } ];
+
+    virtualHosts."web.example-tailnet.ts.net" = {
+      publicOrigin = "https://web.example-tailnet.ts.net";
+      listeners = [ "tailnet" ];
+      tls.tailscale = true;                      # certificate from the local Tailscale daemon
+      access = "public";
+      locations."/".proxyTo = "metrics";
+    };
+  };
+}
+```
+
+The Tailscale transport binds TCP and, with HTTP/3, UDP to
+`services.tailscale.interfaceName` (normally `tailscale0`). Gate waits for the
+interface and reopens its sockets if Tailscale recreates it, while other sites
+keep running. This needs Tailscale's kernel
+networking mode and [HTTPS certificates enabled](https://tailscale.com/kb/1153/enabling-https)
+on your tailnet.
+
+With `access = "public"`, any peer that can reach the listener is accepted.
+Use tailnet grants to choose who can connect, or add a Gate access policy for
+user sign-in.
+
+Leave `addresses` and `interfaces` unset on the Tailscale
 listener. An ordinary listener with overlapping addresses on that port
 must declare its own disjoint `interfaces`. With `openFirewall = true`, Gate
 opens TCP and optional HTTP/3 UDP only on the selected interfaces. Check

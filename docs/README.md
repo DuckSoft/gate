@@ -4,7 +4,7 @@ A NixOS module can declare an app's backend and routes alongside the app.
 Another module can own the HTTPS listener and the sign-in policy. Nix merges
 them under `services.gate` and compiles one proxy for the host.
 
-[Try an example](#examples) · [Look up an option](options.md) · [Operate a running proxy](operations.md)
+[Getting started](getting-started.md) · [Try an example](#examples) · [Look up an option](options.md) · [Operate a running proxy](operations.md)
 
 ## How a request reaches an app
 
@@ -250,26 +250,9 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 
 [Local page](../examples/localhost.nix) · [Public HTTPS](../examples/https.nix) · [OIDC dashboard](../example-proxy.nix) · [Tailscale](../examples/tailscale.nix)
 
-Pick **one** module and save it as `proxy.nix` next to your host configuration.
-Import it alongside Gate in your flake. The [quick start](../README.md#quick-start)
-shows the full flake.
-
-```nix
-modules = [
-  ./configuration.nix
-  gate.nixosModules.gate
-  ./proxy.nix
-];
-```
-
-If you keep the flake in Git, add `proxy.nix` to Git before building.
-Replace `web` with your NixOS configuration name to inspect the compiled routes
-before switching.
-
-```sh
-nix build .#nixosConfigurations.web.config.system.build.gate
-./result/bin/gate describe
-```
+Pick **one** module and save it as `proxy.nix` next to your flake.
+[Getting started](getting-started.md) walks through the flake input,
+module imports, build and activation.
 
 ### 1. Serve a page on localhost
 
@@ -277,14 +260,8 @@ nix build .#nixosConfigurations.web.config.system.build.gate
 certificate or a backend. Nix writes a small text file into the store. Gate
 serves it on `127.0.0.1:8080` without opening the firewall.
 
-After switching, use the hostname `localhost` so the request matches the
-virtual host.
-
-```sh
-curl -4 http://localhost:8080/             # Hello from Gate!
-curl -4 -I http://localhost:8080/healthz   # 204
-curl -4 -I http://localhost:8080/missing   # 404
-```
+[Check the three responses](getting-started.md#4-switch-and-check-the-site)
+after switching.
 
 ### 2. Publish a dashboard with HTTPS
 
