@@ -5,7 +5,7 @@ the operations or admin team may open `/admin`. The dashboard has no OIDC
 support. Gate can handle sign-in and enforce both rules before a request
 reaches the app. That makes it an **identity-aware proxy (IAP)**.
 
-[Complete dashboard example](../example-proxy.nix) · [Access policy options](options.md#servicesgateaccesspolicies) · [OIDC client options](options.md#servicesgateoidcproviders)
+[Complete dashboard example](../example-proxy.nix) · [Access policy options](options.md#servicesgateaccesspolicies) · [OIDC client options](options.md#servicesgateoidcproviders) · [Full grammar](#group-selector-grammar)
 
 ## One login, different permissions
 
@@ -112,3 +112,103 @@ OIDC client across protected routes or delegate checks to external services.
 
 For a new OIDC integration, start with the [native example](../example-proxy.nix).
 For an existing external service, see [forward authentication and browser access](operations.md#browser-access).
+
+## Group selector grammar
+
+`services.gate.accessPolicies.<name>.oidc.allow` selects which signed-in
+users may pass. Omit `allow` to admit anyone authenticated by this client.
+If you supply a selector, configure `groupsClaim` on the client.
+
+| Selector | Requirement |
+| --- | --- |
+| `allow = "employees";` | Membership in `employees` |
+| `allow.any = [ "operators" "admins" ];` | Membership in either group or both |
+| `allow.all = [ "employees" "engineering" ];` | Membership in both groups |
+
+### Combining selectors
+
+Nesting determines which requirements apply to everyone. In the dashboard
+example, **even admins must be employees**.
+
+```nix
+allow.all = [
+  "employees"
+  { any = [ "operators" "admins" ]; }
+];
+```
+
+To admit admins independently, put `"admins"` in the outer `any`. Users
+who rely on the `operators` group still need to be employees.
+
+```nix
+allow.any = [
+  "admins"
+  { all = [ "employees" "operators" ]; }
+];
+```
+
+| Session groups | First rule | Second rule |
+| --- | --- | --- |
+| None | Deny | Deny |
+| `employees` | Deny | Deny |
+| `operators` | Deny | Deny |
+| `admins` | Deny | Allow |
+| `employees`, `operators` | Allow | Allow |
+| `employees`, `admins` | Allow | Allow |
+
+### Formal grammar
+
+This EBNF describes the value of `allow` after Nix evaluation. For example,
+`allow.any = [ "a" "b" ];` and `allow = { any = [ "a" "b" ]; };` produce
+the same selector.
+
+```ebnf
+selector = group | conjunction | disjunction ;
+group = ? nonempty Nix string without control characters ? ;
+conjunction = "{", "all", "=", operands, ";", "}" ;
+disjunction = "{", "any", "=", operands, ";", "}" ;
+operands = "[", selector, { selector }, "]" ;
+```
+
+Each compound selector has exactly one key and at least one operand.
+Gate rejects `null`, bare lists, empty lists and unknown operators.
+
+### Evaluation
+
+Let $G$ be the set of group identifiers in the authenticated session.
+Let $P_G(e)$ mean that selector $e$ admits the user. For a group identifier
+$g$ and a nonempty sequence of selectors $e_1, \ldots, e_n$,
+
+$$
+\begin{aligned}
+P_G(g) &= (g \in G) \\
+P_G(\operatorname{all}(e_1, \ldots, e_n)) &= \bigwedge_{i=1}^{n} P_G(e_i) \\
+P_G(\operatorname{any}(e_1, \ldots, e_n)) &= \bigvee_{i=1}^{n} P_G(e_i).
+\end{aligned}
+$$
+
+Membership uses exact, case-sensitive string equality. Order and duplicate
+memberships have no effect. A missing, empty or malformed group array gives
+$G = \varnothing$.
+
+### Why there is no negation
+
+An identity provider may omit a group from a token. Gate requires positive
+evidence of membership. Losing information can never turn a denial into
+an approval under the same rule.
+
+Formally, every selector is **monotone**. If $G_1 \subseteq G_2$, then
+$P_{G_1}(e) \Rightarrow P_{G_2}(e)$. This holds for a single membership
+test, and both `all` and `any` preserve the property under nesting.
+
+### Validation and compilation
+
+Gate accepts up to 16 levels and 256 nodes per selector. The root is
+level 1. Each operator and each occurrence of a group string counts as
+one node. The first nested example has three levels and five nodes.
+
+Define the entire selector once. Gate rejects competing definitions at
+the same Nix priority because concatenating two `any` lists could grant
+access to additional users. The [selector compiler](../nix/groups.nix)
+generates short-circuiting Rust predicates that run against the local
+session.
