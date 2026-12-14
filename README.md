@@ -10,6 +10,12 @@ Gate compiles your NixOS configuration into a reverse proxy built on
 OpenID Connect and per-route access policies, Gate also works as an
 **[identity-aware proxy (IAP)](docs/iap.md)** for applications without their own sign-in.
 
+> [!WARNING]
+> **Gate’s IAP is highly experimental and still under design.** Its Nix
+> options and authorization behavior may change between releases. Before
+> deploying or upgrading, test both allowed and denied requests with your
+> identity provider, especially if you rely on [group membership](docs/iap.md#where-the-groups-come-from).
+
 **[Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Module options](docs/options.md)**
 
 ## Why Gate?
