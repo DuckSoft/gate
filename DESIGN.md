@@ -187,7 +187,7 @@ TCP certificate selection, request authority and plaintext redirects use the rec
 
 A route has one action. It can proxy to a named pool, serve a confined file, redirect, or send a local status. Routes inherit host access policy and can explicitly override it. Unknown hosts and unmatched paths are rejected. Headers from clients cannot supply a verified user identity or client IP.
 
-Gate installs a single rustls provider before starting Pingora or creating outbound clients. It prepends the [hybrid key exchange used by Iroh](https://github.com/n0-computer/noq/pull/937) to ring’s default groups. For TLS 1.3, `X25519MLKEM768` combines ring’s X25519 with RustCrypto’s ML-KEM-768. Peers can still negotiate classical groups.
+Gate installs a single rustls provider before starting Pingora or creating outbound clients. It prepends the [hybrid key exchange used by Iroh](https://github.com/n0-computer/noq/pull/937) to ring’s default groups. For TLS 1.3, `X25519MLKEM768` combines ring’s X25519 with RustCrypto’s ML-KEM-768. Rustls 0.23.49 prefers the hybrid group on the server even when a client lists X25519 first. Peers that only support classical groups can still connect.
 
 Gate uses `noq-proto` only for its rustls key exchange group. Quinn still handles QUIC and uses the same provider as TCP. This removes the AWS-LC dependency. Ring still includes native C and assembly.
 
