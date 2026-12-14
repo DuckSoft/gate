@@ -36,7 +36,7 @@ We therefore ask three separate questions.
 
 ### Input and route order
 
-Let $\Sigma=\{33,\ldots,126\}$ and let $p\in\Sigma^*$ have length $n$. Boundary $i$ is just before byte $p_i$ for $i<n$, and boundary $n$ is EOF. Positions are byte offsets. This alphabet contains every output of [Gate's canonicalizer](../src/routing/path.rs), including percent escapes, plus some strings it rejects. Proving the claim on this larger language is conservative. The empty string is a useful proof case. Only the canonicalizer may admit production paths. The query stays separate.
+Let $\Sigma=\lbrace 33,\ldots,126\rbrace$ and let $p\in\Sigma^{\ast}$ have length $n$. Boundary $i$ is just before byte $p_i$ for $i<n$, and boundary $n$ is EOF. Positions are byte offsets. This alphabet contains every output of [Gate's canonicalizer](../src/routing/path.rs), including percent escapes, plus some strings it rejects. Proving the claim on this larger language is conservative. The empty string is a useful proof case. Only the canonicalizer may admit production paths. The query stays separate.
 
 Use the host's original route indices as IDs. Let $E$ be [Gate's encoding](../gate-codegen/src/lib.rs) of non-ASCII literal bytes. Write $u\preceq p$ if $u$ is a raw byte prefix of $p$. Rule $r$ is eligible when no encoded exclusion is a raw prefix and its main predicate holds.
 
@@ -54,13 +54,13 @@ Let $G_r$ be the ordered list of distinct, valid group indices read by route $r$
 
 The normative result is
 
-$$
+```math
 \mathrm{Spec}(p)=
 \begin{cases}
 \mathsf{Miss} & W(p)=\mathsf{miss},\\
 \mathsf{Hit}\bigl(r,(C_r(p,g))_{g\in G_r}\bigr) & W(p)=r .
 \end{cases}
-$$
+```
 
 For an empty group list the vector is empty. Equality means the same route, slot order, participation and exact endpoints. Comparing rendered strings would miss errors on repeated substrings. If a route wins and its required match cannot be recovered, compilation must fail. A malformed result at runtime is an internal error and cannot trigger a different route.
 
@@ -83,9 +83,9 @@ Expansion concatenates runs and captured slices, with missing groups contributin
 
 Equivalently, if $(t_1,\ldots,t_m)$ is the plan in order, write $V_p$ for literal text or the selected slice, and let $V_p$ of a missing group be the empty string. The action sees
 
-$$
+```math
 \mathrm{ReplacePath}\left(V_p(t_1)\cdots V_p(t_m),p\right).
-$$
+```
 
 For example, `$$1` as a regex replacement yields `$1` even on a host with a plain selector. The same template on a literal route yields `$$1`. Storing the action plan independently of the presence of a tracker preserves this distinction.
 
@@ -93,11 +93,11 @@ For example, `$$1` as a regex replacement yields `$1` even on a host with a plai
 
 Think of a row as a finite control location with a typed tuple of arguments. At boundary $i$ each argument is a member of
 
-$$
+```math
 D_i=\{\bot\}\cup\{0,\ldots,i-1\}.
-$$
+```
 
-Here $\bot$ denotes an unset endpoint. In particular $D_0=\{\bot\}$. Give row $s$ a finite ordered set of register names $X_s$. A valuation $\rho$ assigns an element of $D_i$ to each name. The only primitives are
+Here $\bot$ denotes an unset endpoint. In particular $D_0=\lbrace \bot\rbrace$. Give row $s$ a finite ordered set of register names $X_s$. A valuation $\rho$ assigns an element of $D_i$ to each name. The only primitives are
 
 | Context | Admissible operands | Interpretation |
 | --- | --- | --- |
@@ -106,11 +106,18 @@ Here $\bot$ denotes an unset endpoint. In particular $D_0=\{\bot\}$. Give row $s
 
 For each $s$ and $b\in\Sigma$ there is exactly one edge to $t$ with a transfer
 
-$$
+```math
 \tau_{s,b}\colon X_t\longrightarrow X_s\cup\{\bot,\mathsf{Here}\}.
-$$
+```
 
-It is indexed by **destination**. Extend $\rho$ to read constants, and set $\rho'(y)=\widehat{\rho}_i(\tau_{s,b}(y))$ simultaneously for all $y\in X_t$. Every value in $\rho'$ belongs to $D_{i+1}$. No edge reads the new bank. With old bank `[5,4]` at $i=6$, the transfer `[Old(1), Here, Old(0)]` must produce `[4,6,5]`.
+The transfer is indexed by **destination**. Extend $\rho$ to read constants.
+For every $y\in X_t$, compute the following assignments simultaneously.
+
+```math
+\rho'(y)=\widehat{\rho}_i(\tau_{s,b}(y)).
+```
+
+Every value in $\rho'$ belongs to $D_{i+1}$. No edge reads the new bank. With old bank `[5,4]` at $i=6$, the transfer `[Old(1), Here, Old(0)]` must produce `[4,6,5]`.
 
 Each row has a finish $F_s$ consisting of a miss or a route ID and one pair of finish operands per requested group. Two unset endpoints mean missing. Two ordered, defined endpoints mean present. Any other pair is invalid. EOF evaluates the finish without consuming a byte. The distinction between `Here` and `End` is essential when returning early.
 
@@ -128,23 +135,23 @@ Take one rule `^/(a)?b+$` with only group 1 requested. The following is a valid 
 | $A(x)$ | `b` | $B(l,h)$ | $(l',h')=(x,\mathsf{Here})$ |
 | $B(l,h)$ | `b` | $B(l,h)$ | $(l',h')=(l,h)$ |
 
-At EOF in $B$, read $(l,h)$. On `/abbb` the `a` saves 1, the first `b` closes the group at 2 and the remaining bytes preserve `[1,2)`. On `/bb` the same row returns missing. Its possible endpoint relationships are exactly $\{00,<\}$ in Section 7. The row is ineligible for early return because appending `x` changes a hit into a miss.
+At EOF in $B$, read $(l,h)$. On `/abbb` the `a` saves 1, the first `b` closes the group at 2 and the remaining bytes preserve `[1,2)`. On `/bb` the same row returns missing. Its possible endpoint relationships are exactly $\lbrace 00,<\rbrace$ in Section 7. The row is ineligible for early return because appending `x` changes a hit into a miss.
 
 ## 4. Building finite control
 
 ### Keep only patterns that could still win
 
-Let $A=(Q,q_0,\delta,w)$ be [Gate's existing route DFA](../gate-codegen/src/automaton.rs) restricted to $\Sigma$. Its output $w(q)$ answers the EOF question. For $T=\{r:G_r\ne\varnothing\}$ compute
+Let $A=(Q,q_0,\delta,w)$ be [Gate's existing route DFA](../gate-codegen/src/automaton.rs) restricted to $\Sigma$. Its output $w(q)$ answers the EOF question. For $T=\lbrace r:G_r\ne\varnothing\rbrace$ compute
 
-$$
-P(q)=\{r\in T:\exists v\in\Sigma^*,\ w(\delta^*(q,v))=r\}.
-$$
+```math
+P(q)=\{r\in T:\exists v\in\Sigma^{\ast},\ w(\delta^{\ast}(q,v))=r\}.
+```
 
 Equivalently, compute the **least** fixed point
 
-$$
+```math
 P(q)=(\{w(q)\}\cap T)\cup\bigcup_{b\in\Sigma}P(\delta(q,b)).
-$$
+```
 
 Seed EOF winners and propagate backwards. Iteration by suffix length proves the equality. On an edge $q\to q'$ we have $P(q')\subseteq P(q)$ by prepending the byte. All potentially winning patterns start at the beginning of the input. A discarded pattern can never need to be restarted. If $P(q_0)$ is empty, retain the original plain selector. Still apply any precompiled literal replacement plans.
 
@@ -180,9 +187,9 @@ For every byte in that interval, $P(q')$ is identical. The ordered closure visit
 
 Erase all endpoint values from these searches. The key of a row is precisely
 
-$$
+```math
 s=\left(q,\ [i=0],\ \bigl(L_r^{\mathrm{pc}},[M_r\text{ exists}]\bigr)_{r\in P(q)}\right).
-$$
+```
 
 Use increasing route ID, pending order and fixed endpoint order. A **logical cell** is an endpoint of one pending thread or saved match. The initial row has zero cells. To derive an edge, give every source cell its own formal name and execute the boundary operation on these names. Each destination cell ends up with exactly one old name, `Unset` or `Here`. Record those expressions as its transfer. Intern the destination by its key alone. To derive the finish, execute EOF with `End`. Different incoming edges can supply different transfers to the same row.
 
@@ -192,11 +199,11 @@ In that example the logical bank can need four cells for the two pairs. Although
 
 **Finite bound.** For pattern $r$, let $m_r$ be its number of counters and $k_r$ its number of requested groups. A list contains distinct counters. There are at most $B(m)=\sum_{j=0}^{m}m!/(m-j)!$ such lists. Thus
 
-$$
+```math
 |S|\le 2\sum_{q\in Q}\prod_{r\in P(q)} 2B(m_r),
 \qquad
 |X_s|\le\sum_{r\in P(q)} 2k_r(m_r+1).
-$$
+```
 
 The empty product is one. These are loose termination bounds. Neither positions nor their equality partitions occur in the key. The graph can still be exponentially large. Intern only reachable rows and enforce construction budgets before allocation.
 
@@ -212,11 +219,11 @@ The usual Pike search takes the next closure in successor order immediately. Del
 
 *Proof.* Traverse the ordered operation, labelling each visited instruction with a tuple of formal sources. A split duplicates a tuple. A write replaces one component by the boundary symbol. A fresh start creates the all-unset tuple. Acceptance saves a tuple. A prior fallback is copied as is. All choices, including first visitation and seeding, inspect only the control information. Substituting any concrete valuation before these operations gives the same tuples as substituting afterwards. This also proves that projection to requested slots commutes with stepping. In particular a skipped subgroup in a later repetition retains its earlier writes when the graph does so.
 
-**Theorem · Selector correctness.** Suppose $A$ implements the route order of Section 2 and the chosen Thompson graph implements the locked engine's captures on $\Sigma^*$. For every host that compiles within budget and every $p\in\Sigma^*$, the constructed machine returns $\mathrm{Spec}(p)$.
+**Theorem · Selector correctness.** Suppose $A$ implements the route order of Section 2 and the chosen Thompson graph implements the locked engine's captures on $\Sigma^{\ast}$. For every host that compiles within budget and every $p\in\Sigma^{\ast}$, the constructed machine returns $\mathrm{Spec}(p)$.
 
 *Proof.* After a prefix $u$, maintain the following invariant.
 
-- The route coordinate equals $\delta^*(q_0,u)$ and the start flag equals $[u=\epsilon]$.
+- The route coordinate equals $\delta^{\ast}(q_0,u)$ and the start flag equals $[u=\epsilon]$.
 - For every $r$ in the current $P(q)$, substituting the register bank into the row recovers its ordered pending list and saved answer on $u$, immediately before the next boundary closure.
 
 Initially both claims hold. The routing edge preserves the first. Every tracker required after a byte was already present before it by the suffix property of $P$. Lemma 2 and the simultaneous transfer preserve the second. At EOF $w(q)$ supplies $W(p)$. Every tracked winner belongs to $P(q)$ by the empty suffix. Lemma 1 supplies its actual match and Lemma 2 projects exactly its required groups. Misses and empty vectors follow directly. This proves the theorem.
@@ -229,9 +236,9 @@ The two assumptions have different checks. Section 7 can independently discharge
 
 Let $R_s$ be the old cells mentioned by $F_s$. Compute the least fixed point
 
-$$
+```math
 U_s=R_s\cup\bigcup_{e:s\to t}\bigl(\tau_e(U_t)\cap X_s\bigr).
-$$
+```
 
 With $R_s$ at depth zero, a cell is included by depth $d$ precisely when some suffix of length at most $d$ can transmit that cell to a finish without overwriting it. The base case is $R_s$. Prepending one edge proves the step. Project each edge onto the live destination cells and rename its reads using the **source** row's numbering. Every retained read exists by the equation. Constants need no source cell.
 
@@ -241,9 +248,9 @@ A register represents an equivalence class of live cells. Two cells share a regi
 
 [Forward analysis](../gate-codegen/src/tagged/sharing.rs) starts at the empty bank. A reached row with no cells still propagates its edges. On an edge $e:s\to t$, give the current byte position a fresh class. Every old position is strictly smaller. The edge proposes the relation
 
-$$
+```math
 x\sim_e y \iff \tau_e(x)\sim_s\tau_e(y), \qquad \tau_e(\bot)=\bot.
-$$
+```
 
 Use this partition on the first arrival at $t$. On each later arrival intersect it with the existing partition, then requeue $t$ only if some class split. Number the classes in first-occurrence order with zero reserved for absence. Pullback along a fixed transfer commutes with intersection. Induction on path length therefore computes equality on all reaching histories when the worklist empties. There are finitely many first arrivals and strict splits.
 
@@ -251,9 +258,9 @@ Use this partition on the first arrival at $t$. On each later arrival intersect 
 
 Both liveness and sharing supply a [layout](../gate-codegen/src/tagged/reduce.rs) $L_s$ mapping each retained old cell to a new cell or $\bot$. Extend $L_s$ by fixing constants and the boundary. The invariant after any prefix is that reading a retained cell in the old bank gives the same value as reading its image in the new bank. For each edge $e:s\to t$ and **every** retained destination cell $x$, check
 
-$$
+```math
 L_s(\tau_e(x))=\tau'_e(L_t(x)).
-$$
+```
 
 Here $\tau'_e$ is the proposed parallel transfer, extended to fix absence. A live destination reading a discarded source is an error. The check also covers nonrepresentatives of a shared class. Both start banks are empty, so the equation proves the invariant by induction. Renaming all final operands through $L_s$ then preserves every observation. These equations check the actual transformation without trusting the proposed equivalence classes. This specializes the idea of [translation validation by register equations](https://xavierleroy.org/publi/validation-regalloc.pdf) to Gate's restricted transfer language.
 
@@ -261,9 +268,9 @@ Here $\tau'_e$ is the proposed parallel transfer, extended to fix absence. A liv
 
 Retain the original route coordinate $\pi(s)$ during register projection. [State reduction](../gate-codegen/src/tagged/control.rs) starts with the partition by $\pi$. Within each nonsingleton block, refine by the old block, register count, full finish, and for each byte the pair of transfer and destination block. Including the old block makes the sequence monotone. At stability verify the row map $h$ on every byte of every original row, including singletons. The start maps to zero, arities and finishes agree, and
 
-$$
+```math
 h(\delta(s,b))=\delta'(h(s),b), \qquad \tau_{s,b}=\tau'_{h(s),b}.
-$$
+```
 
 Induction on the remaining suffix proves equal observations. Preserving extra route distinctions can cost a merge. For a chain of 1,503 distinct route states it avoids all repeated refinement. [Borsotti and Trafimovich, sections 3.3–3.4](https://re2c.org/2022_borsotti_trofimovich_a_closer_look_at_tdfa.pdf#page=13) discuss why register optimization comes first and why transition operations matter.
 
@@ -293,7 +300,7 @@ Let $H_v(x,y)$ be this set at product row $v$. The intended meaning is the union
 Start with empty sets everywhere, then insert $00$ for every initial pair. Propagate by union along each product edge once its source has facts, repeating to a fixed point. For each destination pair look up its two sources in the respective parallel transfers. Extend transfers to keep the constant $\bot$ unchanged.
 
 - For two old sources, including $\bot$, take their previous set.
-- For two fresh sources take $\{=\}$.
+- For two fresh sources take $\lbrace =\rbrace$.
 - For an old $x$ and a fresh boundary take $01$ if $00\in H_v(x,x)$ and take $<$ if $\mathord{=}\in H_v(x,x)$. Include both when both are possible.
 - For fresh followed by old take the converse, exchanging $01$ with $10$ and $<$ with $>$.
 
@@ -310,8 +317,8 @@ The reason pairwise information suffices is quite specific. Each output pair rea
 Check every reachable product row at EOF. Reaching the row is enough to justify taking EOF there.
 
 1. Both machines report the same route or both miss. Compare output lists in the same original group order.
-2. For a start and end of one group the relation must be contained in $\{00,<,=\}$. This proves joint absence or an ordered, present range. For group zero require $\{<,=\}$ as the allowed set. The register invariant already supplies the upper bound $n$.
-3. For corresponding endpoints across machines the relation must be contained in $\{00,=\}$. This simultaneously proves matching participation and exact byte positions.
+2. For a start and end of one group the relation must be contained in $\lbrace 00,<,=\rbrace$. This proves joint absence or an ordered, present range. For group zero require $\lbrace <,=\rbrace$ as the allowed set. The register invariant already supplies the upper bound $n$.
+3. For corresponding endpoints across machines the relation must be contained in $\lbrace 00,=\rbrace$. This simultaneously proves matching participation and exact byte positions.
 
 These tests are necessary and sufficient for well-formed equal results. A failure is witnessed by a finite input. Keep the first derivation of a rejected fact, following predecessor pairs or diagonal facts back to the initial row. For a purely structural failure use the recorded reachability path. Report the bytes, rule, slot, expected and actual ranges. A witness over the larger alphabet may lie outside Gate's canonical paths.
 
@@ -323,17 +330,17 @@ A single reference DFA with all capture histories would be expensive and too sim
 
 Let $c$ be the candidate's EOF result projected to the ID, $B_r$ the independent eligibility bit, and assign infinite rank to a miss. Require a valid ID or a miss and, for every $r$,
 
-$$
+```math
 (c=r\implies B_r)
 \quad\land\quad
 (B_r\implies \mathrm{rank}(c)\le\mathrm{rank}(r)).
-$$
+```
 
 The first implication prevents a spurious winner. The second rules out both a missed rule and a lower-priority winner. Total order gives exactly $W$. This argument also covers a host with no rules once the ID range check is imposed. When $c=r$, apply the span tests of Section 7.2 to the requested groups of that rule.
 
 Thus the checker can catch exclusion and priority mistakes independently of the existing route minimizer. Both regex constructions still depend on the same Thompson compiler. The separate concrete oracle must use `Regex::is_match`, `Regex::captures` and `Captures::expand` from the locked crate on the original source strings.
 
-**A checkable certificate.** A verifier may accept a supplied family of relation sets if it contains the initial facts, is closed under every reachable edge transfer and satisfies every EOF obligation. By induction it contains all concrete observations. Extra facts can prevent certification but cannot justify an unsound equality. Use the least fixed point and record derivations for a complete decision with concrete failure witnesses. For the sharing pass in Section 6, equality on every prefix is precisely containment in $\{00,=\}$, an equivalence relation on the live cells of a reachable row.
+**A checkable certificate.** A verifier may accept a supplied family of relation sets if it contains the initial facts, is closed under every reachable edge transfer and satisfies every EOF obligation. By induction it contains all concrete observations. Extra facts can prevent certification but cannot justify an unsound equality. Use the least fixed point and record derivations for a complete decision with concrete failure witnesses. For the sharing pass in Section 6, equality on every prefix is precisely containment in $\lbrace 00,=\rbrace$, an equivalence relation on the live cells of a reachable row.
 
 ### 7.4 A small verification trace
 
@@ -345,10 +352,10 @@ Suppose a stored start $x$ is already defined at boundary $i$, and a loop must p
 
 For a reachable configuration $(s,\rho)$ after $u$, write $\mathrm{run}(s,\rho,u,v)$ for continuing over $v$ from absolute boundary $|u|$ and then finishing. Early return at that point is correct precisely when
 
-$$
-\forall v\in\Sigma^*,\qquad
+```math
+\forall v\in\Sigma^{\ast},\qquad
 \mathrm{run}(s,\rho,u,v)=F_s(\rho,|u|+|v|).
-$$
+```
 
 For a static row shortcut require this on **every** history reaching the row. Here $|u|+|v|$ is the original path length available to the selector.
 
@@ -387,11 +394,11 @@ Both backends consume the same graph. Each step consumes one byte and applies it
 
 **Cost model.** Let $m\le n$ be the number of bytes actually consumed, $a_j$ the number of primitive operand reads and writes on edge $j$, $k$ the number of output slots and $R$ the maximum live bank size. Selector work is
 
-$$
+```math
 O\left(1+m+\sum_{j=1}^m a_j+k\right),
 \qquad
 \text{storage } O(R+k).
-$$
+```
 
 If a backend initializes a whole host-sized bank per call, add $O(R)$ work. A compact optional offset can use zero for missing and $i+1$ for a present position, with checked representability. At 256 registers the bank occupies 2 KiB on a 64-bit target. Temporary values for a parallel assignment can add to the frame. No allocation is needed for matching scratch. The output representation can allocate for $k>2$.
 

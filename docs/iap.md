@@ -179,13 +179,13 @@ Let $G$ be the set of group identifiers in the authenticated session.
 Let $P_G(e)$ mean that selector $e$ admits the user. For a group identifier
 $g$ and a nonempty sequence of selectors $e_1, \ldots, e_n$,
 
-$$
+```math
 \begin{aligned}
 P_G(g) &= (g \in G) \\
 P_G(\mathrm{all}(e_1, \ldots, e_n)) &= \bigwedge_{i=1}^{n} P_G(e_i) \\
 P_G(\mathrm{any}(e_1, \ldots, e_n)) &= \bigvee_{i=1}^{n} P_G(e_i).
 \end{aligned}
-$$
+```
 
 Membership uses exact, case-sensitive string equality. Order and duplicate
 memberships have no effect. A missing, empty or malformed group array gives
