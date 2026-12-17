@@ -51,7 +51,26 @@ let
       { any = [ { claim."org.roles" = "audit"; } "staff" ]; }
     ];
   };
+  field = { source = "idToken"; type = "string"; requiresScopes = [ ]; };
+  plan = claims: groups.plan { inherit claims; groupsClaim = ""; claimsRequest = "auto"; };
+  normal = plan { department = field; };
+  unusual = { outPath = field; "org.\"team" = field // { source = "userInfo"; }; };
+  withDepartment = f: plan (unusual // { department = f; });
+  original = withDepartment field;
 in
+assert normal.hash == builtins.hashString "sha256" (builtins.toJSON normal.fields);
+assert builtins.fromJSON original.requestJSON == {
+  id_token = { department = null; outPath = null; };
+  userinfo."org.\"team" = null;
+};
+assert original.hash != (plan unusual).hash;
+assert original.hash != (withDepartment (field // { type = "stringList"; })).hash;
+assert original.hash != (withDepartment (field // { source = "userInfo"; })).hash;
+assert original.hash != (withDepartment (field // { requiresScopes = [ "a" ]; })).hash;
+assert (withDepartment (field // { requiresScopes = [ "a" "b" ]; })).hash
+  == (withDepartment (field // { requiresScopes = [ "b" "a" "b" ]; })).hash;
+assert (groups.plan { groupsClaim = "teams"; claims = { }; claimsRequest = "auto"; }).hash
+  == (plan { teams = field // { type = "stringList"; }; }).hash;
 assert builtins.all rejects invalid;
 assert !(builtins.tryEval (resolve [ { allow.any = [ "a" ]; } { allow.any = [ "b" ]; } ])).success;
 assert resolve [ { allow = lib.mkDefault "a"; } { allow = "b"; } ] == "b";

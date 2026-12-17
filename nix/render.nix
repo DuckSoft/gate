@@ -212,28 +212,23 @@ let
   provider =
     name: p:
     let
-      fields = lib.mapAttrs (_: c: c // { requiresScopes = lib.unique (lib.sort builtins.lessThan c.requiresScopes); }) (claimsPolicy.schema p);
-      namesFor = source: lib.mapAttrs (_: _: null) (lib.filterAttrs (_: c: c.source == source) fields);
-      request = lib.filterAttrs (_: values: values != { }) {
-        id_token = namesFor "idToken";
-        userinfo = namesFor "userInfo";
-      };
+      plan = claimsPolicy.plan p;
     in struct "Provider" {
       name = quote name;
       issuer = quote p.issuer;
       client = quote p.clientId;
       credential = quote ("oidc-" + name);
       scopes = strings p.scopes;
-      schema_hash = quote (builtins.hashString "sha256" (builtins.toJSON fields));
+      schema_hash = quote plan.hash;
       claims = table (key: c: struct "Claim" {
         name = quote key;
         source = "ClaimSource::${if c.source == "idToken" then "IdToken" else "UserInfo"}";
         kind = "ClaimType::${if c.type == "string" then "String" else "StringList"}";
         requires = strings c.requiresScopes;
-      }) fields;
-      claims_request = if request == { } || p.claimsRequest == "never" then "None" else
+      }) plan.fields;
+      claims_request = if plan.requestJSON == null then "None" else
         "Some(${struct "ClaimsRequest" {
-          json = quote (builtins.toJSON request);
+          json = quote plan.requestJSON;
           always = boolToString (p.claimsRequest == "always");
         }})";
       session = struct "SessionPolicy" {

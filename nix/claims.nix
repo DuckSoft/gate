@@ -12,6 +12,28 @@ let
   schema = p: p.claims // lib.optionalAttrs (p.groupsClaim != "") {
     ${p.groupsClaim} = { source = "idToken"; type = "stringList"; requiresScopes = [ ]; };
   };
+  # builtins.toJSON coerces any attrset with an outPath attribute to that
+  # value. Encode literal claim names individually, in the same order as slots.
+  object = encode: attrs:
+    "{" + lib.concatStringsSep "," (lib.mapAttrsToList
+      (key: value: "${builtins.toJSON key}:${encode value}") attrs) + "}";
+  plan = p:
+    let
+      fields = lib.mapAttrs (_: field: {
+        inherit (field) source type;
+        requiresScopes = lib.unique (lib.sort builtins.lessThan field.requiresScopes);
+      }) (schema p);
+      bySource = source: lib.filterAttrs (_: c: c.source == source) fields;
+      request = lib.filterAttrs (_: values: values != { }) {
+        id_token = bySource "idToken";
+        userinfo = bySource "userInfo";
+      };
+    in {
+      inherit fields;
+      hash = builtins.hashString "sha256" (object builtins.toJSON fields);
+      requestJSON = if request == { } || p.claimsRequest == "never" then null
+        else object (object (_: "null")) request;
+    };
 
   # Carry the remaining node budget across siblings. Check fan-out before
   # descending so even an invalid tree only needs a bounded traversal.
@@ -71,7 +93,7 @@ let
     in expr: fold leaf branch "" expr false;
 in
 {
-  inherit schema literal;
+  inherit plan schema literal;
   references = rule: path: p: expr:
     let
       fields = schema p;
