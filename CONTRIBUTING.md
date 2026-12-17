@@ -27,6 +27,7 @@ For a quicker iteration, build a single check, for example
 | Check | What it exercises |
 | --- | --- |
 | `examples` | Render each [configuration guide](docs/README.md#examples) module into Rust independently |
+| `keycloak` | Sign in to a disposable realm and exercise allow and deny decisions with ID token and UserInfo claims |
 | `gate` | Release build, generated selector comparisons against an independent matcher, pruning equivalence, compiler limits and build-failure messages, session persistence and upstream selection |
 | `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values, typed references and compiled group selectors against a Nix interpreter |
 | `build-failure` | A host with an unsupported pattern fails the configured build with an explanation |
@@ -53,18 +54,23 @@ when their inputs are unchanged.
 
 ### Testing identity-aware access
 
-Run `nix build --no-link -L .#checks.x86_64-linux.{render,login,kanidm}`.
+Run `nix build --no-link -L .#checks.x86_64-linux.{render,login,kanidm,keycloak}`.
 
 - `render` compares every ordered binary selector with up to three leaves over
   three group names against every subset of those groups. It also checks case,
-  duplicate names, escaping, and the depth and width limits.
+  duplicate names, escaping, depth and width limits, mixed claim expressions,
+  undeclared fields and scope dependencies.
 - `login` uses a programmable issuer for complete sign-ins and renewals.
+  It checks ID token and UserInfo fields, subject binding, narrowed scopes,
+  removed values and recovery after a timeout during refresh token rotation.
   Eight browsers each start two logins and finish them in reverse order.
   A separate test keeps the same browser and redb state while switching to a
   stricter Gate build and back. The protected route must return 200, 403, then
   200 again without another issuer request.
 - `kanidm` replaces the shared issuer with a real Kanidm server. It stops
   before interactive sign-in, so it needs no user account.
+- `keycloak` imports a disposable realm and signs in a test user. Gate must
+  match the ID token name and the UserInfo team, then deny the admin route.
 
 ### Testing timeout changes
 
@@ -100,6 +106,7 @@ To reproduce it, run the benchmark command above on its own.
 | `capture` | 40,000 | TLS, a regex capture and a 302 redirect from `/move/item` to `https://docs.test:8443/guide/item` |
 | `proxy` | 2,000 | TLS, prefix stripping and a 128 KiB response from the local HTTP/1.1 backend |
 | `iap` | 2,000 | TLS, an existing session, a group selector and a proxied identity response from `/api` |
+| `claims` | 2,000 | The same session and upstream with a mixed ID token and UserInfo rule on `/finance` |
 
 The IAP client signs in once before warm-up. The guest checks that the issuer
 receives no further requests during warm-up or any measured round.
