@@ -89,6 +89,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
           module = self.nixosModules.gate;
         };
+        keycloak = import ./tests/keycloak.nix {
+          inherit pkgs;
+          module = self.nixosModules.gate;
+        };
         kanidm = import ./tests/kanidm.nix {
           inherit pkgs;
           module = self.nixosModules.gate;

@@ -140,9 +140,43 @@ def wait_for_refresh(name):
         time.sleep(0.025)
 
 
+def typed_claims(pool):
+    finance = APP + "/finance"
+    for name in ["owner", "bad-department", "mixed-team"]:
+        new_session(name)
+        request(name, finance, status=200 if name == "owner" else 403)
+        assert (ROOT / f"info-{name}").read_bytes() == b"x"
+
+    for name, status in [
+        ("bad-sub", 401), ("info-busy", 503), ("info-large", 401),
+        ("token-busy", 503), ("token-large", 401),
+    ]:
+        request(name, APP + "/work", "-L", "-H", "Accept: text/html",
+                "-H", f"X-Fixture-User: {name}", save=True, status=status)
+        request(name, API, status=401)
+    names = ["lost-team", "narrowed", "reduced", "wrong-info", "info-outage"]
+    list(pool.map(new_session, names))
+    for name in names:
+        request(name, finance, status=403 if name == "narrowed" else 200)
+    time.sleep(7)
+    for name in ["lost-team", "narrowed", "reduced"]:
+        request(name, finance, status=403)
+        assert request(name, API) == name
+        assert (ROOT / f"info-{name}").read_bytes() == b"xx"
+    request("wrong-info", API, status=401)
+    request("wrong-info", API, status=401)
+    assert renewed("wrong-info") == 1
+    # A transient UserInfo failure follows a successful rotation. Only
+    # the new grant can complete the next renewal, even across restart.
+    request("info-outage", finance, status=503)
+    request("info-outage", finance, status=503)
+    assert renewed("info-outage") == 1
+
+
 def refresh(pool):
     invalid = [
         "revoked", "other-subject", "bad-nonce", "missing-id", "changed-auth-time", "missing-azp",
+        "malformed-id", "null-scope",
     ]
     cleared = ["no-groups", "bad-groups", "empty-groups"]
     list(pool.map(new_session, invalid + cleared + [
@@ -156,6 +190,7 @@ def refresh(pool):
     assert renewed("no-grant") == 0
     list(pool.map(parallel_refresh, BROWSERS))
     assert renewed("rotate") == 1
+    assert (ROOT / "info-rotate").read_bytes() == b"xx"
     assert request("reuse", API) == "reuse"
     shared = json.loads(request("shared", SHARED + "/inspect", "--http3-only"))
     assert shared["subject"] == "shared"
@@ -230,6 +265,14 @@ def after_restart():
 
 ready = Barrier(len(BROWSERS))
 with ThreadPoolExecutor(max_workers=len(BROWSERS)) as pool:
+    if sys.argv[1] == "claims":
+        typed_claims(pool)
+        sys.exit(0)
+    if sys.argv[1] == "retry":
+        time.sleep(4)
+        assert request("info-outage", APP + "/finance") == "info-outage"
+        assert renewed("info-outage") == 2
+        sys.exit(0)
     if sys.argv[1] == "refresh":
         refresh(pool)
         sys.exit(0)

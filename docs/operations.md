@@ -440,6 +440,41 @@ grant on renewal. With `session.refresh.enable = false;`, the original
 groups last until local logout or session expiry. WebSockets are checked
 on connection and reconnect.
 
+### Claim sources and grants
+
+Use [typed claims](iap.md#authorize-by-other-claims) for a string or
+string array in the ID token or UserInfo response. Gate stores the
+declared values for the client, including fields unused by the current
+route. Limit declarations to the fields you need and protect the local
+session database. Only refresh grants are encrypted by Gate.
+
+| Configuration change | Effect on existing sessions |
+| --- | --- |
+| Edit a route’s `allow` rule | Gate evaluates the new rule on the next request using stored values. |
+| Replace `groupsClaim` with an equivalent ID token `stringList` and switch to named tests | The old group snapshot remains usable. |
+| Add, remove or rename a field, change its source, type or required scope set, or change the requested scope list | Gate requires a new login under the changed configuration. |
+| Change only `claimsRequest` | The next sign-in uses the new authorization request. Existing values remain valid until renewal or expiry. |
+
+A token response can narrow the requested scopes. If the issuer omits
+`scope`, Gate uses the requested scopes at login and the original grant
+on refresh, following [OAuth 2.0](https://www.rfc-editor.org/rfc/rfc6749.html#section-6).
+Gate checks each field against both the original grant and any scopes
+reported for the current exchange. An explicit JSON `null` for `scope`
+rejects the exchange. A field missing a required scope satisfies no test
+on that field.
+
+| Issuer result | Gate behavior |
+| --- | --- |
+| Valid document with an absent field, wrong field type or array over 4,096 entries | Clear that field. Other fields remain usable. A failed rule returns 403. |
+| Invalid ID token, malformed token response, invalid UserInfo JSON or mismatched subject | Reject sign-in or end the renewing session. |
+| Timeout, HTTP 408, 429 or 5xx from the token or UserInfo endpoint | Return 503 at sign-in. During renewal, keep the previous snapshot only until its original expiry and retry on demand. |
+
+Gate accepts UserInfo as an HTTPS `application/json` object. It limits
+each discovery, signing key and token response to 1 MiB while reading it.
+The decoded ID token payload and the UserInfo body each have a 256 KiB
+limit. Oversized token and UserInfo responses reject the exchange.
+Discovery failures make the client temporarily unavailable.
+
 ### Session renewal
 
 Gate can keep a browser signed in through a short ID token lifetime. These
@@ -474,14 +509,16 @@ or you set `refresh.enable = false`, the browser session ends by the initial
 ID token's expiry. Each hostname keeps its own opaque cookie, even when
 several hosts share a callback.
 
-- After a successful refresh, Gate applies the new groups to the waiting
+- After a successful refresh, Gate applies the new claims to the waiting
   requests. A user who lost a required group receives 403.
 - If the issuer rejects the grant or the new ID token is missing or invalid,
   Gate ends that session. Eligible page loads start a new login. API requests
   and WebSocket handshakes receive 401.
 - If the issuer is temporarily unavailable, an unexpired identity still
   works. After ID token expiry, Gate returns 503 until it can refresh. A
-  three-second retry delay limits requests to the issuer. Logout remains local.
+  three-second retry delay limits requests to the issuer. This also covers
+  temporary UserInfo failures. Gate saves a rotated grant for the next
+  attempt without extending the previous identity. Logout remains local.
 
 Gate stores refresh tokens encrypted in the private session database. The
 encryption key derives from the provider's client secret. Protect both the

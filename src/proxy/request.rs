@@ -351,11 +351,9 @@ impl Gateway {
             let Some(user) = user else {
                 return Err(Denial::Status(403));
             };
-            ctx.user = Some(Identity {
-                issuer: policy.name.to_string(),
+            ctx.user = Some(ForwardedIdentity {
+                issuer: policy.name,
                 subject: user.to_string(),
-                groups: vec![],
-                csrf: String::new(),
             });
         }
 
@@ -369,7 +367,7 @@ impl Gateway {
         routed: &RoutedRequest<'_>,
         policy: &Policy,
         provider: ProviderId,
-        allow: fn(&[String]) -> bool,
+        allow: Predicate,
     ) -> std::result::Result<(), Denial> {
         let headers = &req.headers;
         let r = routed.route;
@@ -396,7 +394,7 @@ impl Gateway {
                 return Err(Denial::Status(401));
             }
         };
-        if !allow(&me.groups) {
+        if !allow(&me.subject, me.claims.slots()) {
             return Err(Denial::Status(403));
         }
         if r.origin_policy == OriginPolicy::Default
@@ -406,7 +404,10 @@ impl Gateway {
             return Err(Denial::Status(403));
         }
         if policy.identity {
-            ctx.user = Some(me)
+            ctx.user = Some(ForwardedIdentity {
+                issuer: p.issuer,
+                subject: me.subject,
+            })
         }
 
         Ok(())

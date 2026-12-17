@@ -35,9 +35,9 @@ back with the services it fronts.
 
 - **Routing.** Match literal paths and regular expressions, rewrite URLs,
   redirect requests, serve static files and verify signed download links.
-- **Access control.** Gate handles OIDC sign-in, session renewal and group
-  policies. It can also delegate access checks to an external service such
-  as OAuth2 Proxy.
+- **Access control.** Gate handles OIDC sign-in, session renewal and
+  [policies based on groups and other claims](docs/iap.md#authorize-by-other-claims).
+  It can also delegate access checks to an external service such as OAuth2 Proxy.
 - **Networking.** Serve HTTP/1.1, HTTP/2, WebSockets over HTTP/1.1 and
   [experimental HTTP/3](docs/operations.md#http3-behavior). Bind listeners
   to Tailscale, Nebula, Yggdrasil or a Linux interface of your choice.
@@ -74,9 +74,8 @@ no connection to your identity provider.
 ### At runtime
 
 Gate’s asynchronous workers share the compiled configuration. Gate stores
-native OIDC sessions in a local redb database. When a route requires group
-membership, Gate checks the groups from the latest sign-in or session
-renewal without making a separate request to the identity provider.
+native OIDC sessions in a local redb database. Route policies use the
+claims from the latest sign-in or renewal. Each check runs locally.
 
 As with nginx or Caddy on NixOS, you apply configuration changes through
 `nixos-rebuild`. Changing a route or policy builds a new Gate binary and

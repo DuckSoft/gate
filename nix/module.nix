@@ -25,7 +25,7 @@ let
     merge = _: _: true;
   };
 
-  groupsPolicy = import ./groups.nix { inherit lib; };
+  claimsPolicy = import ./claims.nix { inherit lib; };
   timeouts = import ./timeouts.nix { inherit lib cfg rule removedOption; };
   duration = opt timeouts.duration;
   privatePath = types.addCheck types.str (
@@ -192,7 +192,17 @@ let
           ) (builtins.attrNames cfg.oidc.providers)
         )
       ) "oidc.providers.${n}.sharedCallback requires a unique path on a configured HTTPS virtual host")
-    ]
+      (rule (builtins.all (s: builtins.match "[!-~]+" s != null && !(lib.hasInfix "\"" s || lib.hasInfix "\\" s)) p.scopes)
+        "oidc.providers.${n}.scopes must contain individual OAuth scope tokens")
+      (rule (p.groupsClaim == "" || !(builtins.hasAttr p.groupsClaim p.claims))
+        "oidc.providers.${n}.groupsClaim conflicts with an explicit claim")
+    ] ++ mapRules (claimsPolicy.schema p) (name: field:
+      let path = lib.showOption [ "oidc" "providers" n "claims" name ];
+      in [
+        (rule (claimsPolicy.literal name && name != "sub") "${path} requires a valid name other than reserved sub")
+        (rule (builtins.all (scope: builtins.elem scope p.scopes) field.requiresScopes)
+          "${path}.requiresScopes missing from scopes: ${lib.concatStringsSep ", " (lib.subtractLists p.scopes field.requiresScopes)}")
+      ])
   )
   ++ mapRules cfg.accessPolicies (
     name: p:
@@ -208,12 +218,10 @@ let
       (rule ((p.oidc != null) != (p.forwardAuth != null))
         "${path} requires exactly one of oidc and forwardAuth")
       (rule (p.oidc == null || client != null) "${path}.oidc.provider references an unknown client")
-      (rule (client == null || p.oidc.allow == null || client.groupsClaim != "")
-        "${path}.oidc.allow requires groupsClaim on the selected provider")
       (rule (p.forwardAuth == null || (
         lib.hasPrefix "/" p.forwardAuth.loginPath && !lib.hasPrefix "//" p.forwardAuth.loginPath
       )) "${path}.forwardAuth.loginPath requires a local path")
-    ]
+    ] ++ lib.optionals (client != null) (claimsPolicy.references rule "${path}.oidc.allow" client p.oidc.allow)
   );
   failures = map (r: r.message) (lib.filter (r: !r.assertion) checks);
   site =
@@ -221,7 +229,7 @@ let
       throw (lib.concatStringsSep "\n" failures)
     else
       import ./render.nix {
-        inherit lib pkgs routes groupsPolicy tailscaleCertDirectory;
+        inherit lib pkgs routes claimsPolicy tailscaleCertDirectory;
         inherit (timeouts) seconds;
         cfg = cfg // { inherit listeners; };
         certs = acme;
@@ -335,7 +343,7 @@ in
       clientSecretFile = req privatePath "Absolute path outside the Nix store to the client secret. systemd loads the file as a service credential.";
       scopes = opt (types.listOf types.str) [
         "openid"
-      ] "Scopes requested at login. Include `openid` and any scopes needed for identity or group claims.";
+      ] "OAuth scope tokens requested at login. Include `openid`. Gate never infers scopes from claim names.";
       session = {
         maxAge = duration "7d"
           "Maximum session age since login. Refresh never extends this deadline. Use a positive duration such as 30m, 8h or 7d. Without refresh the ID token can expire sooner.";
@@ -348,7 +356,16 @@ in
             "Start refreshing on the first request within this interval of ID token expiry. Gate limits the interval to half the token lifetime. Use a positive duration in s, m, h or d.";
         };
       };
-      groupsClaim = text "Top-level ID token claim containing an array of group identifiers. Required for group expressions.";
+      groupsClaim = text "Name of the ID token string array used by bare group selectors. An empty string disables this shorthand. Do not declare the same key in `claims`.";
+      claimsRequest = opt (types.enum [ "auto" "always" "never" ]) "auto"
+        "Request declared fields via the voluntary OIDC claims parameter when advertised by discovery (auto), always or never. This controls the sign-in request only. Gate still reads eligible fields from their configured sources.";
+      claims = collection {
+        source = req (types.enum [ "idToken" "userInfo" ])
+          "Read this field exclusively from the verified ID token or from UserInfo at login and renewal. Selecting UserInfo requires a discovered HTTPS endpoint returning JSON with the same subject.";
+        type = req (types.enum [ "string" "stringList" ])
+          "Require a JSON string for equality or an array of strings for membership. A missing or malformed field satisfies no test on that field.";
+        requiresScopes = list "Nix checks that the client requests each listed scope. Gate also checks the original grant and current token response. An empty list adds no scope requirement.";
+      } "Authorization fields keyed by literal top-level JSON names. The verified subject `sub` is built in. Declare only trusted values. Gate stores all eligible declared fields for this client, including fields unused by the current policy.";
       signingAlgorithm = opt (types.enum [
         "RS256"
         "ES256"
@@ -369,7 +386,7 @@ in
           requireAnyGroup = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.allow.any."; };
           oidc = opt (types.nullOr (sub {
             provider = req types.nonEmptyStr "Name of the client configured in `oidc.providers`.";
-            allow = groupsPolicy.option;
+            allow = claimsPolicy.option;
           })) null "Authenticate with Gate's native OpenID Connect client. Choose exactly one of oidc and forwardAuth.";
           forwardAuth =
             opt

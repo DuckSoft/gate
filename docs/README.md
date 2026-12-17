@@ -19,7 +19,7 @@ flowchart TD
     H --> R["Route · /admin"]
     R --> P{"Effective access policy"}
     P -->|public| A["Route action"]
-    P -->|oidc| O["Check session and groups"]
+    P -->|oidc| O["Check session and claim rule"]
     P -->|forwardAuth| F["Ask the auth service"]
     O -->|allowed| A
     F -->|allowed| A
@@ -31,7 +31,7 @@ Gate tries exact locations first, then patterns in list order, then the
 longest matching segment prefix. If `/admin` requires a group and a signed-in
 user lacks it, Gate returns 403. It never retries the less restrictive `/`
 route. See [Gate as an identity-aware proxy](iap.md) for how sign-in,
-group checks and session renewal fit together.
+claim checks and session renewal fit together.
 
 ## Module outline
 
@@ -49,7 +49,7 @@ Follow a field to see its type, default and description.
 | [`virtualHosts.<name>.locations`](options.md#servicesgatevirtualhostsnamelocations) | Which literal path matches | [`match`](options.md#servicesgatevirtualhostsnamelocationsnamematch) · [`proxyTo`](options.md#servicesgatevirtualhostsnamelocationsnameproxyto) · [`access`](options.md#servicesgatevirtualhostsnamelocationsnameaccess) |
 | [`virtualHosts.<name>.patterns`](options.md#servicesgatevirtualhostsnamepatterns) | Which regex matches, in list order | [`regex`](options.md#servicesgatevirtualhostsnamepatternsregex) · [`rewritePath`](options.md#servicesgatevirtualhostsnamepatternsrewritepath) |
 | [`accessPolicies`](options.md#servicesgateaccesspolicies) | Who may use a host or route | [`oidc.provider`](options.md#servicesgateaccesspoliciesnameoidcprovider) · [`oidc.allow`](options.md#servicesgateaccesspoliciesnameoidcallow) · [`forwardAuth`](options.md#servicesgateaccesspoliciesnameforwardauth) · [`passIdentity`](options.md#servicesgateaccesspoliciesnamepassidentity) |
-| [`oidc.providers`](options.md#servicesgateoidcproviders) | Which client signs users in and when sessions expire | [`issuer`](options.md#servicesgateoidcprovidersnameissuer) · [`clientId`](options.md#servicesgateoidcprovidersnameclientid) · [`groupsClaim`](options.md#servicesgateoidcprovidersnamegroupsclaim) · [`session.maxAge`](options.md#servicesgateoidcprovidersnamesessionmaxage) |
+| [`oidc.providers`](options.md#servicesgateoidcproviders) | Which client signs users in, which claims it supplies and when sessions expire | [`issuer`](options.md#servicesgateoidcprovidersnameissuer) · [`clientId`](options.md#servicesgateoidcprovidersnameclientid) · [`scopes`](options.md#servicesgateoidcprovidersnamescopes) · [`claims`](options.md#servicesgateoidcprovidersnameclaims) · [`groupsClaim`](options.md#servicesgateoidcprovidersnamegroupsclaim) · [`session.maxAge`](options.md#servicesgateoidcprovidersnamesessionmaxage) |
 | [`upstreams`](options.md#servicesgateupstreams) | Where to send proxied requests | [`endpoints`](options.md#servicesgateupstreamsnameendpoints) · [`protocol`](options.md#servicesgateupstreamsnameprotocol) · [`tls.serverName`](options.md#servicesgateupstreamsnametlsservername) |
 | [`signedLinks`](options.md#servicesgatesignedlinks) | Which key verifies an expiring download link | [`secretFile`](options.md#servicesgatesignedlinksnamesecretfile) · [`format`](options.md#servicesgatesignedlinksnameformat) |
 
@@ -205,6 +205,11 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 
 **`oidc.providers.<name>`**
 
+[`claims`](options.md#servicesgateoidcprovidersnameclaims) ·
+[`claims.<name>.source`](options.md#servicesgateoidcprovidersnameclaimsnamesource) ·
+[`claims.<name>.type`](options.md#servicesgateoidcprovidersnameclaimsnametype) ·
+[`claims.<name>.requiresScopes`](options.md#servicesgateoidcprovidersnameclaimsnamerequiresscopes) ·
+[`claimsRequest`](options.md#servicesgateoidcprovidersnameclaimsrequest) ·
 [`clientId`](options.md#servicesgateoidcprovidersnameclientid) ·
 [`clientSecretFile`](options.md#servicesgateoidcprovidersnameclientsecretfile) ·
 [`groupsClaim`](options.md#servicesgateoidcprovidersnamegroupsclaim) ·
@@ -281,7 +286,9 @@ handles DNS-01 and asks Gate to reload the certificate on renewal.
 native OIDC. Make the DNS and certificate changes from example 2, set the
 issuer and client ID, and put the client secret in `/run/secrets/dashboard-oidc`.
 Register `https://app.example.net/_gate/oidc/callback` with your actual hostname.
-The provider must include the group array in the signed ID token.
+This example expects a group array in the signed ID token. If your
+provider returns groups at UserInfo, use a [typed claim](iap.md#authorize-by-other-claims)
+and select it by name in the policy.
 
 | Request | Result |
 | --- | --- |

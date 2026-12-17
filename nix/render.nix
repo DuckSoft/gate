@@ -5,7 +5,7 @@
   certs,
   tailscaleCertDirectory,
   routes,
-  groupsPolicy,
+  claimsPolicy,
   seconds,
 }:
 let
@@ -211,13 +211,26 @@ let
     };
   provider =
     name: p:
-    struct "Provider" {
+    let
+      plan = claimsPolicy.plan p;
+    in struct "Provider" {
       name = quote name;
       issuer = quote p.issuer;
       client = quote p.clientId;
       credential = quote ("oidc-" + name);
       scopes = strings p.scopes;
-      groups_claim = quote p.groupsClaim;
+      schema_hash = quote plan.hash;
+      claims = table (key: c: struct "Claim" {
+        name = quote key;
+        source = "ClaimSource::${if c.source == "idToken" then "IdToken" else "UserInfo"}";
+        kind = "ClaimType::${if c.type == "string" then "String" else "StringList"}";
+        requires = strings c.requiresScopes;
+      }) plan.fields;
+      claims_request = if plan.requestJSON == null then "None" else
+        "Some(${struct "ClaimsRequest" {
+          json = quote plan.requestJSON;
+          always = boolToString (p.claimsRequest == "always");
+        }})";
       session = struct "SessionPolicy" {
         max_age = seconds p.session.maxAge;
         idle = seconds p.session.idleTimeout;
@@ -241,7 +254,7 @@ let
         if p.forwardAuth == null then
           struct "AuthBackend::Oidc" {
             provider = providerIds.${p.oidc.provider};
-            allow = groupsPolicy.predicate p.oidc.allow;
+            allow = claimsPolicy.predicate cfg.oidc.providers.${p.oidc.provider} p.oidc.allow;
           }
         else
           struct "AuthBackend::Forward" {

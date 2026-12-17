@@ -193,6 +193,29 @@ pub struct SessionPolicy {
     pub idle: i64,
     pub refresh_before: Option<i64>,
 }
+#[derive(Debug, PartialEq, Eq)]
+pub enum ClaimSource {
+    IdToken,
+    UserInfo,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum ClaimType {
+    String,
+    StringList,
+}
+#[derive(Debug)]
+pub struct Claim {
+    pub name: Text,
+    pub source: ClaimSource,
+    pub kind: ClaimType,
+    pub requires: &'static [Text],
+}
+#[derive(Debug)]
+pub struct ClaimsRequest {
+    pub json: Text,
+    pub always: bool,
+}
+pub type Predicate = fn(&str, &[Vec<String>]) -> bool;
 #[derive(Debug)]
 pub struct Provider {
     pub session: SessionPolicy,
@@ -201,7 +224,9 @@ pub struct Provider {
     pub client: Text,
     pub credential: Text,
     pub scopes: &'static [Text],
-    pub groups_claim: Text,
+    pub claims: &'static [Claim],
+    pub schema_hash: Text,
+    pub claims_request: Option<ClaimsRequest>,
     pub signing_algorithm: SigningAlgorithm,
     pub callback: Option<SharedCallback>,
 }
@@ -209,7 +234,7 @@ pub struct Provider {
 pub enum AuthBackend {
     Oidc {
         provider: ProviderId,
-        allow: fn(&[String]) -> bool,
+        allow: Predicate,
     },
     Forward {
         check: Text,

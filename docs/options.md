@@ -108,13 +108,14 @@ null
 
 ## services\.gate\.accessPolicies\.\<name>\.oidc\.allow
 
-Require exact, case-sensitive group membership from the signed ID token\.
-Use a string for one group, or nest ` all ` and ` any ` with nonempty lists
+Use ` claim.<name> = "value" ` for case-sensitive string equality or string list membership\.
+The verified subject ` sub ` is always available\. Bare strings require ` groupsClaim `\.
+Nest ` all ` and ` any ` with nonempty lists
 (up to 16 levels and 256 nodes)\. Define the entire expression once\.
 Omit this option to require only login\.
 
 *Type:*
-group identifier or an all/any expression
+claim, group identifier or an all/any expression
 
 *Default:*
 Any authenticated user of this client
@@ -403,6 +404,59 @@ attribute set of (submodule)
 { }
 ```
 
+## services\.gate\.oidc\.providers\.\<name>\.claims
+
+Authorization fields keyed by literal top-level JSON names\. The verified subject ` sub ` is built in\. Declare only trusted values\. Gate stores all eligible declared fields for this client, including fields unused by the current policy\.
+
+*Type:*
+attribute set of (submodule)
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.oidc\.providers\.\<name>\.claims\.\<name>\.requiresScopes
+
+Nix checks that the client requests each listed scope\. Gate also checks the original grant and current token response\. An empty list adds no scope requirement\.
+
+*Type:*
+list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+## services\.gate\.oidc\.providers\.\<name>\.claims\.\<name>\.source
+
+Read this field exclusively from the verified ID token or from UserInfo at login and renewal\. Selecting UserInfo requires a discovered HTTPS endpoint returning JSON with the same subject\.
+
+*Type:*
+one of “idToken”, “userInfo”
+
+## services\.gate\.oidc\.providers\.\<name>\.claims\.\<name>\.type
+
+Require a JSON string for equality or an array of strings for membership\. A missing or malformed field satisfies no test on that field\.
+
+*Type:*
+one of “string”, “stringList”
+
+## services\.gate\.oidc\.providers\.\<name>\.claimsRequest
+
+Request declared fields via the voluntary OIDC claims parameter when advertised by discovery (auto), always or never\. This controls the sign-in request only\. Gate still reads eligible fields from their configured sources\.
+
+*Type:*
+one of “auto”, “always”, “never”
+
+*Default:*
+
+```nix
+"auto"
+```
+
 ## services\.gate\.oidc\.providers\.\<name>\.clientId
 
 Client identifier registered with the identity provider\.
@@ -419,7 +473,7 @@ string
 
 ## services\.gate\.oidc\.providers\.\<name>\.groupsClaim
 
-Top-level ID token claim containing an array of group identifiers\. Required for group expressions\.
+Name of the ID token string array used by bare group selectors\. An empty string disables this shorthand\. Do not declare the same key in ` claims `\.
 
 *Type:*
 string
@@ -439,7 +493,7 @@ string
 
 ## services\.gate\.oidc\.providers\.\<name>\.scopes
 
-Scopes requested at login\. Include ` openid ` and any scopes needed for identity or group claims\.
+OAuth scope tokens requested at login\. Include ` openid `\. Gate never infers scopes from claim names\.
 
 *Type:*
 list of string

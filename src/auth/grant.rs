@@ -6,7 +6,7 @@ use aws_lc_rs::{
     aead::{Aad, Nonce, RandomizedNonceKey, AES_256_GCM, NONCE_LEN},
     hkdf::{Salt, HKDF_SHA256},
 };
-use openidconnect::RefreshToken;
+use openidconnect::{RefreshToken, Scope};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -15,6 +15,8 @@ pub(super) struct Grant {
     pub nonce: String,
     pub auth_time: Option<i64>,
     pub azp: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_scopes: Option<Vec<Scope>>,
 }
 
 pub(super) struct GrantKey(RandomizedNonceKey);
@@ -76,6 +78,7 @@ mod tests {
             nonce: "nonce".into(),
             auth_time: Some(42),
             azp: true,
+            original_scopes: None,
         };
         let cipher = GrantKey::derive("test-client")?;
         let sealed = cipher.seal(&key, &grant)?;
