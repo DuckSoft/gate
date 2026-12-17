@@ -10,6 +10,32 @@ A NixOS configuration chooses the listeners, applications and access policies of
 4. The generation's systemd unit runs that executable as the dedicated Gate user. It uses low-port capabilities only when the listener set needs them. Readiness covers all unscoped listeners and device bindings explicitly marked as required. Certificate availability is tracked separately so DNS issuance can complete after boot.
 5. A site or policy change produces another binary. System-generation rollback restores the previous executable. The ACME directory and redb state follow their own lifetimes.
 
+## Nix module layout
+
+[The entry point](nix/module.nix) registers each component under
+`services.gate` and wires the resulting site into systemd. Each component
+exports `options` and `checks`. The option declarations use ordinary NixOS
+types and carry their own documentation. The module records the component
+file as the declaration source so tools can link back to it.
+
+| Component | Responsibility |
+| --- | --- |
+| [Transports](nix/modules/transports.nix) | Resolve network bindings for each listener. |
+| [Listeners](nix/modules/listeners.nix) | Check socket overlap and host names, derive firewall rules and determine whether Gate needs low-port privileges. |
+| [Virtual hosts](nix/modules/virtual-hosts.nix) | Connect origins, certificates and policies to [locations and patterns](nix/routes.nix). |
+| [Upstreams](nix/modules/upstreams.nix) | Validate backend pools and apply upstream timeout defaults. |
+| [Signed links](nix/modules/signed-links.nix) | Declare named keys for expiring URLs. |
+| [OIDC providers](nix/modules/oidc.nix) | Define clients, sessions, claims, scopes and callbacks. |
+| [Access policies](nix/modules/access-policies.nix) | Select an authentication backend and resolve claim references against the chosen client. |
+
+When adding an option, put its description and any constraints in the owning
+component. Keep the option tree independent of the user's configuration.
+Checks can read the merged configuration, including references to other
+components. Gate shares one list of checks between NixOS assertions and the
+renderer so building `system.build.gateSource` directly enforces the same
+rules. [Shared helpers](nix/lib.nix) provide option constructors and
+consistent assertion messages.
+
 ## The Nix to Rust boundary
 
 | Responsibility | Owner | Contract |
@@ -139,7 +165,7 @@ to about 320 KB of Rust, and 4,096 compile as a table in under a second.
 
 An unrestricted listener binds its UDP endpoints before starting its Pingora TCP service. Gate checks the process's own listening TCP sockets for readiness. A failed unrestricted bind causes Gate to exit so systemd can restart it.
 
-[Binding resolution](nix/transports.nix) happens during Nix evaluation. Named transports select explicit devices or derive an interface from Tailscale, a named Nebula network or Yggdrasil. The Tailscale and Yggdrasil shortcuts share the same resolver. Several transports may describe the same devices. Gate checks for overlapping sockets after it combines each binding with its listener's port. Firewall rules and generated Rust scopes use those same resolved bindings.
+[Binding resolution](nix/modules/transports.nix) happens during Nix evaluation. Named transports select explicit devices or derive an interface from Tailscale, a named Nebula network or Yggdrasil. The Tailscale and Yggdrasil shortcuts share the same resolver. Several transports may describe the same devices. Gate checks for overlapping sockets after it combines each binding with its listener's port. Firewall rules and generated Rust scopes use those same resolved bindings.
 
 An optional device reports its first binding result before readiness. A required one must be active on every configured address.
 
