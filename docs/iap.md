@@ -5,13 +5,13 @@ the operations or admin team may open `/admin`. The dashboard has no OIDC
 support. Gate can handle sign-in and enforce both rules before a request
 reaches the app. That makes it an **identity-aware proxy (IAP)**.
 
-[Complete dashboard example](../example-proxy.nix) · [Access policy options](options.md#servicesgateaccesspolicies) · [OIDC client options](options.md#servicesgateoidcproviders) · [Full grammar](#group-selector-grammar)
+[Complete dashboard example](../example-proxy.nix) · [Access policy options](options.md#servicesgateaccesspolicies) · [OIDC client options](options.md#servicesgateoidcproviders) · [Full grammar](#selector-grammar)
 
 ## One login, different permissions
 
 With native OpenID Connect (OIDC), the identity provider authenticates the
-user and supplies their groups in a signed ID token. Gate verifies the
-token and stores the identity in a local session. On each protected request,
+user. Gate verifies the signed ID token and stores the identity and
+configured claims in a local session. On each protected request,
 Gate checks the selected route’s policy against that session.
 
 The [dashboard example](../example-proxy.nix) uses one OIDC client named
@@ -78,9 +78,98 @@ Nix compiles the rules without contacting the provider. A group check adds
 no network request. Changing a rule requires a new build. Changing who
 belongs to a group happens at the provider.
 
+## Authorize by other claims
+
+Suppose the issuer puts a single department name in the ID token and a
+list of teams in its UserInfo response. To admit members of the finance
+department who also belong to the audit team, configure both fields on
+the client and refer to them by name in the policy.
+
+```nix
+services.gate = {
+  oidc.providers.company = {
+    issuer = "https://id.example.net";
+    clientId = "dashboard";
+    clientSecretFile = "/run/secrets/dashboard-oidc";
+    scopes = [ "openid" "profile" "teams" ];
+    claims = {
+      department = {
+        source = "idToken";
+        type = "string";
+        requiresScopes = [ "profile" ];
+      };
+      teams = {
+        source = "userInfo";
+        type = "stringList";
+        requiresScopes = [ "teams" ];
+      };
+    };
+  };
+
+  accessPolicies.audit.oidc = {
+    provider = "company";
+    allow.all = [
+      { claim.department = "finance"; }
+      { claim.teams = "auditors"; }
+    ];
+  };
+};
+```
+
+Select this policy with `access = "audit";` on a host or location. A
+`string` must equal the literal. A `stringList` must be a JSON array
+containing that literal, with every element a string. A missing field,
+wrong type or missing scope makes just that test false. A separate
+branch of `any` can still admit the user.
+
+The claim name is a literal top-level JSON key. For example,
+`claim."org.roles" = "reviewer";` reads the key `org.roles`. Gate reads
+only the declared source, even when both responses contain the same key.
+Use fields controlled by a trusted administrator. A profile field that
+users can edit themselves is unsuitable for granting access.
+
+### What to configure at the issuer
+
+Check the client’s claim mappings, output types and scopes. The example
+assumes a particular mapping. OIDC defines no universal `groups` scope,
+and `profile` alone does not promise `department`.
+
+- `scopes` lists what Gate requests. Optional `requiresScopes` records
+  the scopes your provider requires for a field. Nix rejects a missing
+  scope or an undeclared claim reference without contacting the issuer.
+  Gate checks reported grants when tokens arrive. A scope alone never
+  satisfies an access rule.
+- `claimsRequest = "auto"` sends the optional OIDC
+  [claims parameter](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter)
+  for the declared fields when discovery advertises support. Use
+  `"always"` to send it without that advertisement or `"never"` to rely
+  on provider mappings. The request is voluntary. The issuer decides
+  which values to release.
+- For `userInfo`, the issuer must advertise an HTTPS endpoint returning
+  JSON. Gate makes one request for all eligible fields at sign-in and
+  again on renewal. The [UserInfo subject](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)
+  must match the verified ID token. Ordinary route checks stay local.
+
+### Two example mappings
+
+**Kanidm.** On the OAuth client, use a [custom claim map](https://kanidm.github.io/kanidm/stable/integrations/oauth2/custom_claims.html)
+to give the `auditors` group a value of `review` in `account_role`.
+Choose the `array` join strategy. On the Gate client, declare
+`claims.account_role = { source = "idToken"; type = "stringList"; };`.
+The policy can then use `allow.claim.account_role = "review";`.
+Gate never splits a comma-separated string into roles.
+
+**Keycloak.** Add a [Group Membership protocol mapper](https://www.keycloak.org/admin-api/protocol-mappers)
+to the client. Set the claim name to `teams`, enable inclusion in
+UserInfo and turn off full group paths if names are unique. Declare
+`claims.teams = { source = "userInfo"; type = "stringList"; };` and
+use `allow.claim.teams = "auditors";`. With full paths enabled, match
+the complete value instead, for example `"/finance/auditors"`.
+The [Keycloak VM](../tests/keycloak.nix) includes a working realm.
+
 ## When does access change?
 
-A new login or successful session renewal replaces the group list. If an
+A new login or successful session renewal replaces all claim values. If an
 employee loses the `operators` group and has no other qualifying group,
 the request that renews their session already gets 403 on `/admin`.
 They can still open the dashboard.
@@ -107,20 +196,27 @@ OIDC client across protected routes or delegate checks to external services.
 | Question | `oidc` | `forwardAuth` |
 | --- | --- | --- |
 | Who manages sign-in and sessions? | Gate | An external service such as OAuth2 Proxy |
-| Who checks each protected request? | Gate checks its local session and compiled group rule | Gate asks the external service over HTTP |
+| Who checks each protected request? | Gate checks its local session and compiled claim rule | Gate asks the external service over HTTP |
 | What does `passIdentity` forward? | Verified issuer and subject | Policy name and the returned user |
 
 For a new OIDC integration, start with the [native example](../example-proxy.nix).
 For an existing external service, see [forward authentication and browser access](operations.md#browser-access).
 
-## Group selector grammar
+## Selector grammar
 
 `services.gate.accessPolicies.<name>.oidc.allow` selects which signed-in
 users may pass. Omit `allow` to admit anyone authenticated by this client.
-If you supply a selector, configure `groupsClaim` on the client.
+Bare strings require `groupsClaim`. This is shorthand for declaring one
+ID token `stringList` field. You can also reference that field by name,
+but declaring it twice is an error. The verified subject `sub` is always
+available and cannot be redefined. Use the subject assigned by this
+issuer to this client.
 
 | Selector | Requirement |
 | --- | --- |
+| `allow.claim.sub = "17af";` | Verified subject equals `17af` |
+| `allow.claim.department = "finance";` | The declared string equals `finance` |
+| `allow.claim.teams = "auditors";` | The declared array contains `auditors` |
 | `allow = "employees";` | Membership in `employees` |
 | `allow.any = [ "operators" "admins" ];` | Membership in either group or both |
 | `allow.all = [ "employees" "engineering" ];` | Membership in both groups |
@@ -163,8 +259,10 @@ This EBNF describes the value of `allow` after Nix evaluation. For example,
 the same selector.
 
 ```ebnf
-selector = group | conjunction | disjunction ;
-group = ? nonempty Nix string without control characters ? ;
+selector = literal | test | conjunction | disjunction ;
+test = "{", "claim", "=", "{", key, "=", literal, ";", "}", ";", "}" ;
+key = ? a declared claim name or sub, as a Nix attribute key ? ;
+literal = ? nonempty Nix string without control characters ? ;
 conjunction = "{", "all", "=", operands, ";", "}" ;
 disjunction = "{", "any", "=", operands, ";", "}" ;
 operands = "[", selector, { selector }, "]" ;
@@ -175,40 +273,40 @@ Gate rejects `null`, bare lists, empty lists and unknown operators.
 
 ### Evaluation
 
-Let $G$ be the set of group identifiers in the authenticated session.
-Let $P_G(e)$ mean that selector $e$ admits the user. For a group identifier
-$g$ and a nonempty sequence of selectors $e_1, \ldots, e_n$,
+Let $C(k)$ be the set of strings available for claim $k$. A scalar gives
+a singleton, an array gives its elements, and an unavailable field gives
+the empty set. Let $h$ denote the configured group field. For a literal
+$v$ and a nonempty sequence of selectors $e_1, \ldots, e_n$,
 
 ```math
 \begin{aligned}
-P_G(g) &= (g \in G) \\
-P_G(\mathrm{all}(e_1, \ldots, e_n)) &= \bigwedge_{i=1}^{n} P_G(e_i) \\
-P_G(\mathrm{any}(e_1, \ldots, e_n)) &= \bigvee_{i=1}^{n} P_G(e_i).
+P_C(v) &= (v \in C(h)) \\
+P_C(\mathrm{claim}(k,v)) &= (v \in C(k)) \\
+P_C(\mathrm{all}(e_1, \ldots, e_n)) &= \bigwedge_{i=1}^{n} P_C(e_i) \\
+P_C(\mathrm{any}(e_1, \ldots, e_n)) &= \bigvee_{i=1}^{n} P_C(e_i).
 \end{aligned}
 ```
 
 Membership uses exact, case-sensitive string equality. Order and duplicate
-memberships have no effect. A missing, empty or malformed group array gives
-$G = \varnothing$.
+values have no effect.
 
 ### Why there is no negation
 
-An identity provider may omit a group from a token. Gate requires positive
-evidence of membership. Losing information can never turn a denial into
-an approval under the same rule.
+An issuer can omit a claim. Gate requires positive evidence, so losing
+information can never turn a denial into an approval under the same rule.
 
-Formally, every selector is **monotone**. If $G_1 \subseteq G_2$, then
-$P_{G_1}(e) \Rightarrow P_{G_2}(e)$. This holds for a single membership
-test, and both `all` and `any` preserve the property under nesting.
+Formally, every selector is **monotone**. If $C_1(k) \subseteq C_2(k)$ for
+every key $k$, then $P_{C_1}(e) \Rightarrow P_{C_2}(e)$. This holds for
+each membership test, and both `all` and `any` preserve it under nesting.
 
 ### Validation and compilation
 
 Gate accepts up to 16 levels and 256 nodes per selector. The root is
-level 1. Each operator and each occurrence of a group string counts as
+level 1. Each operator and each group or claim test counts as
 one node. The first nested example has three levels and five nodes.
 
 Define the entire selector once. Gate rejects competing definitions at
 the same Nix priority because concatenating two `any` lists could grant
-access to additional users. The [selector compiler](../nix/groups.nix)
+access to additional users. The [selector compiler](../nix/claims.nix)
 generates short-circuiting Rust predicates that run against the local
 session.

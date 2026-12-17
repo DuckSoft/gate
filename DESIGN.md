@@ -195,25 +195,32 @@ A pool with one endpoint selects it directly. For larger pools, workers in each 
 
 ## Identity and keys
 
-Native OIDC uses the Rust OpenID Connect client directly inside Pingora. The default HTTPS callback shares the application's canonical origin. A provider may instead register one callback on a designated Gate virtual host. At that endpoint Gate atomically replaces the pending state with a random ticket and keeps the authorization code in the same expiring redb record. The browser follows the ticket to the originating host from the compiled configuration. Only the original browser cookie can redeem it there. A short-lived transaction binds the browser cookie, code verifier, nonce and return target. The callback consumes the transaction once, validates the ID token and stores a locally scoped identity. Application access can require group membership from the validated token. An opaque session cookie refers to a hashed database key. Gate supports one native provider per host.
+Native OIDC uses the Rust OpenID Connect client directly inside Pingora. The default HTTPS callback shares the application's canonical origin. A provider may instead register one callback on a designated Gate virtual host. At that endpoint Gate atomically replaces the pending state with a random ticket and keeps the authorization code in the same expiring redb record. The browser follows the ticket to the originating host from the compiled configuration. Only the original browser cookie can redeem it there. A short-lived transaction binds the browser cookie, code verifier, nonce and return target. The callback consumes the transaction once, validates the ID token and stores a locally scoped identity. Application access can depend on the verified subject and configured claims. An opaque session cookie refers to a hashed database key. Gate supports one native provider per host.
 
 [Session lifetimes](src/auth/session.rs) separate the signed identity's expiry from the browser's absolute and idle deadlines. A refresh token allows the cookie to live until the fixed maximum age. Otherwise the cookie expires at the earlier of that deadline and ID token expiry. A lookup also applies the current provider limits so shorter limits take effect after a configuration change. The [operator guide](docs/operations.md#session-renewal) covers the defaults and provider requirements.
 
-[Group expressions](nix/groups.nix) are validated during Nix evaluation.
-The renderer emits a capture-free Rust function per native policy. The
-function accepts a borrowed slice of session groups, compares exact
-identifiers and short-circuits `all` and `any`. Omitting the expression
-admits any authenticated identity of the configured client. The route
-selector supplies a policy ID and never inspects a user's identity.
-Authorization adds no network calls, persistent decisions or session
-fields. A new policy applies on the next request using the same compatible
-session.
+[Claim expressions](nix/claims.nix) and the extraction plan share one
+ordered list of claim names per client. Nix validates field references
+and scope dependencies, then generates a capture-free Rust predicate per
+policy. The predicate borrows the verified subject and indexed session
+values. It short-circuits `all` and `any` without parsing JSON or looking
+up names. Omission admits any authenticated identity of the configured
+client. Route selection remains independent of identity.
 
-[On-demand renewal](src/auth/refresh.rs) shares a single exchange across concurrent TCP and QUIC requests for the same session. Only sessions due for refresh enter the in-flight map. The leader checks the database again after election and runs independently of the initiating connection. No database transaction or map lock spans network I/O. The exchange has a ten-second deadline. Waiters read the committed session again, including its latest groups, before applying their own route policies.
+[Extraction](src/auth/claims.rs) uses the verified ID token and, when
+needed, one asynchronous HTTPS UserInfo request with a matching subject.
+Each successful exchange replaces the snapshot. A field missing from its
+declared source gets an empty slot. The session binding covers the names,
+sources, types and required scopes so a different schema cannot reinterpret
+stored slots. A single ID token string array without scope requirements
+retains the existing group representation and binding. Policy-only changes
+apply immediately to compatible sessions.
+
+[On-demand renewal](src/auth/refresh.rs) shares a single exchange across concurrent TCP and QUIC requests for the same session. Only sessions due for refresh enter the in-flight map. The leader checks the database again after election and runs independently of the initiating connection. No database transaction or map lock spans network I/O. The exchange has a ten-second deadline. Waiters read the committed session again, including its latest claims, before applying their own route policies.
 
 Gate requires a fresh signed ID token during renewal. Login and renewal share issuer, client audience, allowed algorithm and expiry checks. The subject must remain the same. Gate checks the original nonce if the issuer returns it. A rejected grant or invalid identity ends the session. A temporary failure delays another attempt for three seconds and cannot extend the lifetime of the old identity.
 
-The [encrypted grant](src/auth/grant.rs) lives in a separate redb table, outside ordinary request reads and timestamp writes. Gate derives an AES-256-GCM key with HKDF-SHA256 from the provider's runtime client secret. A random nonce protects each write and the authenticated data includes the session hash and site binding. A rotated token and its identity commit together. If the issuer omits a replacement, the existing grant remains. Logout and pruning remove both records. Local logout needs the session's CSRF value and matching origin even during an issuer outage.
+The [encrypted grant](src/auth/grant.rs) lives in a separate redb table, outside ordinary request reads and timestamp writes. Gate derives an AES-256-GCM key with HKDF-SHA256 from the provider's runtime client secret. A random nonce protects each write and the authenticated data includes the session hash and site binding. A rotated token and its identity commit together. If UserInfo times out after rotation, Gate saves the replacement grant for the retry while retaining the previous identity and its original expiry. If the issuer omits a replacement, the existing grant remains. Logout and pruning remove both records. Local logout needs the session's CSRF value and matching origin even during an issuer outage.
 
 The daemon opens one redb handle. Login and logout transitions commit durably before Gate returns success. Each native OIDC session lookup reads the session from redb. Gate keeps at most 256 pending last-seen timestamps, coalescing repeated activity for the same session. A worker flushes them every five seconds and prunes expired sessions and pending logins every five minutes. A crash can lose recent activity and cause slightly earlier idle expiry.
 

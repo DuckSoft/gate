@@ -440,6 +440,27 @@ grant on renewal. With `session.refresh.enable = false;`, the original
 groups last until local logout or session expiry. WebSockets are checked
 on connection and reconnect.
 
+### Claim sources and grants
+
+Use [typed claims](iap.md#authorize-by-other-claims) for a string or
+string array in the ID token or UserInfo response. Changing a field’s
+name, source, type or required scopes requires a fresh login. Changing
+only the policy reuses the stored values. Existing `groupsClaim` clients
+can keep their configuration and sessions.
+
+A token response can narrow the requested scopes. If the issuer omits
+`scope`, Gate uses the requested scopes at login and the original grant
+on refresh, following [OAuth 2.0](https://www.rfc-editor.org/rfc/rfc6749.html#section-6).
+A later response cannot restore a scope denied at login. Missing scope
+requirements affect only the associated field.
+
+Gate accepts JSON UserInfo responses with a matching subject. A mismatched
+subject, invalid document or oversized response rejects the exchange.
+Gate limits the decoded ID token payload used for field extraction and
+the UserInfo response to 256 KiB each. An array with more than 4,096
+entries is treated as unavailable. Gate stores configured values locally.
+Protect the database and limit declarations to the fields you need.
+
 ### Session renewal
 
 Gate can keep a browser signed in through a short ID token lifetime. These
@@ -474,14 +495,16 @@ or you set `refresh.enable = false`, the browser session ends by the initial
 ID token's expiry. Each hostname keeps its own opaque cookie, even when
 several hosts share a callback.
 
-- After a successful refresh, Gate applies the new groups to the waiting
+- After a successful refresh, Gate applies the new claims to the waiting
   requests. A user who lost a required group receives 403.
 - If the issuer rejects the grant or the new ID token is missing or invalid,
   Gate ends that session. Eligible page loads start a new login. API requests
   and WebSocket handshakes receive 401.
 - If the issuer is temporarily unavailable, an unexpired identity still
   works. After ID token expiry, Gate returns 503 until it can refresh. A
-  three-second retry delay limits requests to the issuer. Logout remains local.
+  three-second retry delay limits requests to the issuer. This also covers
+  temporary UserInfo failures. Gate saves a rotated grant for the next
+  attempt without extending the previous identity. Logout remains local.
 
 Gate stores refresh tokens encrypted in the private session database. The
 encryption key derives from the provider's client secret. Protect both the
