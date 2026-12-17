@@ -8,6 +8,12 @@ pkgs.testers.runNixOSTest {
           services.gate.accessPolicies.staff.oidc.allow = lib.mkForce {
             all = [ "employees" "admins" ];
           };
+          # Independently change the shared client's schema, leaving its
+          # policy alone. Only the other client's identity can be reused.
+          services.gate.oidc.providers.shared.claims.department = {
+            source = "idToken";
+            type = "string";
+          };
         } ];
       };
     in {
@@ -123,6 +129,7 @@ pkgs.testers.runNixOSTest {
             edge.wait_for_open_port(9443)
             assert edge.succeed(c + base + "/signed-in") == "verified-operator"
             assert status("/api") == expected
+            assert code(original, "-b /tmp/jar") == ("401" if expected == "403" else "200")
             assert edge.succeed("wc -c < /run/fixture/issuer-requests") == before
     page = edge.succeed(c + base + "/_gate/oidc/logout")
     match = re.search("value='([^']+)'", page)

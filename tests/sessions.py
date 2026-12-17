@@ -147,7 +147,10 @@ def typed_claims(pool):
         request(name, finance, status=200 if name == "owner" else 403)
         assert (ROOT / f"info-{name}").read_bytes() == b"x"
 
-    for name, status in [("bad-sub", 401), ("info-busy", 503), ("info-large", 401)]:
+    for name, status in [
+        ("bad-sub", 401), ("info-busy", 503), ("info-large", 401),
+        ("token-busy", 503), ("token-large", 401),
+    ]:
         request(name, APP + "/work", "-L", "-H", "Accept: text/html",
                 "-H", f"X-Fixture-User: {name}", save=True, status=status)
         request(name, API, status=401)
@@ -173,6 +176,7 @@ def typed_claims(pool):
 def refresh(pool):
     invalid = [
         "revoked", "other-subject", "bad-nonce", "missing-id", "changed-auth-time", "missing-azp",
+        "malformed-id", "null-scope",
     ]
     cleared = ["no-groups", "bad-groups", "empty-groups"]
     list(pool.map(new_session, invalid + cleared + [

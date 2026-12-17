@@ -351,11 +351,9 @@ impl Gateway {
             let Some(user) = user else {
                 return Err(Denial::Status(403));
             };
-            ctx.user = Some(Identity {
-                issuer: policy.name.to_string(),
+            ctx.user = Some(ForwardedIdentity {
+                issuer: policy.name,
                 subject: user.to_string(),
-                claims: auth::Snapshot::Claims(vec![]),
-                csrf: String::new(),
             });
         }
 
@@ -406,7 +404,10 @@ impl Gateway {
             return Err(Denial::Status(403));
         }
         if policy.identity {
-            ctx.user = Some(me)
+            ctx.user = Some(ForwardedIdentity {
+                issuer: p.issuer,
+                subject: me.subject,
+            })
         }
 
         Ok(())

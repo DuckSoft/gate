@@ -30,6 +30,7 @@ grant_lock = threading.Lock()
 # Only the renewal tests opt into short-lived tokens and controlled responses.
 renewals = {
     "lost-team", "wrong-info", "narrowed", "reduced", "info-outage",
+    "malformed-id", "null-scope",
     "rotate", "reuse", "groups", "revoked", "unavailable", "race",
     "other-subject", "bad-nonce", "missing-id", "shared", "disconnect", "socket",
     "changed-auth-time", "missing-azp", "no-groups", "bad-groups", "empty-groups",
@@ -304,6 +305,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         now = int(time.time())
+        if subject == "token-busy":
+            self.answer(503, "temporarily down", "text/plain")
+            return
         response = dict(access_token="fixture", token_type="Bearer")
         if PORT == 9444:
             response["access_token"] = "fixture-access-" + secrets.token_urlsafe(20)
@@ -369,6 +373,12 @@ class Handler(BaseHTTPRequestHandler):
         token = msg + "." + enc(signature)
         if not generation or subject != "missing-id":
             response["id_token"] = token
+        if subject == "malformed-id" and generation:
+            response["id_token"] = "invalid.invalid.invalid"
+        if subject == "null-scope" and generation:
+            response["scope"] = None
+        if subject == "token-large":
+            response["padding"] = "x" * (1024 * 1024)
         self.answer(200, json.dumps(response))
 
 

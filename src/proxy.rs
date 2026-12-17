@@ -1,6 +1,6 @@
 mod request;
 use crate::{
-    auth::{self, Auth, Identity},
+    auth::{self, Auth},
     model::*,
     routing::{canon, CanonicalPath, Captures, ListenerHosts},
     site::SITE,
@@ -58,6 +58,13 @@ impl Balancer {
         }
     }
 }
+// Upgraded connections can outlive the session. Retain only the two
+// strings used to construct upstream headers.
+struct ForwardedIdentity {
+    issuer: Text,
+    subject: String,
+}
+
 #[derive(Default)]
 pub struct Context {
     host: Option<HostId>,
@@ -68,7 +75,7 @@ pub struct Context {
     authority: String,
     port: u16,
     target: String,
-    user: Option<Identity>,
+    user: Option<ForwardedIdentity>,
     auth_cookies: Vec<http::HeaderValue>,
     body: u64,
     protected: bool,
@@ -494,7 +501,7 @@ impl ProxyHttp for Gateway {
         }
         if let Some(user) = &ctx.user {
             req.insert_header("x-gate-subject", user.subject.as_str())?;
-            req.insert_header("x-gate-issuer", user.issuer.as_str())?
+            req.insert_header("x-gate-issuer", user.issuer)?
         }
         if ctx.ws {
             req.insert_header("connection", "upgrade")?;

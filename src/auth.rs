@@ -8,7 +8,9 @@ use openidconnect::{
 };
 use rand::{rngs::OsRng, RngCore};
 mod claims;
-pub(crate) use claims::{Failure, Snapshot};
+use claims::Snapshot;
+mod exchange;
+pub(crate) use exchange::Failure;
 mod grant;
 mod refresh;
 mod session;
@@ -118,7 +120,7 @@ struct Issuer {
 
 pub struct Auth {
     db: Arc<Store>,
-    http: reqwest::Client,
+    http: exchange::IssuerHttp,
     issuers: HashMap<Text, Issuer>,
     renewals: refresh::Flights,
 }
@@ -156,11 +158,7 @@ impl Auth {
             db,
             issuers,
             renewals: Default::default(),
-            http: reqwest::Client::builder()
-                .https_only(true)
-                .redirect(reqwest::redirect::Policy::none())
-                .timeout(Duration::from_secs(10))
-                .build()?,
+            http: exchange::IssuerHttp::new()?,
         })))
     }
     async fn storage<T: Send + 'static>(
@@ -306,7 +304,7 @@ impl Auth {
             .set_pkce_verifier(PkceCodeVerifier::new(tx.verifier))
             .request_async(&self.http)
             .await
-            .map_err(|_| provider_failure(p, "exchange", "code exchange failed"))?;
+            .map_err(Failure::from)?;
         let verified = verify(&client, p, &tokens, &Nonce::new(tx.nonce.clone()))?;
         let claims = self.snapshot(p, &client, &tokens, &verified, None).await?;
         ensure!(verified.expires > now(), "expired identity");
@@ -335,7 +333,7 @@ impl Auth {
                         nonce: tx.nonce,
                         auth_time: verified.auth_time,
                         azp: verified.azp,
-                        original_scopes: claims::reported_scopes(&tokens),
+                        original_scopes: tokens.scopes().cloned(),
                     },
                 )
             })

@@ -9,10 +9,7 @@ use super::{
 };
 use crate::model::{Host, Provider};
 use anyhow::{bail, Context, Result};
-use openidconnect::{
-    core::CoreErrorResponseType, Nonce, NonceVerifier, OAuth2TokenResponse, RefreshToken,
-    RequestTokenError,
-};
+use openidconnect::{Nonce, NonceVerifier, OAuth2TokenResponse, RefreshToken};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -151,15 +148,7 @@ impl Auth {
         let Ok(request) = client.exchange_refresh_token(&grant.token) else {
             return Err(Failure::Unavailable);
         };
-        let tokens = match request.request_async(&self.http).await {
-            Ok(tokens) => tokens,
-            Err(RequestTokenError::ServerResponse(err))
-                if matches!(err.error(), CoreErrorResponseType::InvalidGrant) =>
-            {
-                return Err(Failure::Rejected);
-            }
-            Err(_) => return Err(Failure::Unavailable),
-        };
+        let tokens = request.request_async(&self.http).await?;
         // OIDC Core 12.2 permits omission of the nonce on refresh. If present
         // it must still refer to the original login.
         let check_nonce = |nonce: Option<&Nonce>| match nonce {
