@@ -96,6 +96,12 @@ in {
       clientId = "gate";
       clientSecretFile = "/run/fixture/client-secret";
       groupsClaim = "groups";
+      scopes = [ "openid" "profile" "teams" ];
+      claims = {
+        department = { source = "idToken"; type = "string"; requiresScopes = [ "profile" ]; };
+        teams = { source = "userInfo"; type = "stringList"; requiresScopes = [ "teams" ]; };
+        office = { source = "userInfo"; type = "string"; };
+      };
       session = {
         maxAge = "1h";
         idleTimeout = "10m";
@@ -131,6 +137,19 @@ in {
       oidc.allow.all = [
         "employees"
         { any = [ "operators" "managers" ]; }
+      ];
+      passIdentity = true;
+    };
+    accessPolicies.finance = {
+      oidc.provider = "demo";
+      oidc.allow.any = [
+        { claim.sub = "owner"; }
+        { all = [
+          "employees"
+          { claim.department = "finance"; }
+          { claim.teams = "auditors"; }
+          { claim.office = "HQ"; }
+        ]; }
       ];
       passIdentity = true;
     };
@@ -181,6 +200,7 @@ in {
       locations."/trusted/" = { access = "public"; proxyTo = "trusted"; stripPrefix = true; };
       locations."/wrong-name/" = { access = "public"; proxyTo = "wrong-name"; stripPrefix = true; };
       locations."/wrong-ca/" = { access = "public"; proxyTo = "wrong-ca"; stripPrefix = true; };
+      locations."/finance" = { access = "finance"; proxyTo = "app"; };
       locations."/signed-in" = { access = "login"; proxyTo = "app"; };
       locations."/admin" = {
         access = "admin";

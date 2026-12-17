@@ -105,6 +105,12 @@ pkgs.testers.runNixOSTest {
         edge.fail("grep -aq 'fixture-grant-' /var/lib/gate/sessions.redb")
         edge.fail("journalctl -u gate --no-pager | grep -q 'fixture-grant-'")
     assert edge.succeed(c + base + "/api") == "verified-operator"
+    with subtest("typed claims, reduced scopes and rotation during UserInfo failure"):
+        edge.succeed(sessions + " claims", timeout=60)
+        edge.succeed("systemctl restart gate")
+        edge.wait_for_open_port(9443)
+        edge.succeed(sessions + " retry")
+        edge.fail("grep -aq 'fixture-access-' /var/lib/gate/sessions.redb")
     with subtest("a policy rebuild and rollback re-evaluate the same persisted identity"):
         before = edge.succeed("wc -c < /run/fixture/issuer-requests")
         override = "/run/systemd/system/gate.service.d/policy.conf"

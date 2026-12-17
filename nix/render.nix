@@ -5,7 +5,7 @@
   certs,
   tailscaleCertDirectory,
   routes,
-  groupsPolicy,
+  claimsPolicy,
   seconds,
 }:
 let
@@ -211,13 +211,31 @@ let
     };
   provider =
     name: p:
-    struct "Provider" {
+    let
+      fields = lib.mapAttrs (_: c: c // { requiresScopes = lib.unique (lib.sort builtins.lessThan c.requiresScopes); }) (claimsPolicy.schema p);
+      namesFor = source: lib.mapAttrs (_: _: null) (lib.filterAttrs (_: c: c.source == source) fields);
+      request = lib.filterAttrs (_: values: values != { }) {
+        id_token = namesFor "idToken";
+        userinfo = namesFor "userInfo";
+      };
+    in struct "Provider" {
       name = quote name;
       issuer = quote p.issuer;
       client = quote p.clientId;
       credential = quote ("oidc-" + name);
       scopes = strings p.scopes;
-      groups_claim = quote p.groupsClaim;
+      schema_hash = quote (builtins.hashString "sha256" (builtins.toJSON fields));
+      claims = table (key: c: struct "Claim" {
+        name = quote key;
+        source = "ClaimSource::${if c.source == "idToken" then "IdToken" else "UserInfo"}";
+        kind = "ClaimType::${if c.type == "string" then "String" else "StringList"}";
+        requires = strings c.requiresScopes;
+      }) fields;
+      claims_request = if request == { } || p.claimsRequest == "never" then "None" else
+        "Some(${struct "ClaimsRequest" {
+          json = quote (builtins.toJSON request);
+          always = boolToString (p.claimsRequest == "always");
+        }})";
       session = struct "SessionPolicy" {
         max_age = seconds p.session.maxAge;
         idle = seconds p.session.idleTimeout;
@@ -241,7 +259,7 @@ let
         if p.forwardAuth == null then
           struct "AuthBackend::Oidc" {
             provider = providerIds.${p.oidc.provider};
-            allow = groupsPolicy.predicate p.oidc.allow;
+            allow = claimsPolicy.predicate cfg.oidc.providers.${p.oidc.provider} p.oidc.allow;
           }
         else
           struct "AuthBackend::Forward" {

@@ -25,9 +25,11 @@ if ALG == "ES256":
     key = ec.generate_private_key(ec.SECP256R1())
 transactions = {}
 grants = {}
+access_tokens = {}
 grant_lock = threading.Lock()
 # Only the renewal tests opt into short-lived tokens and controlled responses.
 renewals = {
+    "lost-team", "wrong-info", "narrowed", "reduced", "info-outage",
     "rotate", "reuse", "groups", "revoked", "unavailable", "race",
     "other-subject", "bad-nonce", "missing-id", "shared", "disconnect", "socket",
     "changed-auth-time", "missing-azp", "no-groups", "bad-groups", "empty-groups",
@@ -156,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                         issuer=ISS,
                         authorization_endpoint=ISS + "/authorize",
                         token_endpoint=ISS + "/token",
+                        userinfo_endpoint=ISS + "/userinfo",
+                        claims_parameter_supported=PORT == 9444,
                         jwks_uri=ISS + "/keys",
                         response_types_supported=["code"],
                         subject_types_supported=["public"],
@@ -163,6 +167,33 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 ),
             )
+        elif path.path == urlparse(ISS).path + "/userinfo":
+            with grant_lock:
+                entry = access_tokens.pop(self.headers.get("Authorization"), None)
+            if entry is None:
+                self.answer(401, "{}")
+                return
+            subject, generation = entry
+            with (root / f"info-{subject}").open("ab") as marker:
+                marker.write(b"x")
+            if subject == "info-outage" and generation == 1:
+                # Exceed the renewal deadline after rotating the grant.
+                time.sleep(11)
+                return
+            if subject == "info-busy":
+                self.answer(503, "{}")
+                return
+            if subject == "info-large":
+                self.answer(200, json.dumps(dict(sub=subject, padding="x" * 262144)))
+                return
+            data = dict(sub=subject, office="HQ", teams=["auditors"], department="finance")
+            if subject == "bad-sub" or (subject == "wrong-info" and generation):
+                data["sub"] = "different"
+            if subject == "owner" or (subject == "lost-team" and generation):
+                del data["teams"]
+            if subject == "mixed-team":
+                data["teams"].append(1)
+            self.answer(200, json.dumps(data))
         elif path.path == urlparse(ISS).path + "/keys":
             nums = key.public_key().public_numbers()
             if ALG == "ES256":
@@ -184,6 +215,14 @@ class Handler(BaseHTTPRequestHandler):
             and q.get("redirect_uri") == [CALLBACK]
             and q.get("code_challenge_method") == ["S256"]
         ):
+            if PORT == 9444:
+                assert set(q["scope"][0].split()) == {"openid", "profile", "teams"}
+                assert json.loads(q["claims"][0]) == {
+                    "id_token": {"department": None, "groups": None},
+                    "userinfo": {"office": None, "teams": None},
+                }
+            else:
+                assert "claims" not in q
             code = secrets.token_urlsafe(24)
             # Only the fixture issuer selects the synthetic browser identity.
             transactions[code] = (q, self.headers.get("X-Fixture-User", "verified-operator"))
@@ -266,6 +305,12 @@ class Handler(BaseHTTPRequestHandler):
 
         now = int(time.time())
         response = dict(access_token="fixture", token_type="Bearer")
+        if PORT == 9444:
+            response["access_token"] = "fixture-access-" + secrets.token_urlsafe(20)
+            with grant_lock:
+                access_tokens["Bearer " + response["access_token"]] = (subject, generation)
+            if (subject == "narrowed" and not generation) or (subject == "reduced" and generation):
+                response["scope"] = "openid profile"
         ttl = 6 if subject == "no-grant" else 600
         if subject in renewals:
             if generation == 0 or subject in {"rotate", "reuse"}:
@@ -289,6 +334,8 @@ class Handler(BaseHTTPRequestHandler):
             exp=now + ttl,
             nonce=tx["nonce"][0],
             groups=["employees", "operators"],
+            department=["finance"] if subject == "bad-department" else "finance",
+            teams=["auditors"],
         )
         if subject in {"shared", "changed-auth-time", "missing-azp"}:
             payload.update(azp=CLIENT, auth_time=tx["login_time"])

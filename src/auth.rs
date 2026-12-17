@@ -7,6 +7,8 @@ use openidconnect::{
     OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope,
 };
 use rand::{rngs::OsRng, RngCore};
+mod claims;
+pub(crate) use claims::{Failure, Snapshot};
 mod grant;
 mod refresh;
 mod session;
@@ -62,12 +64,17 @@ fn provider_failure(provider: &Provider, stage: Text, message: Text) -> anyhow::
 
 fn binding(h: &Host, p: &Provider) -> String {
     let (origin, path) = p.callback.map_or(("", ""), |c| (c.origin, c.path));
+    // Keep the original binding for the equivalent one-array schema.
+    let (domain, field) = match claims::legacy_field(p.claims) {
+        Some(name) => ("", name),
+        None => ("claims/v1\n", p.schema_hash),
+    };
     hash(&format!(
-        "{}\n{}\n{}\n{}\n{:?}\n{}\n{}{}",
+        "{domain}{}\n{}\n{}\n{}\n{:?}\n{}\n{}{}",
         h.origin,
         p.issuer,
         p.client,
-        p.groups_claim,
+        field,
         p.scopes,
         p.signing_algorithm.name(),
         origin,
@@ -84,7 +91,8 @@ fn redirect_uri(h: &Host, p: &Provider) -> Result<RedirectUrl> {
 pub struct Identity {
     pub issuer: String,
     pub subject: String,
-    pub groups: Vec<String>,
+    #[serde(flatten)]
+    pub claims: Snapshot,
     pub csrf: String,
 }
 #[derive(Serialize, Deserialize)]
@@ -197,14 +205,24 @@ impl Auth {
                     .is_some_and(|e| e.url().scheme() == "https"),
             "invalid issuer endpoints"
         );
+        if p.claims.iter().any(|c| c.source == ClaimSource::UserInfo) {
+            ensure!(
+                m.userinfo_endpoint()
+                    .is_some_and(|u| u.url().scheme() == "https"
+                        && u.url().username().is_empty()
+                        && u.url().password().is_none()
+                        && u.url().fragment().is_none()),
+                "invalid UserInfo endpoint"
+            );
+        }
         Ok(m)
     }
-    async fn client(&self, p: &Provider) -> Result<Client> {
-        Ok(CoreClient::from_provider_metadata(
-            self.metadata(p).await?,
+    fn client(&self, p: &Provider, metadata: CoreProviderMetadata) -> Client {
+        CoreClient::from_provider_metadata(
+            metadata,
             ClientId::new(p.client.into()),
             Some(self.issuers[p.name].secret.clone()),
-        ))
+        )
     }
 
     pub async fn start(
@@ -218,7 +236,11 @@ impl Auth {
             target.starts_with('/') && !target.starts_with("//") && !target.contains('\\'),
             "invalid target"
         );
-        let client = self.client(p).await?.set_redirect_uri(redirect_uri(h, p)?);
+        let metadata = self.metadata(p).await?;
+        let advertised = metadata.claims_parameter_supported() == Some(true);
+        let client = self
+            .client(p, metadata)
+            .set_redirect_uri(redirect_uri(h, p)?);
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
         let mut request = client
             .authorize_url(
@@ -229,6 +251,9 @@ impl Auth {
             .set_pkce_challenge(challenge);
         for scope in p.scopes.iter().filter(|s| **s != "openid") {
             request = request.add_scope(Scope::new((*scope).into()));
+        }
+        if let Some(fields) = p.claims_request.as_ref().filter(|r| r.always || advertised) {
+            request = request.add_extra_param("claims", fields.json);
         }
         let (url, state, nonce) = request.url();
         let browser = browser
@@ -273,7 +298,9 @@ impl Auth {
         let code = direct_code
             .or(tx.code)
             .context("missing authorization code")?;
-        let client = self.client(p).await?.set_redirect_uri(redirect_uri(h, p)?);
+        let client = self
+            .client(p, self.metadata(p).await?)
+            .set_redirect_uri(redirect_uri(h, p)?);
         let tokens = client
             .exchange_code(AuthorizationCode::new(code))?
             .set_pkce_verifier(PkceCodeVerifier::new(tx.verifier))
@@ -281,10 +308,12 @@ impl Auth {
             .await
             .map_err(|_| provider_failure(p, "exchange", "code exchange failed"))?;
         let verified = verify(&client, p, &tokens, &Nonce::new(tx.nonce.clone()))?;
+        let claims = self.snapshot(p, &client, &tokens, &verified, None).await?;
+        ensure!(verified.expires > now(), "expired identity");
         let identity = Identity {
             subject: verified.subject,
             issuer: p.issuer.into(),
-            groups: verified.groups,
+            claims,
             csrf: random(),
         };
         let sid = random();
@@ -306,6 +335,7 @@ impl Auth {
                         nonce: tx.nonce,
                         auth_time: verified.auth_time,
                         azp: verified.azp,
+                        original_scopes: claims::reported_scopes(&tokens),
                     },
                 )
             })
@@ -336,7 +366,6 @@ impl Auth {
 
 struct Verified {
     subject: String,
-    groups: Vec<String>,
     expires: i64,
     auth_time: Option<i64>,
     azp: bool,
@@ -367,19 +396,8 @@ fn verify(
             .is_none_or(|v| v.as_str() == p.client),
         "incorrect authorized party"
     );
-    let groups = if p.groups_claim.is_empty() {
-        Vec::new()
-    } else {
-        let raw = token.to_string();
-        let payload = raw.split('.').nth(1).context("missing claims")?;
-        let mut obj: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload)?)?;
-        obj.get_mut(p.groups_claim)
-            .and_then(|v| serde_json::from_value(v.take()).ok())
-            .unwrap_or_default()
-    };
     Ok(Verified {
         subject: claims.subject().to_string(),
-        groups,
         expires: claims.expiration().timestamp(),
         auth_time: claims.auth_time().map(|t| t.timestamp()),
         azp: claims.authorized_party().is_some(),

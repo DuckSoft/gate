@@ -205,6 +205,11 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 
 **`oidc.providers.<name>`**
 
+[`claims`](options.md#servicesgateoidcprovidersnameclaims) ·
+[`claims.<name>.source`](options.md#servicesgateoidcprovidersnameclaimsnamesource) ·
+[`claims.<name>.type`](options.md#servicesgateoidcprovidersnameclaimsnametype) ·
+[`claims.<name>.requiresScopes`](options.md#servicesgateoidcprovidersnameclaimsnamerequiresscopes) ·
+[`claimsRequest`](options.md#servicesgateoidcprovidersnameclaimsrequest) ·
 [`clientId`](options.md#servicesgateoidcprovidersnameclientid) ·
 [`clientSecretFile`](options.md#servicesgateoidcprovidersnameclientsecretfile) ·
 [`groupsClaim`](options.md#servicesgateoidcprovidersnamegroupsclaim) ·

@@ -108,13 +108,14 @@ null
 
 ## services\.gate\.accessPolicies\.\<name>\.oidc\.allow
 
-Require exact, case-sensitive group membership from the signed ID token\.
-Use a string for one group, or nest ` all ` and ` any ` with nonempty lists
+Use ` claim.<name> = "value" ` for case-sensitive string equality or string list membership\.
+The verified subject ` sub ` is always available\. Bare strings require ` groupsClaim `\.
+Nest ` all ` and ` any ` with nonempty lists
 (up to 16 levels and 256 nodes)\. Define the entire expression once\.
 Omit this option to require only login\.
 
 *Type:*
-group identifier or an all/any expression
+claim, group identifier or an all/any expression
 
 *Default:*
 Any authenticated user of this client
@@ -403,6 +404,59 @@ attribute set of (submodule)
 { }
 ```
 
+## services\.gate\.oidc\.providers\.\<name>\.claims
+
+Authorization fields keyed by literal top-level JSON names\. Declare only trusted values\. The verified subject ` sub ` is built in\.
+
+*Type:*
+attribute set of (submodule)
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.oidc\.providers\.\<name>\.claims\.\<name>\.requiresScopes
+
+All these scopes must be requested and granted for this field to be usable\.
+
+*Type:*
+list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+## services\.gate\.oidc\.providers\.\<name>\.claims\.\<name>\.source
+
+Read this field exclusively from the verified ID token or from UserInfo at login and renewal\.
+
+*Type:*
+one of “idToken”, “userInfo”
+
+## services\.gate\.oidc\.providers\.\<name>\.claims\.\<name>\.type
+
+Require a JSON string for equality or an array of strings for membership\.
+
+*Type:*
+one of “string”, “stringList”
+
+## services\.gate\.oidc\.providers\.\<name>\.claimsRequest
+
+Send the OIDC claims parameter for declared fields at sign-in when advertised (auto), always or never\. This does not guarantee delivery\.
+
+*Type:*
+one of “auto”, “always”, “never”
+
+*Default:*
+
+```nix
+"auto"
+```
+
 ## services\.gate\.oidc\.providers\.\<name>\.clientId
 
 Client identifier registered with the identity provider\.
@@ -419,7 +473,7 @@ string
 
 ## services\.gate\.oidc\.providers\.\<name>\.groupsClaim
 
-Top-level ID token claim containing an array of group identifiers\. Required for group expressions\.
+ID token string array used by bare group selectors\. Do not declare the same key in ` claims `\.
 
 *Type:*
 string

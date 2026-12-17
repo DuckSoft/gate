@@ -2,7 +2,7 @@
 # with a Nix interpreter that works directly on the original expressions.
 { lib }:
 let
-  groups = import ../nix/groups.nix { inherit lib; };
+  groups = import ../nix/claims.nix { inherit lib; };
   rust = import ../nix/rust.nix { inherit lib; };
   resolve = definitions: (lib.evalModules {
     modules = [ { options.allow = groups.option; } ] ++ definitions;
@@ -14,6 +14,9 @@ let
     null false 0 "" "line\nbreak" [ "a" ] { } { group = "a"; }
     { any = [ ]; } { all = "a"; } { all = [ "a" ]; any = [ "b" ]; }
     { any = [ "x" { all = [ "y" null ]; } ]; }
+    { claim = { }; } { claim = "name"; } { claim.roles = [ "a" ]; }
+    { claim.roles = ""; } { claim = { a = "x"; b = "y"; }; }
+    { claim.roles = "a"; any = [ "b" ]; }
     (nested 17) (wide 256) { all = [ (wide 127) (wide 127) ]; }
   ];
   leaves = [ "a" "b" ''c"\$'' ];
@@ -34,11 +37,20 @@ let
     else builtins.any (eval names) expr.any;
   case = tree:
     let
-      compiled = groups.predicate (resolve [ { allow = tree; } ]);
+      compiled = groups.predicate { groupsClaim = "groups"; claims = {}; } (resolve [ { allow = tree; } ]);
       expected = rust.array (map (names: lib.boolToString (eval names tree)) samples);
     in
     "(${compiled}, ${expected})";
   sample = names: "vec![" + lib.concatMapStringsSep ", " (n: rust.string n + ".to_owned()") names + "]";
+  typed = groups.predicate {
+    groupsClaim = "teams";
+    claims = { department = { }; "org.roles" = { }; };
+  } {
+    all = [
+      { any = [ { claim.department = "finance"; } { claim.sub = "owner"; } ]; }
+      { any = [ { claim."org.roles" = "audit"; } "staff" ]; }
+    ];
+  };
 in
 assert builtins.all rejects invalid;
 assert !(builtins.tryEval (resolve [ { allow.any = [ "a" ]; } { allow.any = [ "b" ]; } ])).success;
@@ -47,11 +59,21 @@ assert resolve [ ] == null;
 ''
   fn main() {
       let inputs: &[Vec<String>] = &[${lib.concatMapStringsSep ", " sample samples}];
-      let cases: &[(fn(&[String]) -> bool, &[bool])] = ${rust.array (map case trees)};
+      let cases: &[(fn(&str, &[Vec<String>]) -> bool, &[bool])] = ${rust.array (map case trees)};
       for (i, (allow, expected)) in cases.iter().enumerate() {
           for (names, &want) in inputs.iter().zip(*expected) {
-              assert_eq!(allow(names), want, "case {i}, groups {names:?}");
+              assert_eq!(allow("", std::slice::from_ref(names)), want, "case {i}, groups {names:?}");
           }
       }
+      let check: fn(&str, &[Vec<String>]) -> bool = ${typed};
+      for mask in 0..16 {
+          let subject = if mask & 1 != 0 { "owner" } else { "guest" };
+          let mut slots = [vec![], vec![], vec![]];
+          for (i, name) in ["finance", "audit", "staff"].iter().enumerate() {
+              if mask & (2 << i) != 0 { slots[i].push(name.to_string()); }
+          }
+          assert_eq!(check(subject, &slots), mask & 3 != 0 && mask & 12 != 0);
+      }
+      assert!(!check("owner", &[]));
   }
 ''

@@ -5,7 +5,7 @@ use super::{
     grant::Grant,
     now,
     session::{Key, Lookup, Session},
-    verify, Auth, Identity, Verified,
+    verify, Auth, Failure, Identity, Snapshot,
 };
 use crate::model::{Host, Provider};
 use anyhow::{bail, Context, Result};
@@ -33,12 +33,6 @@ impl Drop for Flight {
     fn drop(&mut self) {
         self.auth.renewals.0.lock().unwrap().remove(&self.id);
     }
-}
-
-enum Exchange {
-    Renewed(Verified, Option<RefreshToken>),
-    Rejected,
-    Unavailable,
 }
 
 impl Auth {
@@ -101,33 +95,44 @@ impl Auth {
             // A changed client secret makes the previous grant unreadable.
             return self.end_session(p, key).await;
         };
-        let response =
-            tokio::time::timeout(Duration::from_secs(10), self.exchange(p, &grant, &session))
-                .await
-                .unwrap_or(Exchange::Unavailable);
-        let rotated = match response {
-            Exchange::Renewed(claims, replacement) => {
-                session.identity.groups = claims.groups;
-                session.renew(now(), claims.expires, p.session.refresh_before);
-                // OAuth allows the issuer to omit a replacement refresh token.
-                if let Some(token) = replacement {
-                    grant.token = token;
-                    Some(cipher.seal(&key, &grant)?)
-                } else {
-                    None
-                }
+        // The issuer can rotate the grant before UserInfo completes. Keep its
+        // replacement outside the timed future, even if that future is dropped.
+        let mut replacement = None;
+        let response = tokio::time::timeout(
+            Duration::from_secs(10),
+            self.exchange(p, &grant, &session, &mut replacement),
+        )
+        .await
+        .unwrap_or(Err(Failure::Unavailable));
+        match response {
+            Ok((claims, expires)) => {
+                session.identity.claims = claims;
+                session.renew(now(), expires, p.session.refresh_before);
             }
-            Exchange::Rejected => return self.end_session(p, key).await,
-            Exchange::Unavailable => {
-                // Do not fan out retries when discovery or the issuer is down.
-                // Only a still-valid identity can be served during this interval.
+            Err(Failure::Rejected) => return self.end_session(p, key).await,
+            Err(Failure::Unavailable) => {
                 log::warn!(target: "gate::auth", "provider={} stage=renewal outcome=unavailable", p.name);
                 session.refresh_at = Some(now() + 3);
-                None
             }
+        }
+        let rotated = if let Some(token) = replacement {
+            grant.token = token;
+            let Ok(sealed) = cipher.seal(&key, &grant) else {
+                return self.end_session(p, key).await;
+            };
+            Some(sealed)
+        } else {
+            None
         };
-        self.storage(move |db| db.finish_refresh(&key, &session, rotated.as_deref()))
+        let commit_key = key.clone();
+        if let Err(e) = self
+            .storage(move |db| db.finish_refresh(&commit_key, &session, rotated.as_deref()))
             .await
+        {
+            self.end_session(p, key).await?;
+            return Err(e);
+        }
+        Ok(())
     }
 
     async fn end_session(&self, p: &Provider, key: Key) -> Result<()> {
@@ -135,21 +140,25 @@ impl Auth {
         self.storage(move |db| db.logout(&key.id)).await
     }
 
-    async fn exchange(&self, p: &Provider, grant: &Grant, session: &Session) -> Exchange {
-        let Ok(client) = self.client(p).await else {
-            return Exchange::Unavailable;
-        };
+    async fn exchange(
+        &self,
+        p: &Provider,
+        grant: &Grant,
+        session: &Session,
+        replacement: &mut Option<RefreshToken>,
+    ) -> Result<(Snapshot, i64), Failure> {
+        let client = self.client(p, self.metadata(p).await.map_err(|_| Failure::Unavailable)?);
         let Ok(request) = client.exchange_refresh_token(&grant.token) else {
-            return Exchange::Unavailable;
+            return Err(Failure::Unavailable);
         };
         let tokens = match request.request_async(&self.http).await {
             Ok(tokens) => tokens,
             Err(RequestTokenError::ServerResponse(err))
                 if matches!(err.error(), CoreErrorResponseType::InvalidGrant) =>
             {
-                return Exchange::Rejected;
+                return Err(Failure::Rejected);
             }
-            Err(_) => return Exchange::Unavailable,
+            Err(_) => return Err(Failure::Unavailable),
         };
         // OIDC Core 12.2 permits omission of the nonce on refresh. If present
         // it must still refer to the original login.
@@ -158,7 +167,7 @@ impl Auth {
             None => Ok(()),
         };
         let Ok(claims) = verify(&client, p, &tokens, check_nonce) else {
-            return Exchange::Rejected;
+            return Err(Failure::Rejected);
         };
         if tokens
             .refresh_token()
@@ -171,8 +180,21 @@ impl Auth {
                 .is_some_and(|(new, old)| new != old)
             || claims.expires <= now()
         {
-            return Exchange::Rejected;
+            return Err(Failure::Rejected);
         }
-        Exchange::Renewed(claims, tokens.refresh_token().cloned())
+        *replacement = tokens.refresh_token().cloned();
+        let slots = self
+            .snapshot(
+                p,
+                &client,
+                &tokens,
+                &claims,
+                grant.original_scopes.as_deref(),
+            )
+            .await?;
+        if claims.expires <= now() {
+            return Err(Failure::Rejected);
+        }
+        Ok((slots, claims.expires))
     }
 }

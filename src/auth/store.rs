@@ -415,7 +415,7 @@ mod tests {
         Identity {
             subject: "operator".into(),
             issuer: "demo".into(),
-            groups: vec![],
+            claims: crate::auth::Snapshot::Groups(vec![]),
             csrf: "fixture".into(),
         }
     }

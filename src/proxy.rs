@@ -234,6 +234,14 @@ impl Gateway {
                     Ok((url, cookie)) => {
                         reply(s, 303, &[("location", &url), ("set-cookie", &cookie)], "").await
                     }
+                    Err(e)
+                        if matches!(
+                            e.downcast_ref::<auth::Failure>(),
+                            Some(auth::Failure::Unavailable)
+                        ) =>
+                    {
+                        unavailable(s, h, "callback").await
+                    }
                     Err(_) => rejected(s, h, "callback").await,
                 }
             }

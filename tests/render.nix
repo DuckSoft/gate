@@ -189,6 +189,17 @@ let
         websocketIoTimeout = "2h";
       };
       listeners.edge.http2IdleTimeout = "5m";
+      oidc.providers.external = {
+        claimsRequest = "always";
+        claims."org.roles" = { source = "userInfo"; type = "stringList"; };
+      };
+      oidc.providers.silent = {
+        issuer = "https://issuer.test";
+        clientId = "silent";
+        clientSecretFile = "/run/example/silent";
+        claimsRequest = "never";
+        claims."org.roles" = { source = "idToken"; type = "stringList"; };
+      };
       upstreams.first = {
         ioTimeout = "15s";
         keepaliveTimeout = "2m";
@@ -330,6 +341,14 @@ let
         let pool = &site.pools[0];
         assert_eq!((pool.connect, pool.idle, pool.keepalive, pool.ws_idle), (5, 60, 60, 3600));
         let edge = &customized::SITE.listeners[0];
+        let providers = customized::SITE.providers;
+        let request = providers[0].claims_request.as_ref().unwrap();
+        assert!(request.always);
+        assert_eq!(request.json, r#"{"userinfo":{"org.roles":null}}"#);
+        assert!(providers[1].claims_request.is_none());
+        assert_eq!(providers[1].claims[0].name, "org.roles");
+        assert_ne!(providers[0].schema_hash, providers[1].schema_hash);
+        assert!(site.providers[0].claims_request.is_none());
         assert_eq!((edge.http1_idle_seconds, edge.http2_idle_seconds), (30, 300));
         let first = &customized::SITE.pools[0];
         let other = &customized::SITE.pools[1];
@@ -369,7 +388,7 @@ let
         assert_eq!(routes[3].path, r"^/a/(\d+)$");
         assert!(matches!(routes[3].action, Action::Redirect { origin: "", target: "/one/$1", .. }));
         assert!(matches!(routes[4].action, Action::Redirect { origin: "https://docs.test:8443", target: "{path}", .. }));
-        assert!(matches!(site.policies[0].backend, AuthBackend::Oidc { provider, allow } if site.providers[provider.0].name == "external" && allow(&[])));
+        assert!(matches!(site.policies[0].backend, AuthBackend::Oidc { provider, allow } if site.providers[provider.0].name == "external" && allow("", &[])));
         assert!(matches!(site.policies[1].backend, AuthBackend::Forward { .. }));
     }
   '';
@@ -391,6 +410,28 @@ assert rejectsAt "accessPolicies.native.requireAnyGroup" {
 assert rejectsAt "accessPolicies.native.oidc.allow" {
   services.gate.accessPolicies.native.oidc.allow = "staff";
 } "groupsClaim";
+assert rejectsAt "accessPolicies.native.oidc.allow.all[1].claim" {
+  services.gate.accessPolicies.native.oidc.allow.all = [
+    { claim.sub = "owner"; } { claim.unlisted = "x"; }
+  ];
+} "undeclared claim unlisted";
+assert rejectsAt "oidc.providers.external.claims.roles.requiresScopes" {
+  services.gate.oidc.providers.external.claims.roles = {
+    source = "userInfo"; type = "stringList"; requiresScopes = [ "roles" ];
+  };
+} "missing from scopes: roles";
+assert rejectsAt "oidc.providers.external.claims.sub" {
+  services.gate.oidc.providers.external.claims.sub = { source = "userInfo"; type = "string"; };
+} "reserved sub";
+assert rejectsAt "oidc.providers.external.groupsClaim" {
+  services.gate.oidc.providers.external = {
+    groupsClaim = "roles";
+    claims.roles = { source = "userInfo"; type = "stringList"; };
+  };
+} "conflicts";
+assert rejectsAt "oidc.providers.external.scopes" {
+  services.gate.oidc.providers.external.scopes = [ "openid" "two scopes" ];
+} "scope tokens";
 assert valid {
   services.gate = {
     oidc.providers.external.groupsClaim = "groups";
