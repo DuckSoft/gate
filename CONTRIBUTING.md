@@ -59,14 +59,15 @@ Run `nix build --no-link -L .#checks.x86_64-linux.{render,login,kanidm,keycloak}
 - `render` compares every ordered binary selector with up to three leaves over
   three group names against every subset of those groups. It also checks case,
   duplicate names, escaping, depth and width limits, mixed claim expressions,
-  undeclared fields and scope dependencies.
+  undeclared fields, scope dependencies and schema hashes for literal keys.
 - `login` uses a programmable issuer for complete sign-ins and renewals.
   It checks ID token and UserInfo fields, subject binding, narrowed scopes,
   removed values and recovery after a timeout during refresh token rotation.
   Eight browsers each start two logins and finish them in reverse order.
   A separate test keeps the same browser and redb state while switching to a
   stricter Gate build and back. The protected route must return 200, 403, then
-  200 again without another issuer request.
+  200 again without another issuer request. A second client changes its
+  schema in that build. Its old session must stop working until rollback.
 - `kanidm` replaces the shared issuer with a real Kanidm server. It stops
   before interactive sign-in, so it needs no user account.
 - `keycloak` imports a disposable realm and signs in a test user. Gate must

@@ -443,23 +443,37 @@ on connection and reconnect.
 ### Claim sources and grants
 
 Use [typed claims](iap.md#authorize-by-other-claims) for a string or
-string array in the ID token or UserInfo response. Changing a field’s
-name, source, type or required scopes requires a fresh login. Changing
-only the policy reuses the stored values. Existing `groupsClaim` clients
-can keep their configuration and sessions.
+string array in the ID token or UserInfo response. Gate stores the
+declared values for the client, including fields unused by the current
+route. Limit declarations to the fields you need and protect the local
+session database. Only refresh grants are encrypted by Gate.
+
+| Configuration change | Effect on existing sessions |
+| --- | --- |
+| Edit a route’s `allow` rule | Gate evaluates the new rule on the next request using stored values. |
+| Replace `groupsClaim` with an equivalent ID token `stringList` and switch to named tests | The old group snapshot remains usable. |
+| Add, remove or rename a field, change its source, type or required scope set, or change the requested scope list | Gate requires a new login under the changed configuration. |
+| Change only `claimsRequest` | The next sign-in uses the new authorization request. Existing values remain valid until renewal or expiry. |
 
 A token response can narrow the requested scopes. If the issuer omits
 `scope`, Gate uses the requested scopes at login and the original grant
 on refresh, following [OAuth 2.0](https://www.rfc-editor.org/rfc/rfc6749.html#section-6).
-A later response cannot restore a scope denied at login. Missing scope
-requirements affect only the associated field.
+Gate checks each field against both the original grant and any scopes
+reported for the current exchange. An explicit JSON `null` for `scope`
+rejects the exchange. A field missing a required scope satisfies no test
+on that field.
 
-Gate accepts JSON UserInfo responses with a matching subject. A mismatched
-subject, invalid document or oversized response rejects the exchange.
-Gate limits the decoded ID token payload used for field extraction and
-the UserInfo response to 256 KiB each. An array with more than 4,096
-entries is treated as unavailable. Gate stores configured values locally.
-Protect the database and limit declarations to the fields you need.
+| Issuer result | Gate behavior |
+| --- | --- |
+| Valid document with an absent field, wrong field type or array over 4,096 entries | Clear that field. Other fields remain usable. A failed rule returns 403. |
+| Invalid ID token, malformed token response, invalid UserInfo JSON or mismatched subject | Reject sign-in or end the renewing session. |
+| Timeout, HTTP 408, 429 or 5xx from the token or UserInfo endpoint | Return 503 at sign-in. During renewal, keep the previous snapshot only until its original expiry and retry on demand. |
+
+Gate accepts UserInfo as an HTTPS `application/json` object. It limits
+each discovery, signing key and token response to 1 MiB while reading it.
+The decoded ID token payload and the UserInfo body each have a 256 KiB
+limit. Oversized token and UserInfo responses reject the exchange.
+Discovery failures make the client temporarily unavailable.
 
 ### Session renewal
 

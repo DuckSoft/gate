@@ -128,6 +128,30 @@ only the declared source, even when both responses contain the same key.
 Use fields controlled by a trusted administrator. A profile field that
 users can edit themselves is unsuitable for granting access.
 
+### Moving a group rule to UserInfo
+
+If the provider supplies `groups` only through UserInfo, remove
+`groupsClaim = "groups";` and replace the corresponding bare strings
+with named tests. For the dashboard above, keep the existing client
+credentials and configure its fields and policy like this.
+
+```nix
+services.gate = {
+  oidc.providers.company.claims.groups = {
+    source = "userInfo";
+    type = "stringList";
+  };
+  accessPolicies.operators.oidc.allow.all = [
+    { claim.groups = "employees"; }
+    { any = [ { claim.groups = "operators"; } { claim.groups = "admins"; } ]; }
+  ];
+};
+```
+
+Keep the scopes required by your issuer in `scopes`. To check those
+dependencies explicitly, add `requiresScopes` to the field. For example,
+use `requiresScopes = [ "groups" ];` only if that is the issuer's mapping.
+
 ### What to configure at the issuer
 
 Check the client’s claim mappings, output types and scopes. The example
@@ -143,12 +167,21 @@ and `profile` alone does not promise `department`.
   [claims parameter](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter)
   for the declared fields when discovery advertises support. Use
   `"always"` to send it without that advertisement or `"never"` to rely
-  on provider mappings. The request is voluntary. The issuer decides
-  which values to release.
+  on provider mappings. The request lists names, including `groupsClaim`,
+  without the values used in your rules. Gate omits the parameter when
+  there are no declared fields. This setting only affects the sign-in URL.
 - For `userInfo`, the issuer must advertise an HTTPS endpoint returning
-  JSON. Gate makes one request for all eligible fields at sign-in and
-  again on renewal. The [UserInfo subject](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)
+  JSON. Gate makes one request at sign-in or renewal if at least one
+  UserInfo field meets its scope requirements, even with
+  `claimsRequest = "never"`. The [UserInfo subject](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)
   must match the verified ID token. Ordinary route checks stay local.
+
+**The client owns the snapshot.** All policies using that client depend
+on a successful exchange. If UserInfo returns a valid object without
+`teams`, the audit rule fails and a login-only route still works. If
+UserInfo returns a different subject, Gate rejects the entire exchange,
+including for login-only routes. See [claim sources and grants](operations.md#claim-sources-and-grants)
+for limits and failure handling.
 
 ### Two example mappings
 
@@ -268,8 +301,11 @@ disjunction = "{", "any", "=", operands, ";", "}" ;
 operands = "[", selector, { selector }, "]" ;
 ```
 
-Each compound selector has exactly one key and at least one operand.
-Gate rejects `null`, bare lists, empty lists and unknown operators.
+Each `claim` test contains exactly one key and one string literal. Write
+`{ claim.teams = "auditors"; }` as shorthand for
+`{ claim = { teams = "auditors"; }; }`. Use `all` or `any` to combine tests.
+Each operator needs a nonempty list. Gate rejects `null`, bare lists,
+empty lists and unknown operators.
 
 ### Evaluation
 

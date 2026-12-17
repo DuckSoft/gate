@@ -343,7 +343,7 @@ in
       clientSecretFile = req privatePath "Absolute path outside the Nix store to the client secret. systemd loads the file as a service credential.";
       scopes = opt (types.listOf types.str) [
         "openid"
-      ] "Scopes requested at login. Include `openid` and any scopes needed for identity or group claims.";
+      ] "OAuth scope tokens requested at login. Include `openid`. Gate never infers scopes from claim names.";
       session = {
         maxAge = duration "7d"
           "Maximum session age since login. Refresh never extends this deadline. Use a positive duration such as 30m, 8h or 7d. Without refresh the ID token can expire sooner.";
@@ -356,16 +356,16 @@ in
             "Start refreshing on the first request within this interval of ID token expiry. Gate limits the interval to half the token lifetime. Use a positive duration in s, m, h or d.";
         };
       };
-      groupsClaim = text "ID token string array used by bare group selectors. Do not declare the same key in `claims`.";
+      groupsClaim = text "Name of the ID token string array used by bare group selectors. An empty string disables this shorthand. Do not declare the same key in `claims`.";
       claimsRequest = opt (types.enum [ "auto" "always" "never" ]) "auto"
-        "Send the OIDC claims parameter for declared fields at sign-in when advertised (auto), always or never. This does not guarantee delivery.";
+        "Request declared fields via the voluntary OIDC claims parameter when advertised by discovery (auto), always or never. This controls the sign-in request only. Gate still reads eligible fields from their configured sources.";
       claims = collection {
         source = req (types.enum [ "idToken" "userInfo" ])
-          "Read this field exclusively from the verified ID token or from UserInfo at login and renewal.";
+          "Read this field exclusively from the verified ID token or from UserInfo at login and renewal. Selecting UserInfo requires a discovered HTTPS endpoint returning JSON with the same subject.";
         type = req (types.enum [ "string" "stringList" ])
-          "Require a JSON string for equality or an array of strings for membership.";
-        requiresScopes = list "All these scopes must be requested and granted for this field to be usable.";
-      } "Authorization fields keyed by literal top-level JSON names. Declare only trusted values. The verified subject `sub` is built in.";
+          "Require a JSON string for equality or an array of strings for membership. A missing or malformed field satisfies no test on that field.";
+        requiresScopes = list "Nix checks that the client requests each listed scope. Gate also checks the original grant and current token response. An empty list adds no scope requirement.";
+      } "Authorization fields keyed by literal top-level JSON names. The verified subject `sub` is built in. Declare only trusted values. Gate stores all eligible declared fields for this client, including fields unused by the current policy.";
       signingAlgorithm = opt (types.enum [
         "RS256"
         "ES256"

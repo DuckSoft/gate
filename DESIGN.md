@@ -205,14 +205,26 @@ and scope dependencies, then generates a capture-free Rust predicate per
 policy. The predicate borrows the verified subject and indexed session
 values. It short-circuits `all` and `any` without parsing JSON or looking
 up names. Omission admits any authenticated identity of the configured
-client. Route selection remains independent of identity.
+client. Route selection remains independent of identity. When
+`passIdentity` is enabled, only the issuer and subject stay in the proxy
+request context after authorization, including on WebSocket upgrades.
+
+The [issuer HTTP client](src/auth/exchange.rs) limits each response
+while streaming it. It classifies temporary HTTP failures before parsing
+OAuth errors so even an HTML 503 response can be retried. Gate checks
+the token envelope before the OIDC library decodes the JWT. A successful
+exchange requires signature, issuer, audience and lifetime validation
+before any values are used.
 
 [Extraction](src/auth/claims.rs) uses the verified ID token and, when
 needed, one asynchronous HTTPS UserInfo request with a matching subject.
 Each successful exchange replaces the snapshot. A field missing from its
 declared source gets an empty slot. The session binding covers the names,
 sources, types and required scopes so a different schema cannot reinterpret
-stored slots. A single ID token string array without scope requirements
+stored slots. The renderer encodes literal field names individually for
+both the binding and the authorization request. This keeps names such
+as `outPath` from triggering Nix's special attrset serialization.
+A single ID token string array without scope requirements
 retains the existing group representation and binding. Policy-only changes
 apply immediately to compatible sessions.
 
