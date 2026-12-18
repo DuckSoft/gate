@@ -5,9 +5,13 @@ Authelia) or want to avoid Gate's experimental native OIDC stack, use
 ## NixOS module fragment
 
 Import this module alongside [Public HTTPS reverse
-proxy](/gate/guides/https-reverse-proxy/). It reuses the shared `http`/`https`
-listeners and `dashboard` upstream to expose a protected host
-(`sso.example.net`), assuming your auth service listens on
+proxy](/gate/guides/https-reverse-proxy/). The new host `sso.example.net` shares the
+listeners and uses a separate application on `127.0.0.1:3002`. The earlier
+dashboard on port 3000 remains public at `app.example.net`. If you intend
+to protect that dashboard, replace its public route and remove any other
+public paths to the same backend.
+
+This example assumes your auth service listens on
 `/run/oauth2-proxy/http.sock`, exposes `/oauth2/auth` for check requests, and
 serves `/oauth2/start` on the same host for browser sign-in.
 
@@ -20,7 +24,7 @@ serves `/oauth2/start` on the same host for browser sign-in.
   to `services.gate.supplementaryGroups`).
 - **Identity forwarding:** with `passIdentity = true`, Gate reads
   `X-Auth-Request-User` from the `2xx` check response and forwards
-  `X-Gate-Issuer: sso` and `X-Gate-Subject: <user>` to `dashboard` (returning
+  `X-Gate-Issuer: sso` and `X-Gate-Subject: <user>` to `privateDashboard` (returning
   `403` if `X-Auth-Request-User` is missing or empty).
 - **No caching:** every protected request makes a live `GET` check (5-second
   timeout), so connecting over a local Unix socket keeps overhead low.

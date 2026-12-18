@@ -1,5 +1,5 @@
 # Imports alongside the HTTPS example: reuses the http and https listeners
-# and dashboard upstream, exposing a protected host via forwardAuth.
+# and a separate backend for the protected application.
 { ... }:
 {
   security.acme.certs."sso.example.net" = {
@@ -9,6 +9,10 @@
   };
 
   services.gate = {
+    upstreams.privateDashboard.endpoints = [
+      { address = "127.0.0.1"; port = 3002; }
+    ];
+
     upstreams.oauth2-proxy.endpoints = [
       { unix = "/run/oauth2-proxy/http.sock"; }
     ];
@@ -36,11 +40,11 @@
           proxyTo = "oauth2-proxy";
         };
         "/" = {
-          proxyTo = "dashboard";
+          proxyTo = "privateDashboard";
           websocket = true;
         };
         "/api" = {
-          proxyTo = "dashboard";
+          proxyTo = "privateDashboard";
           unauthenticated = "status401";
         };
         "/healthz" = {

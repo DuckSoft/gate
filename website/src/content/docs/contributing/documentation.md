@@ -18,7 +18,7 @@ Keep each section focused on one reader goal:
 | Operations | Administering Gate in production on NixOS | `website/src/content/docs/operations/` |
 | Internals | How Gate is implemented | `website/src/content/docs/internals/` |
 | Contributing | Developing, testing, benchmarking, and releasing Gate | `website/src/content/docs/contributing/` |
-| Guides | Progressive practical tutorials | `website/src/content/docs/guides/` |
+| Guides | Progressive practical tutorials | `nix/manual/guides.nix` and `nix/manual/guides/` |
 
 Link to the generated [Configuration](/gate/configuration/) pages instead of
 duplicating option tables, types, or defaults in prose.

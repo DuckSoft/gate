@@ -82,6 +82,17 @@ rec {
     };
   } ];
   policy = [ tls (app "login") provider ];
+  policyDashboard = [
+    tls pool provider teams
+    {
+      services.gate.virtualHosts."app.example.net" = {
+        listeners = [ "tls" ];
+        publicOrigin = "https://app.example.net";
+        tls.files = files;
+        locations."/".proxyTo = "dashboard";
+      };
+    }
+  ];
   audit = [ tls (app "audit") ];
   claims = audit ++ [ provider teams ];
   selector = claims ++ [ { services.gate.accessPolicies.audit.oidc.provider = "company"; } ];

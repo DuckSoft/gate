@@ -11,6 +11,20 @@
       examples.main = { file = ./oidc/example.nix; fixture = "claims"; };
     }
     {
+      key = "oidc.loginOnly";
+      title = "Login-only access";
+      description = builtins.readFile ./oidc/login-only/description.md;
+      examples.main = { file = ./oidc/login-only/example.nix; fixture = "policyDashboard"; };
+      about = "oidc.provider";
+    }
+    {
+      key = "oidc.claimBased";
+      title = "Claim-based authorization";
+      description = builtins.readFile ./oidc/claim-based/description.md;
+      examples.main = { file = ./oidc/claim-based/example.nix; fixture = "policyDashboard"; };
+      about = "oidc.allow";
+    }
+    {
       key = "oidc.selector";
       title = "Selector grammar";
       description = builtins.readFile ./oidc/selector/description.md;
