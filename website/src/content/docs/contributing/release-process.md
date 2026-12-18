@@ -1,6 +1,6 @@
 ---
 title: Release process
-description: Versioning, pre-release checks, tagging, GitHub release publication, and manual documentation deployment.
+description: Versioning, pre-release checks, tagging, GitHub release publication, and automatic documentation deployment.
 ---
 
 Gate follows semantic versioning (`vX.Y.Z`) recorded in `Cargo.toml`. Tagging
@@ -39,13 +39,15 @@ automatically.
 
 ## Documentation site deployment
 
-There is currently no automated GitHub Pages deployment workflow in
-`.github/workflows/`:
+Each push to `main` runs [Gate manual](https://github.com/peigongdsd/gate/actions/workflows/manual.yml).
+The build checks the option reference and example configurations, then builds
+the site with `nix build .#docs`. The deployment job publishes that artifact
+to [GitHub Pages](https://peigongdsd.github.io/gate/) if the commit is still
+at the tip of `main`. The Rust and VM benchmark jobs run separately.
 
-- Pull requests targeting `website/**` or `nix/**` run `manual.yml` to build
-  `.#docs` and attach a downloadable `gate-manual` preview artifact.
-- Publishing the built `.#docs` output to the `gh-pages` branch is performed
-  manually.
+Pull requests produce a downloadable `gate-manual` preview. Only the
+deployment job has permission to publish. To retry the current version,
+select **Run workflow** on **Gate manual** and choose `main`.
 
 ## See also
 

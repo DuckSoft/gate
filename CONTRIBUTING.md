@@ -67,8 +67,9 @@ example or verify deployment-specific permissions.
 - `nix build .#checks.x86_64-linux.claims-example` renders the
   [example module](examples/claims.nix) inside a protected HTTPS site.
 - `nix build .#docs` generates the reference, builds Starlight and checks
-  links, anchors and search assets. The preview workflow uploads the output
-  for review. Publishing to the separate `gh-pages` branch remains manual.
+  links, anchors and search assets. The Gate manual workflow uploads a
+  preview for pull requests. On `main`, it publishes the checked site to
+  GitHub Pages. Run the workflow on `main` to retry a deployment.
 
 ### Full checks
 

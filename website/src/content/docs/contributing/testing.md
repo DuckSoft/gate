@@ -69,10 +69,9 @@ Or run an individual check with `nix build .#checks.<system>.<name>`:
     `nix-store --export`/`--import`; Gate binaries, VM tests, and benchmarks
     always run fresh.
   - Executes `nix flake check` followed by `bash tests/benchmark.sh`.
-- **`manual.yml` ("Manual preview"):** runs on pull requests touching
-  `website/**`, `nix/**`, `examples/**`, `tests/claims-example.nix`,
-  `flake.nix`, `flake.lock`, or itself; builds `options`, `claims-example`, and
-  `docs`, uploading the built site as an artifact.
+- **`manual.yml` ("Gate manual")** checks the option reference, examples and
+  rendered site. Pull requests affecting the manual get a downloadable
+  preview. Pushes to `main` automatically [publish the checked site](/gate/contributing/release-process/#documentation-site-deployment).
 - **`badge.yml`:** updates `status.json` on the `ci-badge` branch after
   conclusive `main` CI runs.
 
