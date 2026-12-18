@@ -1,3 +1,11 @@
 /target
 /result
 /result-*
+/website/node_modules/
+/website/.astro/
+/website/dist/
+/website/src/content/docs/reference/
+/website/src/content/docs/internals/routing-compiler/tdfa-specification.md
+/website/navigation.json
+/website/destinations.json
+/website/src/content/docs/configuration.md

@@ -24,12 +24,19 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          docs = import ./nix/options.nix {
+            inherit pkgs;
+            module = self.nixosModules.gate;
+          };
         in
         {
           gate = pkgs.callPackage ./nix/package.nix { gateCrane = crane.mkLib pkgs; };
-          options = import ./nix/options.nix {
+          options = docs.markdown;
+          options-json = docs.json;
+          docs = import ./nix/manual.nix {
             inherit pkgs;
-            module = self.nixosModules.gate;
+            optionsJSON = docs.json;
+            revision = self.rev or "main";
           };
           benchmark-driver = (import ./tests/benchmark.nix {
             inherit pkgs;
@@ -80,7 +87,10 @@
           inherit (package.checkInputs) nativeBuildInputs buildInputs;
           cargoClippyExtraArgs = "--workspace --all-targets -- -D clippy::all";
         };
-        inherit (self.packages.${system}) gate;
+        inherit (self.packages.${system}) gate docs;
+        claims-example = (pkgs.nixos {
+          imports = [ self.nixosModules.gate ./tests/claims-example.nix ];
+        }).config.system.build.gateSource;
         render = import ./tests/render.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           module = self.nixosModules.gate;

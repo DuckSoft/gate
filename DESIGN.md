@@ -20,13 +20,13 @@ file as the declaration source so tools can link back to it.
 
 | Component | Responsibility |
 | --- | --- |
-| [Transports](nix/modules/transports.nix) | Resolve network bindings for each listener. |
-| [Listeners](nix/modules/listeners.nix) | Check socket overlap and host names, derive firewall rules and determine whether Gate needs low-port privileges. |
-| [Virtual hosts](nix/modules/virtual-hosts.nix) | Connect origins, certificates and policies to [locations and patterns](nix/routes.nix). |
-| [Upstreams](nix/modules/upstreams.nix) | Validate backend pools and apply upstream timeout defaults. |
-| [Signed links](nix/modules/signed-links.nix) | Declare named keys for expiring URLs. |
-| [OIDC providers](nix/modules/oidc.nix) | Define clients, sessions, claims, scopes and callbacks. |
-| [Access policies](nix/modules/access-policies.nix) | Select an authentication backend and resolve claim references against the chosen client. |
+| [Transports](nix/modules/transports/default.nix) | Resolve network bindings for each listener. |
+| [Listeners](nix/modules/listeners/default.nix) | Check socket overlap and host names, derive firewall rules and determine whether Gate needs low-port privileges. |
+| [Virtual hosts](nix/modules/virtual-hosts/default.nix) | Connect origins, certificates and policies to [locations and patterns](nix/routes.nix). |
+| [Upstreams](nix/modules/upstreams/default.nix) | Validate backend pools and apply upstream timeout defaults. |
+| [Signed links](nix/modules/signed-links/default.nix) | Declare named keys for expiring URLs. |
+| [OIDC providers](nix/modules/oidc/default.nix) | Define clients, sessions, claims, scopes and callbacks. |
+| [Access policies](nix/modules/access-policies/default.nix) | Select an authentication backend and resolve claim references against the chosen client. |
 
 When adding an option, put its description and any constraints in the owning
 component. Keep the option tree independent of the user's configuration.
@@ -165,7 +165,7 @@ to about 320 KB of Rust, and 4,096 compile as a table in under a second.
 
 An unrestricted listener binds its UDP endpoints before starting its Pingora TCP service. Gate checks the process's own listening TCP sockets for readiness. A failed unrestricted bind causes Gate to exit so systemd can restart it.
 
-[Binding resolution](nix/modules/transports.nix) happens during Nix evaluation. Named transports select explicit devices or derive an interface from Tailscale, a named Nebula network or Yggdrasil. The Tailscale and Yggdrasil shortcuts share the same resolver. Several transports may describe the same devices. Gate checks for overlapping sockets after it combines each binding with its listener's port. Firewall rules and generated Rust scopes use those same resolved bindings.
+[Binding resolution](nix/modules/transports/default.nix) happens during Nix evaluation. Named transports select explicit devices or derive an interface from Tailscale, a named Nebula network or Yggdrasil. The Tailscale and Yggdrasil shortcuts share the same resolver. Several transports may describe the same devices. Gate checks for overlapping sockets after it combines each binding with its listener's port. Firewall rules and generated Rust scopes use those same resolved bindings.
 
 An optional device reports its first binding result before readiness. A required one must be active on every configured address.
 

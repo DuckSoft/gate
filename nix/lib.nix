@@ -35,4 +35,7 @@ in
 {
   inherit opt req sub collection list flag text optionalText privatePath removedOption;
   inherit rule mapRules ident;
+
+  # Keep editorial metadata on the declaration, outside the user's config.
+  section = metadata: option: option // { gateSection = metadata; };
 }

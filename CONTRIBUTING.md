@@ -12,6 +12,66 @@ Keep the [configuration guide](docs/README.md#module-outline) in sync. The
 `options` check compares the committed reference with the module output and
 checks that the guide links to every published option.
 
+### Preview the generated manual
+
+The [manual preview](https://peigongdsd.github.io/gate/) includes an overview, a
+[configuration reference](https://peigongdsd.github.io/gate/configuration/)
+and a dashboard guide. The [flat reference](docs/options.md) remains available.
+
+From the repository root, build the static site and serve it under the
+same path as GitHub Pages.
+
+```sh
+preview=$(mktemp -d)
+nix build .#docs --out-link "$preview/gate"
+python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
+```
+
+Open <http://127.0.0.1:8080/gate/>. To review a pull request without Nix,
+extract its `gate-manual` artifact and serve the directory containing
+`gate/` with the same Python command.
+
+### Document a configuration component
+
+Keep field descriptions, defaults and types on the original Nix options.
+To give a collection a page, wrap the declaration in
+`gateLib.section (import ./manual.nix)`. See the
+[listener declaration](nix/modules/listeners/default.nix) and
+[its metadata](nix/modules/listeners/manual.nix). The generator derives
+the page key from the option path. Moving the directory preserves its URL.
+
+1. Write the introduction in `description.md` and load it with
+   `builtins.readFile`. A short Markdown string works too.
+2. Put a NixOS module in `example.nix`. Set `examples.main` to
+   `{ file = ./example.nix; fixture = "host"; }` and put
+   `<!-- gate:main -->` on a line by itself in the description. Each named
+   example needs one marker. Use `complete` for a self-contained site or
+   choose [a fixture](nix/manual/fixtures.nix) that supplies the missing
+   components. The manual evaluates the same file it displays.
+3. List substantial subtopics in `children` in reading order, using keys
+   relative to the component. Unlisted fields appear on the nearest page.
+   Use `related` for links to other sections by their full keys relative to
+   `services.gate`, without placeholders. See the
+   [OIDC example](nix/modules/oidc/manual.nix).
+
+A page with `about` explains a particular option without moving it.
+A page with `shared` owns fields common to the named collections. The
+build rejects differences in those fields, broken references, unplaced
+examples and missing field anchors. No website navigation edit is needed.
+
+The examples exercise NixOS option evaluation and Gate's site renderer.
+They do not start services, contact issuers, compile a proxy for each
+example or verify deployment-specific permissions.
+
+- `nix build .#options-json` exports the section metadata and public options.
+- `nix build .#checks.x86_64-linux.claims-example` renders the
+  [example module](examples/claims.nix) inside a protected HTTPS site.
+- `nix build .#docs` generates the reference, builds Starlight and checks
+  links, anchors and search assets. The preview workflow uploads the output
+  for review. Publishing to the separate `gh-pages` branch remains manual.
+
+### Full checks
+
 Run the same checks as GitHub Actions from the repository root on Linux. Enable Nix
 flakes and make KVM available to the Nix builder and to the user running the
 benchmark.

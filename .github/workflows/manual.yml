@@ -1,0 +1,38 @@
+name: Manual preview
+
+on:
+  pull_request:
+    paths:
+      - "website/**"
+      - "docs/tdfa-spec.md"
+      - "nix/**"
+      - "examples/**"
+      - "tests/claims-example.nix"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/manual.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
+      - name: Check the manual and its example
+        run: |
+          nix build --no-write-lock-file --no-link .#checks.x86_64-linux.{options,claims-example}
+          nix build --no-write-lock-file .#docs
+          mkdir preview
+          cp -rL result preview/gate
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gate-manual
+          path: preview/
+          if-no-files-found: error
+          retention-days: 7

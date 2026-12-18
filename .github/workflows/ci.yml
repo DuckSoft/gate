@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     tags: ["**"]
-    paths-ignore: ["**/*.md"]
+    paths-ignore: ["**/*.md", "website/**", ".github/workflows/manual.yml"]
   pull_request:
-    paths-ignore: ["**/*.md"]
+    paths-ignore: ["**/*.md", "website/**", ".github/workflows/manual.yml"]
   workflow_dispatch:
 
 permissions:
