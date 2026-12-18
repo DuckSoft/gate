@@ -12,6 +12,40 @@ Keep the [configuration guide](docs/README.md#module-outline) in sync. The
 `options` check compares the committed reference with the module output and
 checks that the guide links to every published option.
 
+### Preview the generated manual
+
+The [manual preview](https://peigongdsd.github.io/gate/) covers OIDC providers,
+claims and access policies. The [flat option reference](docs/options.md)
+continues to cover every public option.
+
+From the repository root, build the static site and serve it under the
+same path as GitHub Pages.
+
+```sh
+preview=$(mktemp -d)
+nix build .#docs --out-link "$preview/gate"
+python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
+```
+
+Open <http://127.0.0.1:8080/gate/>. To review a pull request without Nix,
+extract its `gate-manual` artifact and serve the directory containing
+`gate/` with the same Python command.
+
+Wrap an existing option in [`gateLib.section`](nix/lib.nix) to give it a
+reference page. Use the [OIDC component](nix/modules/oidc.nix) as a model.
+The generator groups fields under their nearest documented ancestor.
+Related sections use paths relative to `services.gate`, omitting name
+placeholders. Keep field descriptions on the original Nix options.
+
+- `nix build .#options-json` exports the section metadata and public options.
+- `nix build .#checks.x86_64-linux.claims-example` renders the
+  [example module](examples/claims.nix) inside a protected HTTPS site.
+- `nix build .#docs` generates the reference, builds Starlight and checks
+  links, anchors and search assets. The preview workflow uploads the output
+  for review. Publishing to the separate `gh-pages` branch remains manual.
+
+### Full checks
+
 Run the same checks as GitHub Actions from the repository root on Linux. Enable Nix
 flakes and make KVM available to the Nix builder and to the user running the
 benchmark.

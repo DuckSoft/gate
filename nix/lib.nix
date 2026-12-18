@@ -35,4 +35,11 @@ in
 {
   inherit opt req sub collection list flag text optionalText privatePath removedOption;
   inherit rule mapRules ident;
+
+  # Keep editorial metadata on the declaration, outside the user's config.
+  section = { title, related ? [ ], exampleFile ? null }: option:
+    option // {
+      gateSection = { inherit title related; }
+        // lib.optionalAttrs (exampleFile != null) { example = builtins.readFile exampleFile; };
+    };
 }

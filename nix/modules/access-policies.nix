@@ -6,7 +6,7 @@ let
 in
 {
   options.accessPolicies =
-    collection
+    gateLib.section { title = "Access policies"; } (collection
       {
         provider = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.provider."; };
         requireAnyGroup = mkOption { type = removedOption; visible = false; description = "Removed. Use oidc.allow.any."; };
@@ -27,7 +27,7 @@ in
             "Delegate authentication to an external HTTP service. A successful 2xx check admits the request.";
         passIdentity = flag "Send X-Gate-Issuer and X-Gate-Subject to the upstream. With forwardAuth these identify the policy and the returned user.";
       }
-      "Named rules referenced by host or route access. The name `public` is reserved for anonymous access.";
+      "Named rules referenced by host or route access. The name `public` is reserved for anonymous access.");
 
   checks = mapRules cfg.accessPolicies (
     name: p:
