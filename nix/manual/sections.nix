@@ -21,6 +21,11 @@ let
     inherit (meta) title description;
     examples = lib.mapAttrs (_: example) (meta.examples or { });
   };
+  guide = meta:
+    article meta // {
+      inherit (meta) slug;
+      summary = meta.summary or "";
+    };
   section = key: source: meta:
     article meta // {
       inherit key;
@@ -48,6 +53,7 @@ let
 in
 {
   introduction = article (import ../modules/configuration/manual.nix);
+  guides = map guide (import ./guides.nix);
   inherit prefix;
   sections = [
     ((section "general" ../module.nix (import ../modules/general/manual.nix)) // { root = true; })

@@ -86,4 +86,19 @@ rec {
   claims = audit ++ [ provider teams ];
   selector = claims ++ [ { services.gate.accessPolicies.audit.oidc.provider = "company"; } ];
   external = [ tls (app "external") ];
+  httpsExample = [ ../../examples/https.nix ];
+  httpsWithClaims = httpsExample ++ [ ../../examples/claims.nix ];
+  multiRoleCallback = [
+    ../../example-proxy.nix
+    {
+      services.gate.virtualHosts."login.example.net" = {
+        publicOrigin = "https://login.example.net";
+        listeners = [ "http" "https" ];
+        forceSSL = true;
+        tls.files = files;
+        access = "public";
+        locations."/".returnStatus = 204;
+      };
+    }
+  ];
 }

@@ -26,6 +26,23 @@ function details(field: Field) {
 
 writeFileSync('src/content/docs/configuration.md',
   '---\ntitle: ' + JSON.stringify(manual.introduction.title) + '\n---\n\n' + prose(manual.introduction) + '\n');
+
+const guidesRoot = 'src/content/docs/guides';
+rmSync(guidesRoot, { recursive: true, force: true });
+mkdirSync(guidesRoot, { recursive: true });
+const seenGuides = new Set<string>();
+const guideNav: { label: string; slug: string }[] = [];
+for (const g of manual.guides) {
+  assert(/^[a-z0-9-]+$/.test(g.slug) && !seenGuides.has(g.slug), 'Invalid or duplicate guide ' + g.slug);
+  seenGuides.add(g.slug);
+  const frontmatter = ['---', 'title: ' + JSON.stringify(g.title)];
+  if (g.summary) frontmatter.push('description: ' + JSON.stringify(g.summary));
+  frontmatter.push('---');
+  writeFileSync(guidesRoot + '/' + g.slug + '.md', frontmatter.join('\n') + '\n\n' + prose(g) + '\n');
+  guideNav.push({ label: g.title, slug: 'guides/' + g.slug });
+}
+writeFileSync('guides.json', JSON.stringify(guideNav));
+
 rmSync(root, { recursive: true, force: true });
 for (const p of pages.values()) {
   const parts = ['---\ntitle: ' + JSON.stringify(p.title) + '\n---',
