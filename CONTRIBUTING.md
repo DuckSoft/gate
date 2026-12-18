@@ -31,16 +31,37 @@ Open <http://127.0.0.1:8080/gate/>. To review a pull request without Nix,
 extract its `gate-manual` artifact and serve the directory containing
 `gate/` with the same Python command.
 
-Wrap an existing option in [`gateLib.section`](nix/lib.nix) to give it a
-reference page. Use the [OIDC component](nix/modules/oidc.nix) as a model.
-Register the page in [the navigation list](website/scripts/generate.ts)
-and add introductory prose in `website/reference/<key>.md`. Use a dotted
-key such as `oidc.providers.session` for a group of related fields.
-The generator groups fields under their nearest documented ancestor and
-shares identical fields between locations and patterns. The build checks
-each public path against the rendered pages and field anchors.
-Related sections use paths relative to `services.gate`, omitting name
-placeholders. Keep field descriptions on the original Nix options.
+### Document a configuration component
+
+Keep field descriptions, defaults and types on the original Nix options.
+To give a collection a page, wrap the declaration in
+`gateLib.section (import ./manual.nix)`. See the
+[listener declaration](nix/modules/listeners/default.nix) and
+[its metadata](nix/modules/listeners/manual.nix). The generator derives
+the page key from the option path. Moving the directory preserves its URL.
+
+1. Write the introduction in `description.md` and load it with
+   `builtins.readFile`. A short Markdown string works too.
+2. Put a NixOS module in `example.nix`. Set `examples.main` to
+   `{ file = ./example.nix; fixture = "host"; }` and put
+   `<!-- gate:main -->` on a line by itself in the description. Each named
+   example needs one marker. Use `complete` for a self-contained site or
+   choose [a fixture](nix/manual/fixtures.nix) that supplies the missing
+   components. The manual evaluates the same file it displays.
+3. List substantial subtopics in `children` in reading order, using keys
+   relative to the component. Unlisted fields appear on the nearest page.
+   Use `related` for links to other sections by their full keys relative to
+   `services.gate`, without placeholders. See the
+   [OIDC example](nix/modules/oidc/manual.nix).
+
+A page with `about` explains a particular option without moving it.
+A page with `shared` owns fields common to the named collections. The
+build rejects differences in those fields, broken references, unplaced
+examples and missing field anchors. No website navigation edit is needed.
+
+The examples exercise NixOS option evaluation and Gate's site renderer.
+They do not start services, contact issuers, compile a proxy for each
+example or verify deployment-specific permissions.
 
 - `nix build .#options-json` exports the section metadata and public options.
 - `nix build .#checks.x86_64-linux.claims-example` renders the

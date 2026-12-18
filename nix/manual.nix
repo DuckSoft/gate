@@ -1,4 +1,4 @@
-{ pkgs, optionsJSON }:
+{ pkgs, optionsJSON, revision }:
 pkgs.buildNpmPackage {
   pname = "gate-manual";
   version = "1";
@@ -7,6 +7,7 @@ pkgs.buildNpmPackage {
   npmDepsHash = "sha256-2crUwyd0Pi35HeTIrRe+l12IJaQIIfTHTxIT8PzoA0g=";
   GATE_OPTIONS = optionsJSON;
   GATE_TDFA_SPEC = ../docs/tdfa-spec.md;
+  GATE_REVISION = revision;
   ASTRO_TELEMETRY_DISABLED = "1";
   PAGEFIND_BINARY_PATH = pkgs.lib.getExe pkgs.pagefind;
   installPhase = ''

@@ -33,20 +33,20 @@ let
         options.services.gate = part.options;
       };
     };
-  transports = component ./modules/transports.nix { inherit config; };
+  transports = component ./modules/transports/default.nix { inherit config; };
   inherit (transports) listeners;
-  ingress = component ./modules/listeners.nix { inherit listeners timeouts; };
+  ingress = component ./modules/listeners/default.nix { inherit listeners timeouts; };
   components = [
     transports
     ingress
-    (component ./modules/virtual-hosts.nix {
+    (component ./modules/virtual-hosts/default.nix {
       inherit acme routes allowedPolicy;
       ts = config.services.tailscale;
     })
-    (component ./modules/upstreams.nix { inherit timeouts; })
-    (component ./modules/signed-links.nix { })
-    (component ./modules/oidc.nix { inherit claimsPolicy timeouts; })
-    (component ./modules/access-policies.nix { inherit claimsPolicy; })
+    (component ./modules/upstreams/default.nix { inherit timeouts; })
+    (component ./modules/signed-links/default.nix { })
+    (component ./modules/oidc/default.nix { inherit claimsPolicy timeouts; })
+    (component ./modules/access-policies/default.nix { inherit claimsPolicy; })
   ];
 
   # Direct gateSource builds must reject the same sites as NixOS activation.

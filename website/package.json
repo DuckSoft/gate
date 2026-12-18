@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/generate.ts && node scripts/include-docs.ts && astro build && node scripts/check.ts",
+    "build": "node scripts/reference.test.ts && node scripts/generate.ts && node scripts/include-docs.ts && astro build && node scripts/check.ts",
     "dev": "node scripts/generate.ts && node scripts/include-docs.ts && astro dev"
   },
   "dependencies": {
