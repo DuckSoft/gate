@@ -1,4 +1,4 @@
-{ pkgs, optionsJSON }:
+{ pkgs, optionsJSON, revision }:
 pkgs.buildNpmPackage {
   pname = "gate-manual";
   version = "1";
@@ -6,6 +6,7 @@ pkgs.buildNpmPackage {
   nodejs = pkgs.nodejs_24;
   npmDepsHash = "sha256-VWxIDLhQdesxmkh2+ZDPX0ktABrHDHszTMKavrBF+1U=";
   GATE_OPTIONS = optionsJSON;
+  GATE_REVISION = revision;
   ASTRO_TELEMETRY_DISABLED = "1";
   PAGEFIND_BINARY_PATH = pkgs.lib.getExe pkgs.pagefind;
   installPhase = ''

@@ -7,28 +7,14 @@ let
     # Keep machine-specific store paths out of the published reference.
     transformOptions = option: option // { declarations = [ ]; };
   };
-  # Use the same paths and placeholders as the NixOS option renderer.
-  sections =
-    options:
-    lib.concatMap (
-      o:
-      lib.optional (o ? gateSection) (
-        o.gateSection
-        // {
-          path = lib.showOption o.loc;
-          source = lib.removePrefix (toString ../. + "/") (builtins.head o.declarations);
-        }
-      )
-      ++ sections (o.type.getSubOptions o.loc)
-    ) (lib.collect lib.isOption options);
+  manual = import ./manual/sections.nix { inherit lib system; };
 in
 {
   json = pkgs.writeText "gate-options.json" (
-    builtins.toJSON {
-      schemaVersion = 1;
-      sections = sections system.options.services.gate;
+    builtins.toJSON (manual // {
+      schemaVersion = 2;
       options = reference.optionsNix;
-    }
+    })
   );
 
   markdown = pkgs.runCommand "gate-options.md" { } ''

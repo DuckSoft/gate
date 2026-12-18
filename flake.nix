@@ -33,7 +33,11 @@
           gate = pkgs.callPackage ./nix/package.nix { gateCrane = crane.mkLib pkgs; };
           options = docs.markdown;
           options-json = docs.json;
-          docs = import ./nix/manual.nix { inherit pkgs; optionsJSON = docs.json; };
+          docs = import ./nix/manual.nix {
+            inherit pkgs;
+            optionsJSON = docs.json;
+            revision = self.rev or "main";
+          };
           benchmark-driver = (import ./tests/benchmark.nix {
             inherit pkgs;
             module = self.nixosModules.gate;
