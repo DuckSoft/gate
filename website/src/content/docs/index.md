@@ -7,32 +7,34 @@ Gate is a reverse proxy for NixOS built on Cloudflare’s Pingora. Declare a sit
 under `services.gate` and Nix builds a Rust executable for that machine.
 The routes, backend pools and access rules travel with the system generation.
 
-## A dashboard on one host
+## What makes Gate different
 
-Suppose a dashboard listens on `127.0.0.1:3000`. Its NixOS module can declare
-the backend alongside the application. The host module can decide where people
-reach it and which paths are public.
-
-```nix
-services.gate.virtualHosts.localhost.locations = {
-  "/" = { proxyTo = "dashboard"; };
-  "/healthz" = { match = "exact"; returnStatus = 204; };
-};
-```
-
-Gate answers `/healthz` itself. Other paths go to the dashboard. The
-[complete configuration](/gate/configuration/) connects these routes to a
-listener and a backend. To try Gate without a running application, follow
-[Installation](/gate/overview/installation/).
+- **Compiled, not parsed.** Nix validates every listener, host, upstream and
+  access policy at build time, then compiles routes and regex captures into a
+  single-pass tagged DFA (TDFA). There is no runtime config file and no regex
+  backtracking.
+- **Familiar NixOS modules.** Declarative `virtualHosts`, `locations`,
+  `forceSSL` and `security.acme` integration compose across modules just like
+  `services.nginx` or `services.caddy`, and roll back atomically with
+  `nixos-rebuild`.
+- **Network-boundary listeners.** Bind sockets directly to Tailscale, Nebula,
+  Yggdrasil or any Linux interface with `SO_BINDTODEVICE`, interface-scoped
+  firewall rules and automatic `tailscale cert` renewal.
+- **Built-in access control.** Protect apps without their own sign-in using
+  native OIDC (typed claims, local `redb` sessions and shared callbacks),
+  `forwardAuth` delegation or Nginx-compatible signed download links.
 
 ## Where to start
 
-| Question | Reference |
+| Goal | Start here |
 | --- | --- |
-| What does Nix compile and what stays on disk? | [Architecture](/gate/overview/architecture/) |
-| Which protocols and platforms can I use? | [Compatibility](/gate/overview/compatibility/) |
-| Where does an option belong? | [Configuration structure](/gate/configuration/) |
-| Can I require sign-in for an app with no OIDC support? | [Access policies](/gate/reference/access-policies/) |
+| Build your first site (or migrate from nginx / Caddy) | [Your first local site](/gate/guides/first-site/) |
+| Understand what Nix compiles vs. what changes at runtime | [Architecture](/gate/overview/architecture/) |
+| Check supported protocols, transports and platforms | [Compatibility](/gate/overview/compatibility/) |
+| Browse all 144 NixOS options with checked examples | [Configuration structure](/gate/configuration/) |
+| Learn how routing, TLS, OIDC and sessions work | [Request lifecycle](/gate/concepts/request-lifecycle/) |
+| Operate, inspect and troubleshoot `gate.service` | [Deployment and upgrades](/gate/operations/deployment/) |
+| Dive into the TDFA compiler, HTTP/3 and concurrency | [Internals](/gate/internals/architecture/) |
 
 :::caution[Experimental features]
 Gate’s identity-aware proxy (IAP) is still under design. Test allowed and
