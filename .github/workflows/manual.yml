@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "website/**"
+      - "docs/tdfa-spec.md"
       - "nix/**"
       - "examples/**"
       - "tests/claims-example.nix"

@@ -7,6 +7,7 @@ const html = (path: string) => readFileSync(path, 'utf8');
 assert(existsSync('dist/pagefind/pagefind.js'), 'Missing Pagefind search index');
 for (const path of globSync('**/index.html', { cwd: 'dist' })) {
   const page = html('dist/' + path);
+  assert(!page.includes('class="katex-error"'), path + ' has invalid math');
   const here = new URL(path.replace(/index\.html$/, ''), base);
   assert(!page.includes('/nix/store/'), path);
   for (const [, href] of page.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
@@ -22,6 +23,8 @@ for (const path of globSync('**/index.html', { cwd: 'dist' })) {
     }
   }
 }
+const spec = html('dist/internals/routing-compiler/tdfa-specification/index.html');
+assert(spec.includes('class="katex-display"'), 'Missing rendered TDFA equations');
 const claims = html('dist/reference/oidc/providers/claims/index.html');
 for (const id of ['example', 'source', 'type', 'requiresscopes']) {
   assert(claims.includes('id="' + id + '"'), 'Missing Claims field ' + id);

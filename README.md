@@ -16,7 +16,7 @@ OpenID Connect and per-route access policies, Gate also works as an
 > deploying or upgrading, test both allowed and denied requests with your
 > identity provider, especially if you rely on [group membership](docs/iap.md#where-the-groups-come-from).
 
-**[Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Module options](docs/options.md)**
+**[Getting started](docs/getting-started.md) · [Documentation](https://peigongdsd.github.io/gate/) · [Module options](docs/options.md)**
 
 ## Why Gate?
 
