@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import guides from './guides.json' with { type: 'json' };
 import navigation from './navigation.json' with { type: 'json' };
 
 export default defineConfig({
@@ -21,6 +22,7 @@ export default defineConfig({
         { slug: '', label: 'Introduction' }, 'overview/architecture',
         'overview/installation', 'overview/compatibility',
       ] },
+      { label: 'Guides', items: guides },
       { label: 'Configuration', items: navigation },
       { label: 'Concepts', items: [
         'concepts/request-lifecycle',
@@ -69,7 +71,6 @@ export default defineConfig({
         'contributing/documentation',
         'contributing/release-process',
       ] },
-      { label: 'Guides', items: ['guides/dashboard'] },
     ],
   })],
 });

@@ -53,3 +53,13 @@ test('each checked example appears exactly once', () => {
     assert.throws(() => prose({ ...article, description }), /example/);
   }
 });
+
+test('all guides render with checked examples only', () => {
+  assert(manual.guides.length > 0, 'Expected at least one guide');
+  for (const guide of manual.guides) {
+    const rendered = prose(guide);
+    for (const source of Object.values(guide.examples)) {
+      assert(rendered.includes(source.trimEnd()), 'Missing example in guide ' + guide.slug);
+    }
+  }
+});

@@ -1,4 +1,7 @@
-Use an existing service such as OAuth2 Proxy to manage browser sign-in.
+Choose this backend when an external service owns sign-in, sessions and the
+access decision. It is an alternative to [Native OIDC](/gate/reference/access-policies/oidc/).
+
+For example, an existing OAuth2 Proxy deployment can handle browser sign-in.
 Gate sends session cookies to the internal check endpoint before forwarding
 each protected request.
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 export type Article = { title: string; description: string; examples: Record<string, string> };
+export type Guide = Article & { slug: string; summary?: string };
 type Section = Article & {
   key: string; source: string; related: string[]; order: number;
   root?: boolean; shared: string[]; about: string | null;
@@ -9,7 +10,7 @@ type Value = { _type: string; text: string };
 export type Field = { loc: string[]; description: string; type: string; default?: Value; example?: Value };
 export type Manual = {
   schemaVersion: number; prefix: string[]; introduction: Article;
-  sections: Section[]; options: Record<string, Field>;
+  guides: Guide[]; sections: Section[]; options: Record<string, Field>;
 };
 export type Page = Section & {
   slug: string; paths: string[]; fields: Map<string, Field>; children: Page[];
