@@ -8,7 +8,7 @@ and route tables are compiled into the binary at Nix build time, so Gate makes
 routing, policy and header decisions without reading configuration files on the
 request path.
 
-```text
+```text wrap=false
 Client connection (TCP/TLS or QUIC/UDP)
   │
   ├─► Plain HTTP on TLS port (if redirectPlainHTTP) ──► 307 redirect / 400

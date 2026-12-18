@@ -51,7 +51,7 @@ npm run dev
 Every `nix build .#docs` runs `website/scripts/check.ts`, which verifies:
 
 - Pagefind search index (`dist/pagefind/pagefind.js`) is present.
-- No `/nix/store/` paths leak into rendered HTML.
+- No Nix store paths leak into rendered HTML.
 - Every internal link and `#anchor` resolves under the `/gate/` base path.
 - Every public NixOS option in `options-json` has a rendered destination and
   heading anchor.

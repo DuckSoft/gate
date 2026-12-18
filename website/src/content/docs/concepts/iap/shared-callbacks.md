@@ -17,7 +17,7 @@ keeping session cookies strictly host-only (`__Host-gate-session`).
 Suppose `app.example.net` uses provider `corp` with `sharedCallback` set to host
 `login.example.net` and path `/oauth2/callback`:
 
-```text
+```text wrap=false
 Browser                    app.example.net         login.example.net        Identity Provider
   │                              │                         │                        │
   ├─ GET / ─────────────────────►│                         │                        │

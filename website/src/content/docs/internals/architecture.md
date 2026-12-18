@@ -8,7 +8,7 @@ frontend that validates and renders a static Rust site model, a build-time
 routing compiler (`gate-codegen`) invoked by `build.rs`, and a Linux runtime
 built on Cloudflare Pingora `0.9.1`.
 
-```text
+```text wrap=false
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ Nix evaluation (nix/)                                                   │
 │  modules/* → assertions + claims.nix + routes.nix + timeouts.nix        │

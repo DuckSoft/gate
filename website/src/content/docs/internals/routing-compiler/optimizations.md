@@ -12,7 +12,7 @@ specification](/gate/internals/routing-compiler/tdfa-specification/).
 
 ## Pipeline overview
 
-```text
+```text wrap=false
 Plain route DFA A + capture templates
   │
   ├─► 1. Reverse pattern liveness P(q)           (tagged/build.rs::live)

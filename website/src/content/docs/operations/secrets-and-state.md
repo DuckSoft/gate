@@ -23,7 +23,7 @@ Options such as `oidc.providers.<name>.clientSecretFile` and
 `signedLinks.<name>.secretFile` enforce Nix's `privatePath` type:
 
 - Must be an absolute path string.
-- Must **not** point into `/nix/store/` and must not carry Nix string context
+- Must **not** point into the Nix store and must not carry Nix string context
   (so passing `./secret.txt` or `pkgs.writeText ...` fails evaluation).
 - Compatible with secret managers such as `agenix` or `sops-nix` that place
   decrypted files at runtime paths (for example `/run/secrets/gate-oidc`).
