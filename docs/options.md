@@ -145,7 +145,7 @@ non-empty string
 
 ## services\.gate\.accessPolicies\.\<name>\.passIdentity
 
-Send X-Gate-Issuer and X-Gate-Subject to the upstream\. With forwardAuth these identify the policy and the returned user\.
+Send two Gate-specific HTTP headers to the upstream\. With native OIDC, ` X-Gate-Issuer ` and ` X-Gate-Subject ` carry the issuer URL and verified subject\. With ` forwardAuth ` they carry the policy name and the user returned in ` X-Auth-Request-User `\.
 
 *Type:*
 boolean

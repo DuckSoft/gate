@@ -27,7 +27,7 @@ package (`pkg-config`, `cmake`, `perl`, `zstd`) and adds `cargo`, `rustc`,
 | `src/` | Runtime reverse proxy binary (`gate`), compiled against `src/site.rs` and `src/fixture.rs`. |
 | `gate-codegen/` | Build-time plain DFA and TDFA routing compiler crate. |
 | `build.rs` | Invokes `gate-codegen` on `src/site.rs` and `src/fixture.rs` to generate `$OUT_DIR/selectors.rs`. |
-| `nix/` | NixOS module (`module.nix`, `modules/*.nix`), Rust code generator (`render.nix`, `rust.nix`, `routes.nix`, `claims.nix`, `timeouts.nix`), Crane packaging (`package.nix`), and docs derivations (`options.nix`, `manual.nix`). |
+| `nix/` | NixOS module (`module.nix`, `modules/*/default.nix`), Rust code generator (`render.nix`, `rust.nix`, `routes.nix`, `claims.nix`, `timeouts.nix`), Crane packaging (`package.nix`), and docs derivations (`options.nix`, `manual.nix`). |
 | `tests/` | NixOS VM integration tests, render/build-failure tests, and benchmark harness. |
 | `website/` | Astro Starlight documentation site. |
 

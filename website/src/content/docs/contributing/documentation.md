@@ -13,7 +13,7 @@ Keep each section focused on one reader goal:
 | Section | Purpose | Location |
 | --- | --- | --- |
 | Overview | What Gate is, compatibility, and installation | `website/src/content/docs/overview/` |
-| Configuration | Generated public NixOS option reference (`144` options) | Generated from `nix/options.nix` + `website/reference/*.md` |
+| Configuration | Generated public NixOS option reference | Evaluated options and `nix/modules/*/manual.nix` |
 | Concepts | How Gate behaves and why | `website/src/content/docs/concepts/` |
 | Operations | Administering Gate in production on NixOS | `website/src/content/docs/operations/` |
 | Internals | How Gate is implemented | `website/src/content/docs/internals/` |
@@ -22,6 +22,22 @@ Keep each section focused on one reader goal:
 
 Link to the generated [Configuration](/gate/configuration/) pages instead of
 duplicating option tables, types, or defaults in prose.
+
+### Editing the Configuration reference
+
+Edit field descriptions in the component’s Nix option declarations. A
+component wraps its collection in `gateLib.section (import ./manual.nix)`.
+The manual derives the page key from the option path. Use `children` in
+`manual.nix` to organize nested topics and `related` to link other pages.
+
+Write section prose in `description.md`. Each `<!-- gate:main -->` marker
+inserts the NixOS module named by `examples.main.file`. Select a supporting
+fixture from `nix/manual/fixtures.nix` for partial examples. Gate evaluates
+the module and renders the site configuration before displaying its source.
+
+After changing Nix metadata, examples or component Markdown, regenerate
+`GATE_OPTIONS` and restart the development server. The generated pages
+under `website/src/content/docs/reference/` are overwritten on each build.
 
 ### Single canonical source for the TDFA specification
 
@@ -45,6 +61,7 @@ For interactive editing with live reload:
 export GATE_OPTIONS="$(nix build --no-link --print-out-paths .#options-json)"
 export GATE_TDFA_SPEC="$PWD/docs/tdfa-spec.md"
 cd website
+npm ci
 npm run dev
 ```
 

@@ -25,7 +25,7 @@ in
             }))
             null
             "Delegate authentication to an external HTTP service. A successful 2xx check admits the request.";
-        passIdentity = flag "Send X-Gate-Issuer and X-Gate-Subject to the upstream. With forwardAuth these identify the policy and the returned user.";
+        passIdentity = flag "Send two Gate-specific HTTP headers to the upstream. With native OIDC, `X-Gate-Issuer` and `X-Gate-Subject` carry the issuer URL and verified subject. With `forwardAuth` they carry the policy name and the user returned in `X-Auth-Request-User`.";
       }
       "Named rules referenced by host or route access. The name `public` is reserved for anonymous access.");
 

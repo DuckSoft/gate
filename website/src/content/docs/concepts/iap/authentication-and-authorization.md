@@ -103,8 +103,10 @@ Gate strips all incoming `X-Gate-*`, `X-Auth-Request-*`, `X-Forwarded-*`,
 to a backend. On protected routes, Gate also strips the incoming `Authorization`
 header unless `passAuthorization = true` is set on the route.
 
-When `passIdentity = true` is set on an access policy, Gate injects exactly two
-headers:
+With `passIdentity = true`, Gate sends two **Gate-specific HTTP headers** to
+the upstream. OpenID Connect standardizes the `iss` and `sub` claims. Gate
+chooses the header names. Configure the application to read both headers
+and accept them only from Gate.
 
 | Header | Native OIDC value | Forward auth value |
 | --- | --- | --- |

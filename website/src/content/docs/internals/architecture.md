@@ -49,7 +49,7 @@ built on Cloudflare Pingora `0.9.1`.
 
 ## Source layout
 
-- **`nix/`**: NixOS module definitions (`nix/modules/*.nix`), lowering helpers
+- **`nix/`**: NixOS module definitions (`nix/modules/*/default.nix`), lowering helpers
   (`routes.nix`, `claims.nix`, `timeouts.nix`, `render.nix`, `rust.nix`),
   Tailscale cert units (`tailscale-certs.nix`), Crane packaging
   (`package.nix`), and documentation generators (`options.nix`, `manual.nix`).
