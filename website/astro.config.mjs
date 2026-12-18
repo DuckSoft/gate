@@ -11,8 +11,12 @@ export default defineConfig({
     customCss: ['./src/theme.css'],
     social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/peigongdsd/gate' }],
     sidebar: [
-      { label: 'Guide', items: [{ slug: '', label: 'Protect a dashboard' }] },
+      { label: 'Overview', items: [
+        { slug: '', label: 'Introduction' }, 'overview/architecture',
+        'overview/installation', 'overview/compatibility',
+      ] },
       { label: 'Configuration', items: navigation },
+      { label: 'Guides', items: ['guides/dashboard'] },
     ],
   })],
 });

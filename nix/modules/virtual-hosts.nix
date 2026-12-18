@@ -7,7 +7,7 @@ let
 in
 {
   options.virtualHosts =
-    collection
+    gateLib.section { title = "Virtual hosts"; } (collection
       {
         listeners = req (types.listOf types.str) "Names of the listeners that serve this host. Combining HTTP and HTTPS requires forceSSL.";
         publicOrigin = req types.str "Canonical scheme and hostname, including any nonstandard public port, without a trailing slash. Used for redirects, origin checks and OIDC callbacks.";
@@ -35,7 +35,7 @@ in
           opt (types.listOf (sub routes.pattern)) [ ]
             "Regex routes tested in list order. The first eligible match wins. Each pattern supports the same actions as a location.";
       }
-      "Sites keyed by lowercase canonical hostname. Each host selects listeners, an access policy and routes.";
+      "Sites keyed by lowercase canonical hostname. Each host selects listeners, an access policy and routes.");
 
   checks = mapRules cfg.virtualHosts (
     n: h:

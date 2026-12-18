@@ -6,7 +6,7 @@ let
 in
 {
   options.defaults.upstream = timeouts.upstream.defaults;
-  options.upstreams = collection (timeouts.upstream.options // {
+  options.upstreams = gateLib.section { title = "Upstreams"; } (collection (timeouts.upstream.options // {
     endpoints = req (types.listOf (sub {
       address = optionalText "Backend hostname or IP address, without a scheme or port.";
       port = opt (types.nullOr types.port) null "TCP port of this backend.";
@@ -19,7 +19,7 @@ in
     tls.serverName = text "Name used for TLS SNI and certificate verification. Required for HTTPS and empty for HTTP.";
     tls.caFile = text "PEM trust bundle for the upstream. Empty uses the default trust roots.";
     hostHeader = text "Host header sent to the backend. Empty preserves the client request authority.";
-  }) "Named backend pools referenced by proxyTo.";
+  }) "Named backend pools referenced by proxyTo.");
 
   checks = mapRules cfg.upstreams timeouts.upstream.checks
     ++ mapRules cfg.upstreams (

@@ -14,9 +14,9 @@ checks that the guide links to every published option.
 
 ### Preview the generated manual
 
-The [manual preview](https://peigongdsd.github.io/gate/) covers OIDC providers,
-claims and access policies. The [flat option reference](docs/options.md)
-continues to cover every public option.
+The [manual preview](https://peigongdsd.github.io/gate/) includes an overview, a
+[configuration reference](https://peigongdsd.github.io/gate/configuration/)
+and a dashboard guide. The [flat reference](docs/options.md) remains available.
 
 From the repository root, build the static site and serve it under the
 same path as GitHub Pages.
@@ -33,7 +33,12 @@ extract its `gate-manual` artifact and serve the directory containing
 
 Wrap an existing option in [`gateLib.section`](nix/lib.nix) to give it a
 reference page. Use the [OIDC component](nix/modules/oidc.nix) as a model.
-The generator groups fields under their nearest documented ancestor.
+Register the page in [the navigation list](website/scripts/generate.ts)
+and add introductory prose in `website/reference/<key>.md`. Use a dotted
+key such as `oidc.providers.session` for a group of related fields.
+The generator groups fields under their nearest documented ancestor and
+shares identical fields between locations and patterns. The build checks
+each public path against the rendered pages and field anchors.
 Related sections use paths relative to `services.gate`, omitting name
 placeholders. Keep field descriptions on the original Nix options.
 

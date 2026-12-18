@@ -11,81 +11,135 @@ assert(file, 'Set GATE_OPTIONS to the output of nix build --no-link --print-out-
 const { schemaVersion, options, sections }: Manual = JSON.parse(readFileSync(file, 'utf8'));
 assert.equal(schemaVersion, 1);
 const root = 'src/content/docs/reference';
-const pages = new Map<string, Section>();
-const byPath = new Map(sections.map(s => [s.path, s]));
-const fields = new Map<Section, Field[]>();
-const children = new Map<Section | undefined, Section[]>();
+type Item = { slug: string; label: string } | { label: string; items: Item[] };
+type Page = { key: string; title: string; source: string; fields: Map<string, Field>; children: Page[] };
+const pages = new Map<string, Page>();
+const top: Page[] = [];
+const destinations = new Map<string, string>();
+function keyOf(field: Field) {
+  return field.loc.slice(2).filter(x => x !== '<name>' && x !== '*').join('.');
+}
+const metadata = new Map(sections.map(s => [keyOf(options[s.path]), s]));
+assert.equal(metadata.size, sections.length);
+const byKey = new Map(Object.values(options).map(f => [keyOf(f), f]));
+assert.equal(byKey.size, Object.keys(options).length);
 
-// A name placeholder belongs in the displayed path, never in a URL.
-function id(section: Section) {
-  return options[section.path].loc.slice(2).filter(x => x !== '<name>').join('.');
+// Editorial order and subdivisions. Component titles and sources come from Nix.
+function page(key: string, title?: string, source?: string) {
+  const section = metadata.get(key);
+  const parent = pages.get(key.split('.').slice(0, -1).join('.'));
+  title ??= section?.title;
+  source ??= section?.source ?? parent?.source;
+  assert(title && source && !pages.has(key), 'Invalid section ' + key);
+  const p: Page = { key, title, source, fields: new Map(), children: [] };
+  pages.set(key, p);
+  (parent?.children ?? top).push(p);
 }
-function slug(section: Section) {
-  return 'reference/' + id(section).replaceAll('.', '/').replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+page('general', 'General settings', 'nix/module.nix');
+page('defaults', 'Defaults', 'nix/timeouts.nix');
+page('listeners');
+page('transports');
+page('virtualHosts');
+page('virtualHosts.tls', 'Host TLS');
+page('virtualHosts.locations', 'Locations', 'nix/routes.nix');
+page('virtualHosts.patterns', 'Patterns', 'nix/routes.nix');
+page('virtualHosts.actions', 'Route actions and controls', 'nix/routes.nix');
+page('virtualHosts.routing', 'Routing');
+page('upstreams');
+page('upstreams.endpoints', 'Endpoints');
+page('upstreams.tls', 'Upstream TLS');
+page('signedLinks');
+page('oidc.providers');
+page('oidc.providers.claims');
+page('oidc.providers.session', 'Sessions');
+page('oidc.providers.sharedCallback', 'Shared callback');
+page('accessPolicies');
+page('accessPolicies.oidc', 'Native OIDC');
+page('accessPolicies.oidc.selector', 'Selector grammar', 'nix/claims.nix');
+page('accessPolicies.forwardAuth', 'Forward authentication');
+for (const key of metadata.keys()) assert(pages.has(key), 'Missing navigation for ' + key);
+
+function link(p: Page) {
+  return '[' + p.title + '](/gate/' + slug(p) + '/)';
 }
-function link(section: Section) {
-  return '[' + section.title + '](/gate/' + slug(section) + '/)';
-}
-const urls = new Set<string>();
-for (const section of sections) {
-  assert(options[section.path], 'Unknown section ' + section.path);
-  assert(!urls.has(slug(section)), 'Duplicate section ' + slug(section));
-  urls.add(slug(section));
-  pages.set(id(section), section);
-  fields.set(section, []);
-}
-// Assign each option once, to its nearest documented ancestor.
-for (const [path, field] of Object.entries(options)) {
-  const parent = sections.filter(s => path.startsWith(s.path + '.'))
-    .sort((a, b) => b.path.length - a.path.length)[0];
-  const page = byPath.get(path);
-  if (page) {
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent)!.push(page);
-  } else if (parent) fields.get(parent)!.push(field);
+function slug(p: Page) {
+  return 'reference/' + p.key.replaceAll('.', '/').replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 }
 
-function fieldText(field: Field, depth: number) {
-  const name = field.loc.slice(depth).join('.');
+// Every public path has one owner. Coalesce only identical route fields.
+for (const [key, field] of byKey) {
+  const parts = key.split('.');
+  while (parts.length && !pages.has(parts.join('.'))) parts.pop();
+  const owner = parts.join('.') || (field.loc.length === 3 ? 'general' : '');
+  let p = pages.get(owner);
+  assert(p, 'Unassigned option ' + key);
+  const name = key === owner ? '' : key.slice(owner === 'general' ? 0 : owner.length + 1);
+  if (name && (owner === 'virtualHosts.locations' || owner === 'virtualHosts.patterns')
+      && byKey.has('virtualHosts.locations.' + name) && byKey.has('virtualHosts.patterns.' + name)) {
+    p = pages.get('virtualHosts.actions')!;
+  }
+  const existing = p.fields.get(name);
+  if (existing) assert.deepEqual({ ...existing, loc: field.loc }, field, 'Divergent route field ' + name);
+  p.fields.set(name, field);
+  const anchor = name ? '#' + name.toLowerCase().replaceAll('.', '') : '';
+  destinations.set(field.loc.join('.'), slug(p) + '/' + anchor);
+}
+
+function details(field: Field) {
   const value = field.default;
   const fallback = !value ? '**Required**' : value._type === 'literalMD'
-    ? value.text : 'Default `' + value.text + '`';
-  const lines = ['### `' + name + '`', '`' + field.type + '` · ' + fallback, field.description];
-  if (field.example) lines.push('```nix\n' + field.example.text + '\n```');
-  return lines.join('\n\n');
+    ? value.text : 'Default `' + value.text.replace(/\n\s*/g, ' ') + '`';
+  return '`' + field.type + '` · ' + fallback;
+}
+function paths(p: Page) {
+  if (p.key === 'general') return ['services.gate'];
+  if (p.key === 'virtualHosts.actions') return [
+    'services.gate.virtualHosts.<name>.locations.<name>', 'services.gate.virtualHosts.<name>.patterns.*',
+  ];
+  if (p.key === 'accessPolicies.oidc.selector') return [byKey.get('accessPolicies.oidc.allow')!.loc.join('.')];
+  const rootField = p.fields.get('');
+  if (rootField) return [rootField.loc.join('.')];
+  const [name, field] = p.fields.entries().next().value!;
+  return [field.loc.slice(0, -name.split('.').length).join('.')];
 }
 
 rmSync(root, { recursive: true, force: true });
-for (const section of sections) {
-  const option = options[section.path];
-  const parts = ['---\ntitle: ' + JSON.stringify(section.title) + '\n---',
-    '`' + section.path + '`', option.description];
-  const nested = children.get(section);
-  if (nested) parts.push('## Sections', nested.map(s => '- ' + link(s)).join('\n'));
-  if (section.example) parts.push('## Example', '```nix\n' + section.example.trimEnd() + '\n```');
-  const items = fields.get(section)!;
-  items.sort((a, b) => Number(!!a.default) - Number(!!b.default));
-  const depth = option.loc.length + Number(items[0]?.loc[option.loc.length] === '<name>');
-  if (items.length) parts.push('## Fields', ...items.map(f => fieldText(f, depth)));
-  const related = section.related.map(key => {
+for (const p of pages.values()) {
+  const section = metadata.get(p.key);
+  const parts = ['---\ntitle: ' + JSON.stringify(p.title) + '\n---',
+    paths(p).map(path => '`' + path + '`').join('\n\n')];
+  const option = p.fields.get('');
+  if (option) parts.push(option.description, details(option));
+  parts.push(readFileSync('reference/' + p.key + '.md', 'utf8').trim());
+  if (p.children.length) parts.push('## Sections', p.children.map(s => '- ' + link(s)).join('\n'));
+  if (section?.example) parts.push('## Example', '```nix\n' + section.example.trimEnd() + '\n```');
+  const items = [...p.fields].filter(([name]) => name);
+  if (items.length) parts.push('## Fields');
+  for (const [name, field] of items) {
+    parts.push('### `' + name + '`', details(field), field.description);
+    if (field.example) parts.push('```nix\n' + field.example.text + '\n```');
+  }
+  const related = (section?.related ?? []).map(key => {
     const target = pages.get(key);
     assert(target, 'Unknown related section ' + key);
     return link(target);
   });
-  assert(/^nix\/[a-z0-9/-]+\.nix$/.test(section.source));
-  related.push('[Nix source](https://github.com/peigongdsd/gate/blob/main/' + section.source + ')');
+  assert(/^nix\/[a-z0-9/-]+\.nix$/.test(p.source));
+  related.push('[Nix source](https://github.com/peigongdsd/gate/blob/main/' + p.source + ')');
   parts.push('## See also', related.join(' · '));
-  const path = 'src/content/docs/' + slug(section) + '/index.md';
+  const path = 'src/content/docs/' + slug(p) + '/index.md';
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, parts.join('\n\n') + '\n');
 }
 
-type Item = { slug: string; label: string } | { label: string; items: Item[] };
-function navigation(page: Section): Item {
-  const nested = children.get(page);
-  if (!nested) return { label: page.title, slug: slug(page) };
-  return { label: page.title, items: [
-    { label: 'Overview', slug: slug(page) }, ...nested.map(navigation),
+function navigation(p: Page): Item {
+  const item = { label: p.title, slug: slug(p) };
+  if (!p.children.length) return item;
+  return { label: p.title, items: [
+    { ...item, label: 'Overview' }, ...p.children.map(navigation),
   ] };
 }
-writeFileSync('navigation.json', JSON.stringify(children.get(undefined)!.map(navigation)));
+writeFileSync('navigation.json', JSON.stringify([
+  { label: 'Structure', slug: 'configuration' }, ...top.map(navigation),
+]));
+writeFileSync('destinations.json', JSON.stringify(Object.fromEntries(destinations)));

@@ -26,3 +26,13 @@ const claims = html('dist/reference/oidc/providers/claims/index.html');
 for (const id of ['example', 'source', 'type', 'requiresscopes']) {
   assert(claims.includes('id="' + id + '"'), 'Missing Claims field ' + id);
 }
+
+// Check the final HTML, including the anchors Starlight derives from field names.
+const { options } = JSON.parse(html(process.env.GATE_OPTIONS!));
+const destinations = JSON.parse(html('destinations.json'));
+assert.deepEqual(Object.keys(destinations).sort(), Object.keys(options).sort());
+for (const key of Object.keys(options)) {
+  const [path, anchor] = destinations[key].split('#');
+  const page = html('dist/' + path + 'index.html');
+  if (anchor) assert(page.includes('id="' + anchor + '"'), 'Missing field ' + key);
+}

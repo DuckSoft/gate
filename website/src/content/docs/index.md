@@ -1,50 +1,40 @@
 ---
-title: Protect a dashboard
-description: Use a team membership returned by your identity provider to restrict access to a dashboard.
+title: Gate
+description: A reverse proxy compiled from your NixOS configuration.
 ---
 
-Suppose the dashboard at `app.example.net` should open only for members of the
-**auditors** team. Gate can make that decision before the dashboard sees the
-request, even if the application has no sign-in support.
+Gate is a reverse proxy for NixOS built on Cloudflare’s Pingora. Declare a site
+under `services.gate` and Nix builds a Rust executable for that machine.
+The routes, backend pools and access rules travel with the system generation.
 
-## 1. Check what the issuer returns
+## A dashboard on one host
 
-Register `https://app.example.net/_gate/oidc/callback` on the dashboard client.
-For this example, the issuer grants a scope named `teams` and returns a JSON
-array in its UserInfo response.
-
-```json
-{ "sub": "user-42", "teams": ["engineering", "auditors"] }
-```
-
-The issuer chooses these names. Use a field controlled by an administrator.
-The scope authorizes the client to request data. The value `auditors` is what
-the policy tests.
-
-## 2. Define the client and policy
-
-Copy the [Claims example](./reference/oidc/providers/claims/#example) into
-a module and import it alongside your existing HTTPS site. Replace the issuer,
-client ID and secret file path. Keep the secret outside the Nix store.
-
-## 3. Select the policy
-
-Set the host’s default policy in the module that owns the dashboard.
+Suppose a dashboard listens on `127.0.0.1:3000`. Its NixOS module can declare
+the backend alongside the application. The host module can decide where people
+reach it and which paths are public.
 
 ```nix
-services.gate.virtualHosts."app.example.net".access = "audit";
+services.gate.virtualHosts.localhost.locations = {
+  "/" = { proxyTo = "dashboard"; };
+  "/healthz" = { match = "exact"; returnStatus = 204; };
+};
 ```
 
-A location with its own access policy overrides this default.
-Review the [access policy fields](./reference/access-policies/) before deploying.
+Gate answers `/healthz` itself. Other paths go to the dashboard. The
+[complete configuration](/gate/configuration/) connects these routes to a
+listener and a backend. To try Gate without a running application, follow
+[Installation](/gate/overview/installation/).
 
-## 4. Verify both outcomes
+## Where to start
 
-After rebuilding, open the dashboard in separate browser sessions with an
-auditor account and a nonmember account. The auditor reaches the application.
-The nonmember should see **403 Forbidden**.
+| Question | Reference |
+| --- | --- |
+| What does Nix compile and what stays on disk? | [Architecture](/gate/overview/architecture/) |
+| Which protocols and platforms can I use? | [Compatibility](/gate/overview/compatibility/) |
+| Where does an option belong? | [Configuration structure](/gate/configuration/) |
+| Can I require sign-in for an app with no OIDC support? | [Access policies](/gate/reference/access-policies/) |
 
-Gate checks the saved claims locally on ordinary requests. A successful
-[OIDC renewal](./reference/oidc/providers/#sessionrefreshenable) replaces
-the saved values. Changing a team at the issuer can take time to affect
-an existing session.
+:::caution[Experimental features]
+Gate’s identity-aware proxy (IAP) is still under design. Test allowed and
+denied requests with your issuer before deploying. HTTP/3 is also experimental.
+:::

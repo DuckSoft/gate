@@ -187,14 +187,14 @@ let
     ) attrs;
 in
 {
-  options.transports = collection {
+  options.transports = gateLib.section { title = "Transports"; } (collection {
     type = opt (types.enum [ "device" "tailscale" "nebula" "yggdrasil" ]) "device"
       "Bind to explicit devices or use the kernel interface of an enabled NixOS network service. Gate leaves network management to that service.";
     network = optionalText "Override the Nebula network name. By default Gate looks up the transport name in services.nebula.networks. The network must be enabled with a fixed TUN device. Only valid for type nebula.";
     interfaces = list "Distinct Linux interfaces to bind. Required for type device. Other types derive their interface from NixOS.";
     addresses = list "IPv4 or IPv6 addresses to bind on each interface, without brackets. Required for device, optional for nebula (defaults to 0.0.0.0). Omit for tailscale (dual stack) and yggdrasil (IPv6).";
     requiredForReadiness = flag "Wait for every device and socket of listeners using this transport before notifying systemd. By default missing devices retry in the background.";
-  } "Reusable network bindings for listeners. The names ip, tailscale, nebula and yggdrasil are reserved.";
+  } "Reusable network bindings for listeners. The names ip, tailscale, nebula and yggdrasil are reserved.");
 
   listeners = lib.filterAttrs (_: value: !(value ? error)) resolved;
   checks = checksFor "transports" profiles ++ checksFor "listeners" resolved;

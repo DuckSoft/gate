@@ -23,7 +23,7 @@ let
 in
 {
   options.defaults.listener = timeouts.listener.defaults;
-  options.listeners = collection (timeouts.listener.options // {
+  options.listeners = gateLib.section { title = "Listeners"; } (collection (timeouts.listener.options // {
     transport = opt types.str "ip"
       "Use ip, tailscale, yggdrasil or the name of a services.gate.transports entry. For Nebula, define a named transport with type nebula.";
     interfaces = list "Limit IP sockets to these Linux interfaces. An empty list accepts all interfaces. Omit for other transports.";
@@ -40,7 +40,7 @@ in
     compressionLevel =
       opt (types.ints.between 0 9) 0
         "Response compression level from 0 to 9. Zero disables compression.";
-  }) "Named sockets shared by virtual hosts. Overlapping addresses and ports require disjoint interfaces.";
+  }) "Named sockets shared by virtual hosts. Overlapping addresses and ports require disjoint interfaces.");
 
   checks = [
     (rule (builtins.all (
