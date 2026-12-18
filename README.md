@@ -64,12 +64,11 @@ generation.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["NixOS modules<br/>(services.gate)"] --> B["Validate & render<br/>src/site.rs"]
-    B --> C["Compile TDFA &<br/>claim predicates"]
-    C --> D["gate.service<br/>(Pingora + rustls + redb)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
+  <img alt="Gate compilation and runtime architecture" src="docs/assets/architecture-light.svg">
+</picture>
 
 See [Architecture](https://peigongdsd.github.io/gate/overview/architecture/) and
 [Internals](https://peigongdsd.github.io/gate/internals/architecture/) for the
