@@ -1,4 +1,4 @@
-import RowCells
+import ClassScan
 import TableOnly
 
 open Aeneas Aeneas.Std GateStudy.Loops GateStudy.PlainLayoutProof GateStudy.PlainArrayProof
@@ -6,10 +6,12 @@ open GateStudy.TargetProof GateStudy.RowCells GateStudy.WalkVec GateStudy.Spec
 namespace GateStudy.CellLayout
 
 /-- Inputs and outputs at the boundary of the Rust table loops.
-    The driver supplies the computed columns and their order. -/
+    The dictionary starts empty and all 256 class bytes start at zero. -/
 structure Calls (rows : States) (i : TableOnly.Input) where
   ids : Words
-  cols : Words
+  initial : ClassScan.Class
+  start : Vec Usize
+  representatives : Vec Usize
   tag : Usize
   offsets : Words
   blank : Words
@@ -18,17 +20,19 @@ structure Calls (rows : States) (i : TableOnly.Input) where
   empty : Vec Usize
   out : Vec Usize
   unique : ids.val.Nodup
-  width : i.width.val = cols.val.length
+  width : i.width.val = representatives.val.length
   count : i.count.val = ids.val.length * (i.width.val + 1)
   limit : i.count.val ≤ 4 * 1024 * 1024
-  bound : ∀ b ∈ cols.val, b.val < 128
-  columns : cols.val.map byte = ColumnsProof.representatives (signature ids.val (dest rows))
-  keys : i.program.classes = classes ids.val (dest rows) (cols.val.map byte)
+  length : initial.val.length = 256
+  zero : ∀ x ∈ initial.val, x.val = 0
+  noColumns : start.val = []
+  classify : state.columns ColumnProof.intern rows ids initial start (fun _ => none) =
+    .ok (i.keys,representatives)
   fresh : ∀ x ∈ before.val, x = none
   init : empty.val = []
   flag : selectors.table_tag i.count = .ok tag
   targets : state.targets rows ids i.width tag blank before = .ok (offsets,after)
-  cells : state.cells rows ids cols after empty = .ok out
+  cells : state.cells rows ids representatives.slice after empty = .ok out
   data : i.cells.val = out.val
 
 variable {rows : States} {i : TableOnly.Input}
@@ -41,24 +45,26 @@ theorem flag (c : Calls rows i) : c.tag.val = i.program.tag := by
 
 noncomputable def packed (c : Calls rows i) :
     ArrayData (plan rows c.ids.val i.width.val) i.program := by
+  obtain ⟨_,bound,columns,keys⟩ :=
+    ClassScan.columns c.length c.zero c.noColumns c.classify
   have h := TargetProof.targets c.unique c.targets
   have addresses := ready c.fresh h
-  obtain ⟨closed,flat⟩ := RowCells.cells addresses c.bound c.init c.cells
+  obtain ⟨closed,flat⟩ := RowCells.cells addresses (cols := c.representatives.slice) bound c.init c.cells
   refine {
     ids := c.ids.val
     dest := dest rows
-    reps := c.cols.val.map byte
+    reps := c.representatives.val.map byte
     table := by simp [plan]
     closed := closed
     offset := by simp [plan,c.width]
-    columns := c.columns
+    columns := columns
     cells := ?_
     width := by simp [TableOnly.Input.program,c.width]
-    keys := fun _ => c.keys
+    keys := fun _ => keys
     limit := ?_
     flag := ?_
   }
-  · rw [← flag c,← flat]
+  · rw [← flag c];erw [← flat]
     simp [TableOnly.Input.program,values,c.data]
   · simpa [c.count,c.width] using c.limit
   · simp only [TableOnly.Input.program,← i.size,c.count,c.width,List.length_map]

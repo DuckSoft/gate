@@ -717,10 +717,17 @@ The result is exactly the flattened sequence, including EOF words.
 
 [CellLayout](CellLayout.lean) composes those results with `TableOnly`.
 The hypotheses now describe the calls, input rows, ID order, capacities
-and class construction. The proof derives cell contents, closure, terminal
+and the dictionary adapter. The proof derives cell contents, closure, terminal
 recognition and decoded behavior. `AllRows` links the Rust state slice
 to the rows of the partition. The Rust driver must still establish that
 link and the sequence of calls.
+
+[ColumnProof](ColumnProof.lean) extracts the destination signature for
+each input byte. [ClassScan](ClassScan.lean) interprets Rust's
+`entry(key).or_insert(next)` as a functional dictionary. It proves
+the actual loop builds the first representatives in byte order and
+writes the final column indices, including the unused zero entries
+above byte 127. `CellLayout` uses these results directly.
 
 ## Native dispatch and inlining
 

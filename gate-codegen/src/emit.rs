@@ -1,5 +1,5 @@
 //! Both backends consume the same verified plan. All transitions use safe Rust.
-use super::{plan::Plan, state, Error, Result, ALPHABET};
+use super::{plan::Plan, state, Error, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
@@ -37,17 +37,14 @@ fn table(plan: &Plan, src: &mut String) -> Result<Vec<usize>> {
     let mut columns = BTreeMap::new();
     let mut representatives = vec![];
     let mut class = [0u8; 256];
-    for (b, key) in class[..ALPHABET].iter_mut().enumerate() {
-        let column = ids
-            .iter()
-            .map(|&i| plan.states[i].next[b])
-            .collect::<Vec<_>>();
-        *key = *columns.entry(column).or_insert_with(|| {
-            representatives.push(b);
-            (representatives.len() - 1) as u8
-        });
-    }
-    let width = columns.len();
+    state::columns(
+        &plan.states,
+        &ids,
+        &mut class,
+        &mut representatives,
+        |key, next| *columns.entry(key).or_insert(next),
+    );
+    let width = representatives.len();
     let count = ids.len() * (width + 1);
     if count > TABLE_CELL_LIMIT {
         return Err(Error::TableTooLarge {

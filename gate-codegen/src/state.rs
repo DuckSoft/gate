@@ -71,3 +71,35 @@ pub(crate) fn cells(
         i += 1;
     }
 }
+
+fn signature(states: &[State], ids: &[usize], b: usize) -> Vec<usize> {
+    let mut column = Vec::with_capacity(ids.len());
+    let mut i = 0;
+    while i < ids.len() {
+        column.push(states[ids[i]].next[b]);
+        i += 1;
+    }
+    column
+}
+
+/// Intern destination columns in byte order. The first byte in each
+/// class supplies the column stored in every table row.
+pub(crate) fn columns(
+    states: &[State],
+    ids: &[usize],
+    class: &mut [u8],
+    reps: &mut Vec<usize>,
+    mut intern: impl FnMut(Vec<usize>, usize) -> usize,
+) {
+    let mut b = 0;
+    while b < ALPHABET {
+        let key = signature(states, ids, b);
+        let next = reps.len();
+        let index = intern(key, next);
+        if index == next {
+            reps.push(b);
+        }
+        class[b] = index as u8;
+        b += 1;
+    }
+}

@@ -28,7 +28,7 @@ extract generator emitter::module
 extract selectors append finish ranges::lower array plain_table table_tag
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
-extract state targets cells
+extract state targets cells columns
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
@@ -81,7 +81,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -154,6 +154,7 @@ grep -Fq "'GateStudy.StateProof.word' " audit
 grep -Fq "'GateStudy.StateProof.stopped' " audit
 grep -Fq "'GateStudy.TargetProof.targets' " audit
 grep -Fq "'GateStudy.RowCells.cells' " audit
+grep -Fq "'GateStudy.ClassScan.columns' " audit
 grep -Fq "'GateStudy.TableText.roundtrip' " audit
 grep -Fq "'GateStudy.TableOnly.built' " audit
 grep -Fq "'GateStudy.TableOnly.selection' " audit
