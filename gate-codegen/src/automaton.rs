@@ -5,6 +5,7 @@ use super::closure::{
 };
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
+use super::thompson;
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
 use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -35,8 +36,7 @@ struct Marks {
     epoch: u32,
 }
 
-impl super::repetition::Builder for Nfa {
-    type Body = Hir;
+impl thompson::Sink for Nfa {
     type Error = Error;
 
     fn fresh(&mut self) -> Result<Id> {
@@ -46,7 +46,15 @@ impl super::repetition::Builder for Nfa {
     fn epsilon(&mut self, a: Id, b: Id) -> Result<()> {
         self.edge(a, Edge::Always, b)
     }
+}
 
+impl thompson::Builder<u8> for Nfa {
+    fn body(&mut self, byte: &u8, a: Id, b: Id) -> Result<()> {
+        self.edge(a, Edge::Bytes(bit(*byte)), b)
+    }
+}
+
+impl thompson::Builder<Hir> for Nfa {
     fn body(&mut self, expr: &Hir, a: Id, b: Id) -> Result<()> {
         self.emit(expr, a, b)
     }
@@ -175,15 +183,7 @@ impl Nfa {
         use Edge::*;
         match h.kind() {
             H::Empty => self.edge(from, Always, to)?,
-            H::Literal(l) => {
-                let mut a = from;
-                for &b in l.0.iter() {
-                    let c = self.node()?;
-                    self.edge(a, Bytes(bit(b)), c)?;
-                    a = c;
-                }
-                self.edge(a, Always, to)?;
-            }
+            H::Literal(l) => thompson::sequence(self, &l.0, from, to)?,
             H::Class(class) => {
                 let mask = class_mask(|b| match class {
                     Class::Unicode(c) => c
@@ -205,21 +205,9 @@ impl Nfa {
                 })
             }
             H::Capture(c) => self.emit(&c.sub, from, to)?,
-            H::Concat(v) => {
-                let mut a = from;
-                for h in v {
-                    let c = self.node()?;
-                    self.emit(h, a, c)?;
-                    a = c;
-                }
-                self.edge(a, Always, to)?;
-            }
-            H::Alternation(v) => {
-                for h in v {
-                    self.emit(h, from, to)?;
-                }
-            }
-            H::Repetition(r) => super::repetition::repeat(self, &r.sub, from, to, r.min, r.max)?,
+            H::Concat(v) => thompson::sequence(self, v, from, to)?,
+            H::Alternation(v) => thompson::alternatives(self, v, from, to)?,
+            H::Repetition(r) => thompson::repeat(self, r.sub.as_ref(), from, to, r.min, r.max)?,
         }
         Ok(())
     }

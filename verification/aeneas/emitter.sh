@@ -13,7 +13,7 @@ printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed}.rs .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges,repetition}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges,thompson}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -30,7 +30,7 @@ extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert
 extract pruning dominator keep summarize retain label
 extract ranges lower
-extract repetition repeat
+extract thompson repeat sequence alternatives
 extract cells pack unpack
 extract live propagate seek
 extract interval restrict route_end dense
@@ -72,11 +72,11 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Repetition Ranges Cells Live Interval; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
@@ -165,6 +165,8 @@ done
 grep -Fq "'GateStudy.EdgeProof.recognize' " audit
 grep -Fq "'GateStudy.NumberedProof.recognizes' " audit
 grep -Fq "'GateStudy.AlgebraProof.accepts' " audit
+grep -Fq "'GateStudy.SequenceProof.sequence' " audit
+grep -Fq "'GateStudy.SequenceProof.alternatives' " audit
 for name in regular trie terminal; do
   grep -Fq "'GateStudy.IndexProof.$name' " audit
 done

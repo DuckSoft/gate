@@ -1,4 +1,4 @@
-import Repetition
+import Thompson
 import TDFA.Repeat
 import Loops
 
@@ -6,17 +6,17 @@ open Aeneas Aeneas.Std GateStudy.Loops GateStudy.TDFA
 open GateStudy.TDFA.Thompson GateStudy.TDFA.Wiring GateStudy.TDFA.Repeat
 namespace GateStudy.RepeatProof
 
-variable {B H E A : Type} {sink : repetition.Builder B H E} {expr : H}
+variable {B H E A : Type} {sink : thompson.Builder B H E} {expr : H}
   {eps : A} {body : Expr A} {view : B → Nat → Edges A → Prop}
 
 /-- The cursor counts allocated vertices. The list records edges in
     insertion order before they are grouped by source. -/
-structure Builder (sink : repetition.Builder B H E) (expr : H)
+structure Builder (sink : thompson.Builder B H E) (expr : H)
     (eps : A) (body : Expr A) (view : B → Nat → Edges A → Prop) : Prop where
-  fresh : ∀ {s t n es c}, view s n es → sink.fresh s = .ok (.Ok c,t) →
+  fresh : ∀ {s t n es c}, view s n es → sink.SinkInst.fresh s = .ok (.Ok c,t) →
     c.val = n ∧ view t (n+1) es
   epsilon : ∀ {s t n es a b}, view s n es → a.val < n → b.val < n →
-    sink.epsilon s a b = .ok (.Ok (),t) → view t n (es ++ [(a.val,eps,b.val)])
+    sink.SinkInst.epsilon s a b = .ok (.Ok (),t) → view t n (es ++ [(a.val,eps,b.val)])
   nested : ∀ {s t n es a b}, view s n es → a.val < n → b.val < n →
     sink.body s expr a b = .ok (.Ok (),t) →
     view t (n+count body) (es ++ edges eps body a.val b.val n)
@@ -62,11 +62,11 @@ private theorem loop (api : Builder sink expr eps body view)
     {n : Nat} {es : Edges A}
     (bound : copies = hi.getD lo) (valid : lo.val ≤ copies.val)
     (pos : i.val ≤ copies.val) (init : view s n es) (ha : a.val < n) (hb : b.val < n)
-    (run : repetition.repeat_loop sink s expr a b lo hi i copies = .ok (.Ok (),t)) :
+    (run : thompson.repeat_loop sink s expr a b lo hi i copies = .ok (.Ok (),t)) :
     let e := remExpr eps body lo.val i.val (hi.map UScalar.val)
     view t (n+count e) (es ++ edges eps e a.val b.val n) := by
   dsimp only
-  rw [repetition.repeat_loop.eq_def] at run
+  rw [thompson.repeat_loop.eq_def] at run
   split at run
   · rename_i lt
     have small : i.val < copies.val := by scalar_tac
@@ -134,12 +134,12 @@ theorem emitted (api : Builder sink expr eps body view)
     {n : Nat} {es : Edges A}
     (valid : lo.val ≤ (hi.getD lo).val)
     (init : view s n es) (ha : a.val < n) (hb : b.val < n)
-    (run : repetition.«repeat» sink s expr a b lo hi = .ok (.Ok (),t)) :
+    (run : thompson.«repeat» sink s expr a b lo hi = .ok (.Ok (),t)) :
     let e := lower eps body lo.val (hi.map UScalar.val)
     view t (n+count e) (es ++ edges eps e a.val b.val n) := by
-  have go : repetition.repeat_loop sink s expr a b lo hi 0#u32 (hi.getD lo) =
+  have go : thompson.repeat_loop sink s expr a b lo hi 0#u32 (hi.getD lo) =
       .ok (.Ok (),t) := by
-    cases hi <;> simpa [repetition.«repeat»] using run
+    cases hi <;> simpa [thompson.«repeat»] using run
   simpa [remExpr,lower] using loop api rfl valid (by simp) init ha hb go
 
 /-- Each successful execution appends a fragment that can be replaced
@@ -149,7 +149,7 @@ theorem correct (api : Builder sink expr eps body view)
     {n : Nat} {es : Edges A}
     (valid : lo.val ≤ (hi.getD lo).val)
     (init : view s n es) (ha : a.val < n) (hb : b.val < n)
-    (run : repetition.«repeat» sink s expr a b lo hi = .ok (.Ok (),t))
+    (run : thompson.«repeat» sink s expr a b lo hi = .ok (.Ok (),t))
     {X : Type} {label : A → Fragment.Rel X} (id : label eps = Eq) :
     ∃ len delta, view t (n+len) (es ++ delta) ∧
       Fragment.Refines (holds label delta)

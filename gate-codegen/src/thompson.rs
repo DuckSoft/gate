@@ -1,17 +1,19 @@
-//! Thompson repetition for a recognition graph. The sink owns the
+//! Thompson construction for a recognition graph. The sink owns the
 //! allocation and edge budgets and compiles nested expressions.
-pub trait Builder {
-    type Body;
+pub trait Sink {
     type Error;
 
     fn fresh(&mut self) -> Result<usize, Self::Error>;
     fn epsilon(&mut self, a: usize, b: usize) -> Result<(), Self::Error>;
-    fn body(&mut self, expr: &Self::Body, a: usize, b: usize) -> Result<(), Self::Error>;
 }
 
-pub fn repeat<B: Builder>(
+pub trait Builder<T>: Sink {
+    fn body(&mut self, expr: &T, a: usize, b: usize) -> Result<(), Self::Error>;
+}
+
+pub fn repeat<T, B: Builder<T>>(
     sink: &mut B,
-    expr: &B::Body,
+    expr: &T,
     mut a: usize,
     to: usize,
     min: u32,
@@ -41,4 +43,36 @@ pub fn repeat<B: Builder>(
         a = header;
     }
     sink.epsilon(a, to)
+}
+
+/// A literal and a concatenation share the same topology. In both
+/// cases every item gets a private exit before the final epsilon.
+pub fn sequence<T, B: Builder<T>>(
+    sink: &mut B,
+    items: &[T],
+    mut a: usize,
+    to: usize,
+) -> Result<(), B::Error> {
+    let mut i = 0;
+    while i < items.len() {
+        let next = sink.fresh()?;
+        sink.body(&items[i], a, next)?;
+        a = next;
+        i += 1;
+    }
+    sink.epsilon(a, to)
+}
+
+pub fn alternatives<T, B: Builder<T>>(
+    sink: &mut B,
+    items: &[T],
+    a: usize,
+    to: usize,
+) -> Result<(), B::Error> {
+    let mut i = 0;
+    while i < items.len() {
+        sink.body(&items[i], a, to)?;
+        i += 1;
+    }
+    Ok(())
 }

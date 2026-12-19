@@ -282,7 +282,7 @@ the Unicode or byte ranges supplied by regex-syntax is the caller's
 obligation.
 
 [RepeatProof](RepeatProof.lean) follows the extracted
-[repetition builder](../../gate-codegen/src/repetition.rs). For every
+[repetition builder](../../gate-codegen/src/thompson.rs). For every
 valid pair of bounds, a successful call appends the exact Thompson edge
 sequence for the counted relation. The builder contract describes fresh
 node allocation, epsilon insertion and compilation of the child. The
@@ -326,6 +326,13 @@ from owner agreement, terminal loops and the permitted incoming edges
 of an anchored exclusion. The constructor still takes the local role
 layout, the two call traces, the predicate array and the subset builder
 observations. It does not extract the outer Rust driver.
+
+[SequenceProof](SequenceProof.lean) connects two further Rust loops to
+the same trace. A literal and a concatenation both allocate a private
+exit after each item. Alternatives share their entry and exit. Every
+successful sequence, including the empty one, and every successful
+nonempty alternation produces the indicated trace provided the child
+callbacks do so on the elements of that slice.
 
 ### Native byte patterns
 

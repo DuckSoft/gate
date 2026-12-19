@@ -27,16 +27,16 @@ theorem Fresh.next (call : Fresh g a g') (init : View g.slice n es) :
 
 /-- Calls made by the repetition adapter. The only recursive assumption
     is the compilation contract for its strictly smaller child. -/
-structure Calls {B H E : Type} (sink : repetition.Builder B H E)
+structure Calls {B H E : Type} (sink : thompson.Builder B H E)
     (rows : B → Adj) (expr : H) (body : Body) : Prop where
-  node : ∀ {s t c}, sink.fresh s = .ok (.Ok c,t) → Fresh (rows s) c (rows t)
-  epsilon : ∀ {s t a b}, sink.epsilon s a b = .ok (.Ok (),t) →
+  node : ∀ {s t c}, sink.SinkInst.fresh s = .ok (.Ok c,t) → Fresh (rows s) c (rows t)
+  epsilon : ∀ {s t a b}, sink.SinkInst.epsilon s a b = .ok (.Ok (),t) →
     Insert (rows s) a .Always b (rows t)
   child : ∀ {s t n es a b}, View (rows s).slice n es → a.val < n → b.val < n →
     sink.body s expr a b = .ok (.Ok (),t) →
     View (rows t).slice (n+count body) (es ++ edges .Always body a.val b.val n)
 
-theorem Calls.builder {B H E : Type} {sink : repetition.Builder B H E}
+theorem Calls.builder {B H E : Type} {sink : thompson.Builder B H E}
     {rows : B → Adj} {expr : H} {body : Body} (calls : Calls sink rows expr body) :
     RepeatProof.Builder sink expr .Always body (fun s => View (rows s).slice) :=
   ⟨fun init run => (calls.node run).next init,
@@ -51,10 +51,10 @@ inductive Emit : Adj → Usize → Usize → Body → Adj → Prop where
       Emit s a b (.orElse x y) t
   | sequence {s s' m t a b c x y} : Fresh s c s' →
       Emit s' a c x m → Emit m c b y t → Emit s a b (.concat x y) t
-  | counted {B H E : Type} {sink : repetition.Builder B H E}
+  | counted {B H E : Type} {sink : thompson.Builder B H E}
       {rows : B → Adj} {expr : H} {body : Body} {s t a b lo hi} :
       Calls sink rows expr body → lo.val ≤ (hi.getD lo).val →
-      repetition.«repeat» sink s expr a b lo hi = .ok (.Ok (),t) →
+      thompson.«repeat» sink s expr a b lo hi = .ok (.Ok (),t) →
       Emit (rows s) a b (Repeat.lower .Always body lo.val (hi.map UScalar.val)) (rows t)
 
 theorem Emit.wiring {body : Body} (run : Emit g a b body g')
