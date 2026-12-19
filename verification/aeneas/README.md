@@ -297,6 +297,22 @@ The proof quantifies over arbitrary partitions with local `Layout`
 evidence. It does not yet derive that evidence from the emitted branches
 or packed bytes. No assumption about the complete run is needed.
 
+[`PackedProof`](PackedProof.lean) models the suffix loop over a byte array.
+A little-endian cell recovers the address and operation when both fit.
+The proof permits shared terminal addresses and uses the full path length
+when the loop stops early. Local obligations cover the class lookup,
+the stored edge and program, EOF rows and closure of the table region.
+
+[`NativeProof.selection`](NativeProof.lean) joins the two backends. For
+disjoint arms, filling slots in order gives the same result as taking
+the first matching emitted range. The range expansion uses the extracted
+Rust grouping loop. The path proof covers entry into a packed suffix at
+any byte, including immediately before EOF.
+
+These are semantics of decoded instructions. Establishing the layout
+obligations from the Rust builders, machine integer bounds, and the actual
+printing of match arms and cell reads remains separate work.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

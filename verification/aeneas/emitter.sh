@@ -50,7 +50,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -104,6 +104,12 @@ for name in assignment finish tuple_correct rendered_transfer; do
 done
 for name in transfer_correct emitted follows selection; do
   grep -Fq "'GateStudy.HandoffProof.$name' " audit
+done
+for name in roundtrip read_cell suffix table_selection; do
+  grep -Fq "'GateStudy.PackedProof.$name' " audit
+done
+for name in disjoint mixed selection; do
+  grep -Fq "'GateStudy.NativeProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1
