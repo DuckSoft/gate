@@ -315,12 +315,41 @@ their allocated bits, packing succeeds and readback returns both original
 values. [`CellArrayProof.index`](CellArrayProof.lean) proves agreement with
 the decoded cell at any index of the concatenated low bytes, regardless
 of the surrounding words. The byte conversion and slice copies use their
-standard list semantics. Width selection and the construction of the list
-of words remain outside this extraction.
+standard list semantics. [`WidthProof.read`](WidthProof.lean) derives
+the shift and capacity bounds from the target count, maximum operation ID
+and the eight-byte limit. It models leading zeros, ceiling division and
+rounding to a power of two mathematically. The standard library calls and
+the construction of the word list remain outside extraction.
 
 These are semantics of decoded instructions. Establishing the layout
 obligations from the Rust builders, machine integer bounds, and the actual
 printing of match arms and cell reads remains separate work.
+
+## Plain selectors and the request boundary
+
+[`PlainProof.partitioned`](PlainProof.lean) explains when a host can
+omit capture tracking. Seed every capture-using EOF winner and propagate
+membership backwards over graphic edges. If the root set is empty,
+every winner on a canonical path has an empty projection. This permits
+dead capture rules. The two extracted simulation checks relate the raw,
+minimized and prefix-partitioned states in their respective directions.
+
+[`PlainEmitProof`](PlainEmitProof.lean) models native blocks, direct
+returns and table rows. A tagged table destination can terminate before
+EOF. The extra one stored with each route ID keeps route zero distinct
+from a miss. The proof requires local output and edge correspondence for
+each represented location. The backward propagation loop, the layout
+builder and the field widths of plain tables still need verification.
+
+[`DecisionProof.compiler`](DecisionProof.lean) brings plain and tagged
+hosts under one execution contract. The decoder reads a selector,
+route bindings and predicates from a program. It has no access to the
+configuration. A missing observation propagates as failure. In particular,
+a predicate failure cannot satisfy the theorem by returning denial.
+The theorem derives the selector and whole request clauses of
+[`Correct`](../Contract/Compiler.lean) from the local builder obligations,
+binding correspondence and the Rust policy backend contract. Proving the
+remaining `lowering` premise for the production generator is still required.
 
 ## Replay the generator proofs
 

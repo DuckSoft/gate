@@ -52,7 +52,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges Cells; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof WidthProof PlainProof PlainEmitProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -118,6 +118,18 @@ for name in pack unpack roundtrip; do
 done
 for name in stored index; do
   grep -Fq "'GateStudy.CellArrayProof.$name' " audit
+done
+for name in fits read; do
+  grep -Fq "'GateStudy.WidthProof.$name' " audit
+done
+for name in needed selection partitioned; do
+  grep -Fq "'GateStudy.PlainProof.$name' " audit
+done
+for name in advance follow selection; do
+  grep -Fq "'GateStudy.PlainEmitProof.$name' " audit
+done
+for name in selection access dispatch_correct correct compiler; do
+  grep -Fq "'GateStudy.DecisionProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1

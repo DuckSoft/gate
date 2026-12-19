@@ -139,8 +139,27 @@ standard-library operations and build glue.
 The TDFA proof extracts [the loop](../../gate-codegen/src/tagged/moves.rs)
 that chooses which assignments both Rust backends emit. It records the
 calls to the writer and interprets them as a simultaneous assignment.
-It leaves tuple formatting, the physical register array and bounded
-position arithmetic open.
+The separate render proof covers the tuple fragments. The physical
+register array and bounded position arithmetic remain open.
+
+## Joining the two selector backends
+
+[`DecisionProof.compiler`](../aeneas/DecisionProof.lean) reduces
+`CodegenCorrect` to `RustMatch` and a lowering obligation for **every**
+successful build. For each host, the builder must supply the following.
+
+- A definition for every source pattern and its requested captures.
+- A [plain](../aeneas/PlainEmitProof.lean) or
+  [tagged](../aeneas/NativeProof.lean) selector with its local graph,
+  optimization and emission invariants.
+- The access index and action for each route, and the provider and schema
+  for each native policy, in the original declaration order.
+
+The conclusion quantifies over all paths and contexts. It includes
+the selector even when access is denied, as well as the final decision
+on raw input. No example configuration or expected decision is supplied.
+The lowering obligation still needs a proof from the real generator.
+The decoder also needs a link to execution of the emitted Rust.
 
 ## Remaining proof work
 
