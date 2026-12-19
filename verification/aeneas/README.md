@@ -164,9 +164,14 @@ repeated searches through each rule's exclusion list during determinization.
 from a zeroed buffer produces exactly the three activity flags per rank.
 `retain_correct` connects the Rust filter predicate to the mathematical
 cut, including unowned nodes and already excluded rules. These proofs
-assume the buffer covers every rank and the node labels agree with the
-rule layout. Sorting, collection and the builder's assignments to labels
-remain outside the extraction.
+assume the buffer covers every rank.
+
+[OwnerProof](OwnerProof.lean) derives correspondence between terminal
+labels and predicate rows from an allocation and write history.
+Allocations may be interleaved with other writes. Each terminal write
+must be in bounds and target a node without a prior terminal label.
+The proof uses the order of the rank list to distinguish predicate IDs.
+The Rust builder must still supply this history and the collection layout.
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
 [Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction

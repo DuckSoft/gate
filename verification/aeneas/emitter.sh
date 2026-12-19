@@ -55,7 +55,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
-    ClosureProof EpochProof PruningProof ActivityProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof LanguageProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
@@ -100,6 +100,9 @@ done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
+done
+for name in recorded Layout.endpoints; do
+  grep -Fq "'GateStudy.OwnerProof.$name' " audit
 done
 for name in bit select singleton all; do
   grep -Fq "'GateStudy.BitProof.$name' " audit

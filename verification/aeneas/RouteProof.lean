@@ -1,3 +1,4 @@
+import OwnerProof
 import LanguageProof
 import EmitterProof
 import InternProof
@@ -32,8 +33,6 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   language : ∀ i, LanguageProof.RuleLayout graph (row i) (rules i)
   marks : Fin size → Marks
   reads : ∀ q v, marks q v = true ↔ terminal q v
-  accepts : ∀ i q, q = (row i).accept ↔ view.owner q = some (slot i) ∧ view.accept q
-  excludes : ∀ i q, q ∈ (row i).exclusions.val ↔ view.owner q = some (slot i) ∧ view.marker q
   rows : Slice priority.Predicate
   ids : List (Fin n)
   layout : rows.val = ids.map row
@@ -42,7 +41,17 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   covers : ∀ i, i ∈ ids
   indices : ids.map (fun i => (slot i).val) = List.range' 0 ids.length
 
+  labels : OwnerProof.Layout view ids slot row
+
 variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+
+theorem Boundary.accepts (input : Boundary rules) (i : Fin n) (q : Usize) :
+    q = (input.row i).accept ↔ input.view.owner q = some (input.slot i) ∧ input.view.accept q :=
+  (input.labels.endpoints input.covers input.indices i q).1
+
+theorem Boundary.excludes (input : Boundary rules) (i : Fin n) (q : Usize) :
+    q ∈ (input.row i).exclusions.val ↔ input.view.owner q = some (input.slot i) ∧ input.view.marker q :=
+  (input.labels.endpoints input.covers input.indices i q).2
 
 theorem bytes_columns (h : Path.Canonical p) : TrieProof.bytes (columns p h) = p := by
   simp [TrieProof.bytes,columns,Function.comp_def,TrieProof.char]
