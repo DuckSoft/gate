@@ -1,28 +1,24 @@
-# Kept separate from the deployed package and from the Rust comparison.
-{ pkgs, comparison }:
+# Compare the Rust fixture with the replayed mathematical model.
+{ pkgs, comparison, spec }:
 pkgs.runCommand "gate-policy-proof" {
   nativeBuildInputs = [ pkgs.lean4 pkgs.jq ];
 } ''
-  cp ${./.}/*.lean .
-  export LEAN_PATH=.
-  lean --version
-  for name in Policy Refinement Check; do
-    lean -DwarningAsError=true -o "$name.olean" "$name.lean"
-  done
-  lean -DwarningAsError=true Audit.lean >audit
-  cat audit
-  if grep -Eq 'sorryAx|ofReduceBool|native_decide' audit; then exit 1; fi
-  leanchecker -v Policy Refinement
+  cp ${./Check.lean} Check.lean
+  cp ${./Runner.lean} Runner.lean
+  export LEAN_PATH=.:${spec}
+  # Reuse one elaboration across all positive and negative fixtures.
+  lean -DwarningAsError=true -o Check.olean Check.lean
+  echo 'import Check' > Main.lean
   lean -DwarningAsError=true --run Runner.lean >answers
   cmp answers ${comparison}/answers
   cp ${comparison}/{source,candidate}.json .
-  lean --run Check.lean source.json candidate.json | grep -x accepted
+  lean --run Main.lean source.json candidate.json | grep -x accepted
 
   # The penultimate row contains two short-circuiting disjunctions.
   # Even a legal forward branch or a legal slot can have the wrong meaning.
   reject() {
     jq "$1" candidate.json >bad.json
-    if lean --run Check.lean source.json bad.json >result 2>&1; then
+    if lean --run Main.lean source.json bad.json >result 2>&1; then
       echo "accepted changed tape $1" >&2
       exit 1
     fi
@@ -35,8 +31,8 @@ pkgs.runCommand "gate-policy-proof" {
   reject '.[2] += [.[2][-1]]'
   reject '.[1] = 2'
   jq '.[4][-2][3] = "outPath"' source.json >bad.json
-  if lean --run Check.lean bad.json candidate.json >result 2>&1; then exit 1; fi
+  if lean --run Main.lean bad.json candidate.json >result 2>&1; then exit 1; fi
   grep -Fq 'wrong binding' result
   echo "Rejected all seven mutations"
-  cp audit "$out"
+  cp ${spec}/audit "$out"
 ''

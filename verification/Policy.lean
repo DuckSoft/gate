@@ -33,7 +33,7 @@ theorem scope_shrink {needs : Scopes} {o c o' c' : Option Scopes}
 
 -- These inputs abstract a top-level lookup in an *already validated*
 -- source document. Whole-document failures belong outside this function.
-inductive Kind where | str | strs
+inductive Kind where | str | strs deriving DecidableEq
 inductive Raw where
   | missingOrOther
   | str (s : String)

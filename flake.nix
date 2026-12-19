@@ -89,8 +89,10 @@
         };
         inherit (self.packages.${system}) gate docs;
         policy = import ./tests/policy.nix { inherit pkgs; module = self.nixosModules.gate; };
+        spec = import ./verification/spec.nix { inherit pkgs; };
         policy-proof = import ./verification {
           inherit pkgs;
+          inherit (self.checks.${system}) spec;
           comparison = self.checks.${system}.policy;
         };
         assets = import ./tests/assets.nix { inherit pkgs; };
