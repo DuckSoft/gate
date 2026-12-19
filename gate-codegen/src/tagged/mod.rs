@@ -134,7 +134,7 @@ pub(super) fn compile(
     hints: &[&str],
     inspect: impl FnOnce(TaggedReference<'_>),
 ) -> Result<Option<String>> {
-    if !plans.iter().flatten().any(|t| !t.groups.is_empty()) {
+    if !crate::plans::any_groups(plans) {
         return Ok(None);
     }
     let mut budget = Budget::new();

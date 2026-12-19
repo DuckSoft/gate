@@ -17,7 +17,7 @@ variable {n m : Nat} {α : Type} {rules : Routing.Rules n}
 
 def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selection n)
   | .captured program =>
-    (FiniteProof.run program program.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
+    (FiniteProof.execute (p.length + 1) program p).bind (TDFA.decode n p.length)
   | .native code =>
     (SourceProof.execute code code.entry p).bind fun y => TDFA.decode n p.length (y,[])
   | .plain a s =>
@@ -52,7 +52,7 @@ theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
     (valid : Path.Canonical p) : a.run p n = some (Routing.select rules p) := by
   cases build with
   | captured build reduce layout wf cap labels entry =>
-    exact FiniteProof.selection build reduce layout wf cap labels entry valid
+    exact FiniteProof.selection build reduce layout wf cap labels entry valid (Nat.lt_succ_self _)
   | native build emission labels shape =>
     rw [Selector.run,SourceProof.simulate labels shape]
     exact PlainEmitProof.selection build (PlainLayoutProof.layout emission.compiled) valid
@@ -82,17 +82,26 @@ def check (f : PredicateFn) (ctx : Context n m) (b : Bindings n m α) :
           (f k.val provider s.slots).map fun ok => if ok then .allowed else .denied
         else some .denied
 
-def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Context n m)
+def serveWith (select : Path.Bytes → Option (Routing.Selection n)) (b : Bindings n m α) (guards : Fin n → Bool)
+    (authorize : Access m → Option Decision)
     (raw : Path.Bytes) : Option (Outcome n α) := do
   let some p := Path.canon raw | return .invalidPath
-  match ← a.run p n with
+  match ← select p with
   | .miss => return .miss
   | .invalid i => return .invalidCaptures i
   | .hit i spans =>
-    if !ctx.guards i then return .blocked i
+    if !guards i then return .blocked i
     let (access,action) := b.routes i
-    let d ← check f ctx b access
+    let d ← authorize access
     return if d = .allowed then .permit i action spans else .refused i d
+
+def serve (a : Selector) (b : Bindings n m α) (guards : Fin n → Bool)
+    (authorize : Access m → Option Decision) (raw : Path.Bytes) : Option (Outcome n α) :=
+  serveWith (fun p => a.run p n) b guards authorize raw
+
+def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Context n m)
+    (raw : Path.Bytes) : Option (Outcome n α) :=
+  serve a b ctx.guards (check f ctx b) raw
 
 variable {f : PredicateFn} {arms : List Native.Arm}
 
@@ -121,7 +130,7 @@ theorem dispatch_correct {site : Site n m α} {a : Selector}
     request a (erase site provider) f ctx raw =
       some (dispatch site ctx (Native.decision arms provider) (Routing.select site.rules p)) := by
   have eq := selection build (Path.canonical_of_success path).1
-  simp only [request,path,eq,Option.bind_eq_bind,Option.bind_some]
+  simp only [request,serve,serveWith,path,eq,Option.bind_eq_bind,Option.bind_some]
   cases Routing.select site.rules p with
   | miss | invalid => rfl
   | hit i xs =>
@@ -175,7 +184,7 @@ theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined
   · intro ctx raw
     simp only [execution,entry,bindings]
     cases path : Path.canon raw with
-    | none => simp [request,decidePath,path]
+    | none => simp [request,serve,serveWith,decidePath,path]
     | some p =>
       rw [dispatch_correct (f := r.predicate program) (site := meaning wf ok j) built (provider wf)
         (arms := generate wf) policy ctx raw p path,generate_dispatch wf ok j ctx raw p path]

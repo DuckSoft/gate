@@ -24,12 +24,7 @@ use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fmt::Write;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Exact,
-    Regex,
-    Prefix,
-}
+pub use priority::Kind;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rule<'a> {
@@ -117,16 +112,16 @@ fn machine_with(rules: &[Rule<'_>], prune: bool) -> Result<Vec<State>> {
             limit: MAX_ROUTES,
         });
     }
-    // Stable sorting preserves regex declaration order. Keep original IDs.
-    let mut ranked: Vec<_> = rules.iter().enumerate().collect();
-    ranked.sort_by_key(|(_, r)| match r.kind {
-        Kind::Exact => (0, Reverse(0)),
-        Kind::Regex => (1, Reverse(0)),
-        Kind::Prefix => (2, Reverse(encode(r.path).len())),
-    });
+    // Compute prefix lengths once. Original IDs break ties in declaration order.
+    let mut ranked: Vec<_> = rules
+        .iter()
+        .enumerate()
+        .map(|(id, rule)| priority::key(rule.kind, rule.path.as_bytes(), id))
+        .collect();
+    ranked.sort_unstable_by_key(|&(kind, depth, id)| (kind, Reverse(depth), id));
     let mut nfa = automaton::Nfa::new(prune);
-    for (id, rule) in ranked {
-        nfa.add(id as u32, rule)?;
+    for (_, _, id) in ranked {
+        nfa.add(id as u32, &rules[id])?;
     }
     automaton::minimize(&nfa.determinize()?)
 }

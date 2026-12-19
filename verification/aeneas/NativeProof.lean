@@ -1,3 +1,4 @@
+import PackedRows
 import GroupProof
 open Aeneas Aeneas.Std
 open GateStudy.TDFA GateStudy.Spec GateStudy.HandoffProof
@@ -9,9 +10,9 @@ variable {t : PackedProof.Table} {code : Code L}
 /-- The prefix product can hand a request off at any byte boundary.
     The table need only cover locations reachable in table mode. -/
 structure Mixed (code : Code L) (t : PackedProof.Table) where
-  pack : PackedProof.Packing code t
+  rows : PackedRows.Rows code t
   table : L → Bool
-  domain : ∀ l, table l = true ↔ pack.isTable l
+  domain : ∀ l, table l = true ↔ (PackedRows.packing rows).isTable l
   block : L → Block L
   key : L → Nat → Nat × Nat
   render : L → Nat × Nat → L × Command
@@ -20,6 +21,8 @@ structure Mixed (code : Code L) (t : PackedProof.Table) where
   action : ∀ l, table l = false → code.terminal l = false → ∀ b, Path.graphic b →
     let k := b.toNat - 33
     render l (key l b.toNat) = (code.next l k,code.command l k)
+
+abbrev Mixed.pack (a : Mixed code t) := PackedRows.packing a.rows
 
 theorem Mixed.choice (a : Mixed code t) (l : L)
     (mode : a.table l = false) (last : code.terminal l = false) (b : UInt8)

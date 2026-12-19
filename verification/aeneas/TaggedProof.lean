@@ -75,7 +75,7 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
   Raw : Type
   Plain : Type
   Tagged : Type
-  input : RouteProof.Boundary rules
+  construction : RouteProof.Construction rules
   raw : View Raw (Option U32)
   plain : View Plain (Option U32)
   tagged : View Tagged (Option U32)
@@ -84,7 +84,7 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
   tracked : Slice Tagged
   reduction : Slice Usize
   projection : Slice Usize
-  layout : DfaProof.Layout input raw rows
+  layout : DfaProof.Layout construction.input raw rows
   minimize : simulation.check (reader 128#usize raw plain) rows reduced reduction = .ok true
   project : simulation.check (reader 94#usize tagged (graphicView plain))
     tracked reduced projection = .ok true
@@ -92,13 +92,15 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
   empty : EmptyAt g none
   size : g.size = tracked.val.length
   live : LiveTrackProof.Analysis plain reduced
+  aligned : PlanGroups.Aligned rules live.plans
   lanes : ∀ i, live.Covers projection g i.val (rules i).matcher
   pairs : ∀ i, Pairing.Declared (rules i).matcher
 
 theorem Build.select (b : Build rules g) {p : Path.Bytes} (valid : Path.Canonical p) :
     decode n p.length (run g p) = some (Routing.select rules p) :=
   from_subset b.layout b.minimize b.project b.link b.empty
-    (fun i => b.live.labelled ⟨b.project,b.link,b.size⟩ (b.lanes i)) valid (Pairing.paired b.pairs p)
+    (fun i => b.live.labelled ⟨b.project,b.link,b.size⟩ (b.lanes i)
+      (PlanGroups.active b.aligned i).mpr) valid (Pairing.paired b.pairs p)
 
 open GateStudy.Contract GateStudy.Spec.IAP
 variable {α Config Program : Type} {project : Config → Input α}

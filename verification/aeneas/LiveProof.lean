@@ -51,7 +51,7 @@ private theorem seen (xs : Slice Usize) (id : Usize) (b : Bool)
 
 variable {base s t : Rows} {id x : Usize} {q r : Queue}
 
-private theorem push (h : q.push x = .ok r) : r.val = q.val ++ [x] := by
+theorem push (h : q.push x = .ok r) : r.val = q.val ++ [x] := by
   unfold alloc.vec.Vec.push at h
   dsimp only at h
   split at h <;> simp at h

@@ -10,7 +10,7 @@ def decode (v : Str) : String :=
   let bytes := (Slice.val (α := U8) v).map (fun x => UInt8.ofNat x.val)
   (String.fromUTF8? bytes.toByteArray).getD ""
 
-private theorem bytes_list (b : ByteArray) : b.toList = b.data.toList := by
+theorem bytes_list (b : ByteArray) : b.toList = b.data.toList := by
   have loop (i : Nat) (r : List UInt8) (hi : i ≤ b.size) :
       ByteArray.toList.loop b i r = r.reverse ++ b.data.toList.drop i := by
     fun_induction ByteArray.toList.loop b i r with

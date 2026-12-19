@@ -20,7 +20,6 @@ structure Layout (g : Graph) (roles : View Usize) : Prop where
   owner : ∀ {u v e}, ArcAt g v u e →
     roles.owner u = none ∨ roles.owner u = roles.owner v
   guard : ∀ {u v e}, ArcAt g v u e → exclusion roles v → Entry roles u v e
-  loop : ∀ u, roles.accept u ∨ roles.marker u → ArcAt g u u (.Bytes core.num.U128.MAX)
 
 theorem consumes (g : Graph) (bit : U128) (u v : Usize) :
     ByteEdge g bit u v ↔ ∃ e, ArcAt g v u e ∧ accepts bit e = true := by
@@ -32,7 +31,9 @@ theorem consumes (g : Graph) (bit : U128) (u v : Usize) :
   · rintro ⟨e,⟨row,get,mem⟩,yes⟩
     exact ⟨row,get,(e,v),⟨mem,yes⟩,rfl⟩
 
-theorem edges (l : Layout g roles) : Edges g roles := by
+theorem edges (l : Layout g roles)
+    (loop : ∀ u, roles.accept u ∨ roles.marker u → ArcAt g u u (.Bytes core.num.U128.MAX)) :
+    Edges g roles := by
   constructor
   · intro a b u v go
     obtain ⟨_,arc,_⟩ := (step ..).mp go
@@ -42,7 +43,7 @@ theorem edges (l : Layout g roles) : Edges g roles := by
     exact l.owner arc
   · intro bit nonzero u terminal
     apply (consumes ..).mpr
-    refine ⟨_,l.loop u terminal,?_⟩
+    refine ⟨_,loop u terminal,?_⟩
     have small : bit.val < 2 ^ 128 := by scalar_tac
     change ((2 ^ 128 - 1 : Nat) &&& bit.val != 0) = true
     rw [Nat.and_comm,Nat.and_two_pow_sub_one_of_lt_two_pow small]

@@ -34,7 +34,7 @@ theorem framed {host : Host} (emission : SelectorText.Emitted rules host) :
   refine ⟨a,built,?_⟩
   intro tail
   cases emission with
-  | @plain flags text build render plans =>
+  | @plain flags text build render plans _ =>
     obtain ⟨b,h⟩ := plain build render plans
     have hd (xs : List Char) : ((code ⟨false,text,plans⟩).toList ++ xs).head? = some 'f' := by
       simp only [ModuleProof.code,Bool.false_eq_true,↓reduceIte,String.toList_append]
@@ -46,7 +46,7 @@ theorem framed {host : Host} (emission : SelectorText.Emitted rules host) :
     subst a
     simp only [read,hd,↓reduceIte]
     exact h tail
-  | @captured L c t mixed size text g r build reduce layout checked bank calls plans =>
+  | @captured L c t mixed size text g r build reduce layout checked bank calls plans _ =>
     obtain ⟨program,_,printed,_⟩ := TagDriver.emitted calls
     have hd (xs : List Char) : (text.toList ++ xs).head? ≠ some 'f' := by
       cases printed with

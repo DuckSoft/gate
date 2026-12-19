@@ -74,10 +74,10 @@ private theorem print_arm {cs : Slice emitter.Client}
       left, expr, String.append_assoc]
     rfl
 
-private def Linked (wf : NixValid d) (p : PolicyDecl) (r : Option Native.Row) :=
+def Linked (wf : NixValid d) (p : PolicyDecl) (r : Option Native.Row) :=
   ∃ valid : ValidPolicy d p.kind, r = linkKind wf p.kind valid
 
-private theorem linked_all (wf : NixValid d) :
+theorem linked_all (wf : NixValid d) :
     List.Forall₂ (Linked wf) d.policies (table wf) := by
   refine List.forall₂_of_length_eq_of_get (by simp [table]) ?_
   intro i h h'

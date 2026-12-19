@@ -29,13 +29,13 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 charon rustc --preset aeneas --sysroot default --dest-file generator.llbc \
-  --start-from crate::emitter::module --start-from crate::plans::write \
+  --start-from crate::emitter::module --start-from crate::plans::write --start-from crate::plans::any_groups \
   -- --edition=2021 --crate-type=lib -Adead-code generator.rs
 aeneas -backend lean -loops-to-rec -use-lean-modules false \
   -split-files -no-progress-bar -dest Generator generator.llbc
 cp "$root/verification/aeneas/Generator/FunsExternal.lean" Generator/
 charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
-  --start-from crate::selectors::append --start-from crate::selectors::finish \
+  --start-from crate::selectors::stream --start-from crate::selectors::append --start-from crate::selectors::finish \
   --start-from crate::selectors::native::groups --start-from crate::selectors::native::transition --start-from crate::selectors::ranges::lower --start-from crate::state::table \
   -- --edition=2021 --crate-type=lib -Adead-code router.rs
 aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
@@ -43,12 +43,12 @@ aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false 
 cp "$root/verification/aeneas/Router/"{TypesExternal,FunsExternal}.lean Router/
 extract moves lower projection old seed::prepare identity render::assignment render::finish graph::check native::write packed::cell packed::result packed::dispatch
 extract simulation check
-extract priority winner
+extract priority winner key
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
 extract thompson repeat sequence alternatives
-extract cells pack unpack
-extract live propagate seek
+extract cells pack unpack verify
+extract live propagate seek index
 extract interval restrict route_end dense
 # Supply the real Claims trait to include! for type checking. Only the
 # Snapshot methods, independent of the arms, are used by ReaderProof.
@@ -92,16 +92,21 @@ for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
-    PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
-    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText; do
+for module in EmitterProof PlanProof PlanGroups PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof TerminalProof RoleProof RouteProof DfaProof \
+    PlainProof IntervalProof DenseProof ReuseProof LiveProof ReverseProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
+    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof GraphInput FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink ReaderIds ReaderDecision SessionInput Producer MachineRequest; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
 grep -Fq "'GateStudy.PlanProof.borrowed' " audit
 grep -Fq "'GateStudy.PlanProof.emitted' " audit
+grep -Fq "'GateStudy.MachineRequest.same' " audit
+grep -Fq "'GateStudy.MachineRequest.requests' " audit
+for name in PlanGroups.test PlanGroups.active PlanGroups.empty LiveSetProof.Plain.aligned SelectorText.plans SelectorText.generated; do
+  grep -Fq "'GateStudy.$name' " audit
+done
 grep -Fq "'GateStudy.PlanText.roundtrip' " audit
 grep -Fq "'GateStudy.PlanText.closed' " audit
 for name in literal_correct index_correct expression_correct module_correct policy_module \
@@ -217,6 +222,50 @@ grep -Fq "'GateStudy.BranchProof.simulate' " audit
 grep -Fq "'GateStudy.TagHead.roundtrip' " audit
 grep -Fq "'GateStudy.TagTree.parsed' " audit
 grep -Fq "'GateStudy.TagText.roundtrip' " audit
+grep -Fq "'GateStudy.KeyProof.correct' " audit
+grep -Fq "'GateStudy.KeyProof.order' " audit
+grep -Fq "'GateStudy.Contract.host_rules' " audit
+grep -Fq "'GateStudy.Producer.output' " audit
+grep -Fq "'GateStudy.Producer.trace' " audit
+grep -Fq "'GateStudy.Producer.lowering' " audit
+grep -Fq "'GateStudy.Producer.source' " audit
+grep -Fq "'GateStudy.Producer.compiler' " audit
+grep -Fq "'GateStudy.Producer.requests' " audit
+grep -Fq "'GateStudy.Producer.universal' " audit
+grep -Fq "'GateStudy.ReaderIds.index' " audit
+grep -Fq "'GateStudy.ReaderIds.native' " audit
+grep -Fq "'GateStudy.ReaderDecision.policy' " audit
+grep -Fq "'GateStudy.ReaderDecision.access' " audit
+grep -Fq "'GateStudy.ReaderDecision.request' " audit
+grep -Fq "'GateStudy.ReaderDecision.compiler' " audit
+grep -Fq "'GateStudy.SessionInput.same' " audit
+grep -Fq "'GateStudy.SessionInput.matchesInput' " audit
+grep -Fq "'GateStudy.SessionInput.compiler' " audit
+grep -Fq "'GateStudy.Arguments.expression' " audit
+grep -Fq "'GateStudy.Arguments.tokens' " audit
+grep -Fq "'GateStudy.Arguments.generated' " audit
+grep -Fq "'GateStudy.Invoke.recover' " audit
+grep -Fq "'GateStudy.Invoke.read' " audit
+grep -Fq "'GateStudy.Runtime.tokens' " audit
+grep -Fq "'GateStudy.Runtime.dispatch' " audit
+grep -Fq "'GateStudy.Runtime.accepted' " audit
+grep -Fq "'GateStudy.Runtime.claims' " audit
+grep -Fq "'GateStudy.Readback.column' " audit
+grep -Fq "'GateStudy.Readback.row' " audit
+grep -Fq "'GateStudy.PackedRows.cell' " audit
+grep -Fq "'GateStudy.PackedRows.dispatch' " audit
+grep -Fq "'GateStudy.PackedRows.eof' " audit
+grep -Fq "'GateStudy.PackedRows.byte' " audit
+grep -Fq "'GateStudy.PackedRows.packing' " audit
+grep -Fq "'GateStudy.StreamProof.stream_loop' " audit
+grep -Fq "'GateStudy.StreamProof.stream' " audit
+grep -Fq "'GateStudy.StreamLink.traces' " audit
+grep -Fq "'GateStudy.StreamLink.lowering' " audit
+grep -Fq "'GateStudy.FilesProof.linked' " audit
+grep -Fq "'GateStudy.FilesProof.correct' " audit
+grep -Fq "'GateStudy.FilesProof.domain' " audit
+grep -Fq "'GateStudy.FilesProof.source' " audit
+grep -Fq "'GateStudy.FilesProof.compiler' " audit
 grep -Fq "'GateStudy.PlanText.framed' " audit
 grep -Fq "'GateStudy.ModuleText.slots_ok' " audit
 grep -Fq "'GateStudy.ModuleText.defs_ok' " audit
@@ -230,6 +279,9 @@ grep -Fq "'GateStudy.SelectorText.capacity' " audit
 grep -Fq "'GateStudy.GraphProof.checked' " audit
 grep -Fq "'GateStudy.GraphProof.validated' " audit
 grep -Fq "'GateStudy.GraphProof.Check.valid' " audit
+for name in programs sizes Checked.valid; do
+  grep -Fq "'GateStudy.GraphInput.$name' " audit
+done
 grep -Fq "'GateStudy.FrameProof.emitted' " audit
 grep -Fq "'GateStudy.FrameProof.exactText' " audit
 grep -Fq "'GateStudy.TagCalls.transfer' " audit
@@ -252,6 +304,9 @@ grep -Fq "'GateStudy.RegisterProof.branch' " audit
 grep -Fq "'GateStudy.FiniteProof.assign_ok' " audit
 grep -Fq "'GateStudy.FiniteProof.table_ok' " audit
 grep -Fq "'GateStudy.FiniteProof.run_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.cursor' " audit
+grep -Fq "'GateStudy.FiniteProof.execute_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.usize' " audit
 grep -Fq "'GateStudy.FiniteProof.selection' " audit
 grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do
@@ -288,6 +343,9 @@ for name in regular trie terminal; do
 done
 grep -Fq "'GateStudy.HostProof.host' " audit
 grep -Fq "'GateStudy.RoleProof.edges' " audit
+grep -Fq "'GateStudy.TerminalProof.rows' " audit
+grep -Fq "'GateStudy.TerminalProof.terminal' " audit
+grep -Fq "'GateStudy.RouteProof.Construction.input' " audit
 grep -Fq "'GateStudy.RouteProof.Frontend.assemble' " audit
 grep -Fq "'GateStudy.PrefixProof.Exclusion.finish' " audit
 grep -Fq "'GateStudy.PrefixProof.exclusion' " audit
@@ -364,6 +422,12 @@ for name in capacity layout; do
   grep -Fq "'GateStudy.PlainLayoutProof.$name' " audit
 done
 grep -Fq "'GateStudy.LiveProof.propagate' " audit
+for name in index coverage graphic; do
+  grep -Fq "'GateStudy.ReverseProof.$name' " audit
+done
+for name in Schedule.calls Schedule.seed seeds; do
+  grep -Fq "'GateStudy.LiveSetProof.$name' " audit
+done
 for name in order ordered seek align; do
   grep -Fq "'GateStudy.LiveOrderProof.$name' " audit
 done

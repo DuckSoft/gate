@@ -73,63 +73,64 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
     let mut ranges = Vec::new();
     let mut source = String::new();
     let mut selectors = String::new();
-    for (i, host) in site.hosts.iter().enumerate() {
-        let rules: Vec<_> = host
-            .routes
-            .iter()
-            .map(|r| Rule {
-                kind: match r.matcher {
-                    RouteMatch::Exact => Kind::Exact,
-                    RouteMatch::Prefix => Kind::Prefix,
-                    RouteMatch::Regex => Kind::Regex,
-                },
-                path: r.path,
-                exclude: r.exclude,
-            })
-            .collect();
-        let prefixes = host.table_prefixes;
-        let templates = host
-            .routes
-            .iter()
-            .map(|r| match &r.action {
-                Action::File(file) => Some(file.relative),
-                Action::Redirect { target, .. } => Some(*target),
-                Action::Proxy {
-                    path: ProxyPath::Rewrite(t),
-                    ..
-                } => Some(*t),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        // Every host gets a compiled selector. There is no runtime fallback:
-        // a host that can't compile fails the build with an explanation.
-        let compiled = gate_codegen::compile_host_observed(&rules, &templates, prefixes, |raw| {
-            if let Some(dir) = dump {
-                let out = fs::File::create(dir.join(format!("{i}.json"))).unwrap();
-                raw.write_json(std::io::BufWriter::new(out)).unwrap();
-            }
-        });
-        match compiled {
-            Ok(compiled) => {
-                let plans = compiled.render_plans();
-                let (start, end) = selector_source::append(
-                    &mut source,
-                    &mut selectors,
-                    i,
-                    compiled.tagged,
-                    &compiled.body,
-                    &plans,
-                );
-                if dump.is_some() {
-                    ranges.push((compiled.tagged, start..end));
+    selector_source::stream(
+        site.hosts,
+        &mut source,
+        &mut selectors,
+        |i, host| {
+            let rules: Vec<_> = host
+                .routes
+                .iter()
+                .map(|r| Rule {
+                    kind: match r.matcher {
+                        RouteMatch::Exact => Kind::Exact,
+                        RouteMatch::Prefix => Kind::Prefix,
+                        RouteMatch::Regex => Kind::Regex,
+                    },
+                    path: r.path,
+                    exclude: r.exclude,
+                })
+                .collect();
+            let prefixes = host.table_prefixes;
+            let templates = host
+                .routes
+                .iter()
+                .map(|r| match &r.action {
+                    Action::File(file) => Some(file.relative),
+                    Action::Redirect { target, .. } => Some(*target),
+                    Action::Proxy {
+                        path: ProxyPath::Rewrite(t),
+                        ..
+                    } => Some(*t),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            // Every host gets a compiled selector. There is no runtime fallback:
+            // a host that can't compile fails the build with an explanation.
+            let compiled =
+                gate_codegen::compile_host_observed(&rules, &templates, prefixes, |raw| {
+                    if let Some(dir) = dump {
+                        let out = fs::File::create(dir.join(format!("{i}.json"))).unwrap();
+                        raw.write_json(std::io::BufWriter::new(out)).unwrap();
+                    }
+                });
+            match compiled {
+                Ok(compiled) => {
+                    let plans = compiled.render_plans();
+                    (compiled.tagged, compiled.body, plans)
+                }
+                Err(e) => {
+                    eprintln!("{}", gate_codegen::explain(host.name, &rules, prefixes, &e));
+                    std::process::exit(1);
                 }
             }
-            Err(e) => {
-                eprintln!("{}", gate_codegen::explain(host.name, &rules, prefixes, &e));
-                std::process::exit(1);
+        },
+        |tagged, start, end| {
+            if dump.is_some() {
+                ranges.push((tagged, start..end));
             }
-        }
-    }
+        },
+    );
     selector_source::finish(&mut source, &selectors);
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(filename);
     fs::write(&path, source).unwrap();

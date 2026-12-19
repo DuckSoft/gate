@@ -16,13 +16,16 @@ theorem read_inv {xs : Slice T} {i : Usize} {x : T}
   cases at_i : xs.val[i.val]? <;> simp [at_i] at h
   simp [h]
 
-theorem next_inv {i j : Usize}
-    (h : (i + 1#usize : Result Usize) = Result.ok j) : j.val = i.val + 1 := by
-  change UScalar.add i 1#usize = Result.ok j at h
+theorem add_inv {x y z : Usize} (h : (x + y : Result Usize) = .ok z) : z.val = x.val + y.val := by
+  change UScalar.add x y = Result.ok z at h
   unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
   split at h <;> simp at h
-  subst j
-  simp
+  subst z; simp
+
+theorem next_inv {i j : Usize}
+    (h : (i + 1#usize : Result Usize) = Result.ok j) : j.val = i.val + 1 := by
+  exact add_inv h
+
 theorem read_at {T : Type} {xs : Slice T} {i : Usize} {x : T}
     (h : xs.val[i.val]? = some x) : Slice.index_usize xs i = .ok x := by
   simp [Slice.index_usize, h]

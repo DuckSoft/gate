@@ -7,9 +7,18 @@ production theorem remains open.
 
 The [tagged routing proofs](TDFA/README.md) establish ordered search
 and symbolic register generation for every finite program in the regex
-specification. The [Rust extraction](aeneas/README.md) covers the IAP
-generator and individual routing routines. The site comparisons below
-are separate diagnostics.
+specification. The [extraction study](aeneas/README.md) follows production
+Rust through Aeneas and reads the generated modules back from UTF-8.
+The site comparisons below are separate diagnostics.
+
+| Question | Where to start |
+| --- | --- |
+| Which configurations count? | [Nix validity and Rust acceptance](Contract/README.md) |
+| Does a native policy return the right Boolean and read the right claims? | [Runtime.accepted and Runtime.claims](aeneas/IAP/Runtime.lean) |
+| What connects the generated functions to the right host? | [StreamProof](aeneas/StreamProof.lean) and [ModuleText](aeneas/ModuleText.lean) |
+| When does the generated source preserve every decision? | [Producer.source and Producer.requests](aeneas/Producer.lean) |
+| Which result uses the Rust snapshot methods and machine-sized capture offsets together? | [MachineRequest.requests](aeneas/MachineRequest.lean) |
+| What does the compiled-program theorem still require? | [Remaining proof work](Contract/README.md#remaining-proof-work) |
 
 Start with [`permit_iff`](Proof/Composition.lean). For an ordinary request on a
 bound host, the model permits an action exactly when the path normalizes,
@@ -137,22 +146,22 @@ positions. Lean checks that each visit fits this bound. The interpreter
 defines a result independently of the optimized selector’s time and space
 behavior.
 
-The [composition theorem](Proof/Composition.lean) requires the selector to
-agree on every canonical path, including capture slots. For tagged routing
-the [certificate theorem](TDFA/Certificate.lean) transfers this obligation
-to the pre-optimization graph. Its agreement with the ordered search
-specification remains open. The check trusts the graph export and the
-decoder's interpretation of native, table and mixed Rust code. It leaves
-the plain DFA and host-to-function dispatch outside the comparison.
+The [IAP proof](aeneas/IAP/Runtime.lean) covers all accepted inputs of
+the modeled generator, including unknown IDs and missing claims.
+It interprets the printed policy with the extracted snapshot methods.
+The claim extraction contract starts from already verified documents.
 
-The [IAP generator proof](aeneas/README.md) starts with typed declarations,
-extracts the Rust code that resolves names and prints the entire module,
-and proves the decisions of its printed token program. All policy IDs,
-provider IDs and snapshots are quantified. The proof trusts the Nix
-projection, build glue, standard string operations and extraction tools.
-The execution theorem assumes `RustMatch` for the emitted Rust subset and
-the daemon's snapshot reader. A separate experiment extracts **one
-generated module** to check its behavior under explicit reader assumptions.
-Neither result guarantees that every Nix configuration will build.
+The [combined proof](aeneas/Producer.lean) has three distinct boundaries.
+The Nix projection must supply valid declarations. The site adapter and
+each successful host compilation must satisfy `Producer.Local`, including
+the construction and emission traces for that host. Finally, the target
+must implement the operations of the source readers. Lean proves the
+implication for every accepted build. Connecting these premises to the
+entire production toolchain is still open.
+
+The [per-machine comparison](TDFA/Certificate.lean) checks a different
+property. It compares a particular exported graph and a decoded selector.
+The universal theorem takes no exported graph or example configuration
+as an acceptance filter.
 
 See [the verification plan in #35](https://github.com/peigongdsd/gate/issues/35#issuecomment-7867144732).

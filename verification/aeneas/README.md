@@ -1,5 +1,18 @@
 # Rust extraction with Aeneas
 
+Start at [Producer.universal](Producer.lean) for the full statement and
+[the contract](../Contract/README.md#remaining-proof-work) for its open
+premises. The following sections explain the individual proof layers.
+Several intermediate lemmas take evidence that a later layer derives.
+
+| Boundary | Main result |
+| --- | --- |
+| Printed policy and session reader | [Runtime.accepted](IAP/Runtime.lean) proves the decision and short-circuit read trace for every modeled snapshot. |
+| Ordered hosts and complete files | [Producer.source](Producer.lean) connects the extracted stream and source readers under the site and per-host compiler obligations. |
+| Ordinary request | [Producer.requests](Producer.lean) uses the same policy and selector files for all representable sessions and all request paths. |
+| Machine-sized offsets | [MachineRequest.requests](MachineRequest.lean) specializes tagged execution to the target word size and uses the extracted snapshot methods. |
+| Executable | [FilesProof.Implements](FilesProof.lean) states the independent backend obligation. It is a premise of the binary theorem. |
+
 ## The production IAP generator
 
 [Gate's build script](../../build.rs) calls [`policy::generate`](../../gate-codegen/src/policy/mod.rs).
@@ -63,8 +76,8 @@ methods from [src/policy.rs](../../src/policy.rs). It uses the empty
 policy module to provide the generated trait for Rust type checking.
 The proofs quantify over arbitrary snapshots, strings, slot indices and
 sequences of method calls. Missing slots read as empty lists. No theorem
-uses the empty module's `decide` implementation. Linking an arbitrary
-generated match to those methods still belongs to the backend boundary.
+uses the empty module's `decide` implementation. [Runtime](IAP/Runtime.lean) connects the
+parsed match to those methods in the source interpreter.
 
 [Reader/FunsExternal.lean](Reader/FunsExternal.lean) supplies executable
 models for the three external Rust library operations. It compares valid
@@ -74,8 +87,9 @@ models, Charon and Aeneas extraction, the correspondence between
 Nix evaluation and the typed input conversion, and the small `String`
 adapter for UTF-8 iteration, equality, scalar values, appends, decimal
 formatting and Unicode escapes. It assumes the build passes the original
-inputs and writes the returned source unchanged. The live snapshot reader,
-rustc and LLVM remain outside the proof. Resource exhaustion and OIDC
+inputs and writes the returned source unchanged. Constructing the live session,
+compiling the emitted code and running it in the daemon remain outside
+the proof. Resource exhaustion and OIDC
 protocol validation are outside this model.
 
 ## Routing
@@ -98,10 +112,10 @@ length adapters. Bodies and template plans enter as raw fragments.
 files and local fragment obligations. Its `compiler` theorem quantifies
 over every accepted configuration. The independent `Backend` contract
 connects parsed modules to the Rust decoder. It is a premise alongside
-`RustMatch` for IAP. Proving `Generated` for the production driver still
-requires a concrete fragment reader, metadata correspondence, closed
-plans and a derivation of the local builder facts for each host. Rust
-compilation alone cannot establish those obligations.
+`RustMatch` for IAP. [FilesProof](FilesProof.lean) supplies the fragment
+readers. [Producer](Producer.lean) derives the stream and plan syntax
+from site metadata and local builder evidence. Obtaining that evidence
+from all successful host compilations remains open.
 
 ### Priority and exclusions
 
@@ -116,8 +130,8 @@ rules, with the original route ID breaking ties.
 [RankProof](RankProof.lean) computes the permutation using a stable sort of
 the original IDs. It derives coverage, the tie order and consecutive
 owner ranks from that sort and the size of the actual predicate slice.
-The remaining correspondence is that Rust's `sort_by_key` with the same
-encoded lengths produces these rows with their original IDs.
+[KeyProof](KeyProof.lean) derives this order from the actual Rust keys
+and the standard sorted-permutation contract.
 
 The scan theorem's `Frontier` premise requires the acceptance and exclusion marks to give the right
 eligibility bit through the first eligible rule. A pruned subset may have
@@ -228,7 +242,8 @@ allocator and terminal label writes. A rule allocates all its vertices
 before assigning the accept and marker labels. The endpoint IDs must be
 fresh for this rule and strictly increasing in allocation order. Together
 with successful Rust indexing, these facts exclude duplicate writes.
-The outer builder still supplies the call sequence and rank layout.
+The outer builder supplies the call sequence and the standard sort
+contract. [KeyProof](KeyProof.lean) derives the rank order.
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
 [Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction
@@ -351,9 +366,10 @@ pattern and exclusion.
 [Frontend.assemble](RouteProof.lean) combines both projections of the
 rule builder. [RoleProof](RoleProof.lean) derives the pruning conditions
 from owner agreement, terminal loops and the permitted incoming edges
-of an anchored exclusion. The constructor still takes the local role
-layout, the two call traces, the predicate array and the subset builder
-observations. It does not extract the outer Rust driver.
+of an anchored exclusion. [TerminalProof](TerminalProof.lean) obtains
+the loops from endpoint allocation and label writes. The constructor
+still takes the owner and exclusion edge constraints, the two call
+traces, the predicate array and the subset builder observations. It does not extract the outer Rust driver.
 
 [SequenceProof](SequenceProof.lean) connects two further Rust loops to
 the same trace. A literal and a concatenation both allocate a private
@@ -530,8 +546,9 @@ standard library partition contract, agreement of the dense comparison
 with the NFA lookup, and coverage of every visited instruction by these
 tests remain separate obligations.
 
-This covers the materialized graph before register optimizations. The
-connection to the final emitted Rust selectors remains open.
+This covers the materialized graph before register optimizations.
+[SelectorText.built](SelectorText.lean) composes it with reductions,
+backend layout and emission under the corresponding construction traces.
 
 ### Changes of register layout
 
@@ -570,8 +587,9 @@ to the same ordered writes and their effect on the old bank. `finish`
 proves the exact EOF expression for every even-length operand list,
 including absent endpoints, the missing route and the full path length.
 The proof trusts string appends and unsigned decimal formatting. The
-callback adapter, surrounding tuple syntax, control flow, physical bounds
-and the implementation of `Spans::new` remain separate obligations.
+[branch printer](FrameProof.lean) and [finite execution](FiniteProof.lean)
+cover the enclosing syntax, transfers and register bounds. The concrete
+implementation of `Spans::new` remains outside this proof.
 
 ### Composing register optimizations
 
@@ -610,8 +628,9 @@ destination, including on an edge into a terminal block. `emitted` ties
 the ordered writes to the tuple fragments printed by the Rust callback.
 
 The proof quantifies over arbitrary partitions with local `Layout`
-evidence. It does not yet derive that evidence from the emitted branches
-or packed bytes. No assumption about the complete run is needed.
+evidence. [PackedRows](PackedRows.lean) derives the table handoffs from
+checked rows. The partition itself must still relate each location to
+the reduced graph. No assumption about the complete run is needed.
 
 [`PackedProof`](PackedProof.lean) models the suffix loop over a byte array.
 A little-endian cell recovers the address and operation when both fit.
@@ -641,9 +660,9 @@ and the eight-byte limit. It models leading zeros, ceiling division and
 rounding to a power of two mathematically. The standard library calls and
 the construction of the word list remain outside extraction.
 
-These are semantics of decoded instructions. Establishing the layout
-obligations from the Rust builders, machine integer bounds, and the actual
-printing of match arms and cell reads remains separate work.
+[PackedWriter](PackedWriter.lean) and [Readback](Readback.lean) connect
+the emitted dispatch and cell reads to those instructions. The remaining
+obligations include the target layout and bounds on address arithmetic.
 
 ## Plain selectors and the request boundary
 
@@ -662,10 +681,9 @@ successful calls for any budget implementation. [`LiveSetProof`](LiveSetProof.le
 lifts this to an arbitrary sequence of distinct IDs from empty lists and
 derives `NoTags` when the root list is empty. The other fast path
 establishes it from empty capture requests on all rules, without running
-the traversal. The caller must still supply
-the predecessor edges, coverage of capture-using EOF seeds and the call
-sequence. Initializing the graph and choosing those jobs remain outside
-the extracted loop.
+the traversal. [ReverseProof](ReverseProof.lean) and the schedule proof
+derive edge and seed coverage from one scan and an ordered sequence of
+jobs. The host compiler must supply those enumerations.
 
 [`PlainEmitProof`](PlainEmitProof.lean) models native blocks, direct
 returns and table rows. A tagged table destination can terminate before
@@ -765,7 +783,8 @@ handoffs. A jump must resolve to a branch, including on empty input.
 `simulate` proves agreement with the logical program for every byte
 sequence given the block and label correspondence. `DecisionProof`
 accepts this syntax without inventing labels for inlined states.
-Source recovery and the correspondence remain separate obligations.
+[PlainText](PlainText.lean) recovers this syntax and
+[OuterProof](OuterProof.lean) derives the correspondence from renderer calls.
 
 [PlainText](PlainText.lean) provides the same reader for plain table,
 native and mixed output. [BindProof](BindProof.lean) tracks each jump
@@ -878,8 +897,9 @@ its first character. `selection` proves that a body with an `Emitted`
 derivation computes the reference selection on every canonical path.
 `compiler` composes it with the module and policy theorems. The remaining
 frontend obligation includes producing the traces for every accepted
-build, including the targets of tagged jumps. Metadata, plan
-syntax and Rust backend interpretation remain explicit interfaces.
+build, including the targets of tagged jumps. [PlanText](PlanText.lean) handles
+the serialized plans. Site metadata and Rust backend interpretation
+remain explicit interfaces.
 
 [RegisterProof](RegisterProof.lean) discharges register bounds on
 every executed native branch and packed suffix. It derives sorted,
@@ -897,10 +917,9 @@ premises. Offsets are mathematical naturals.
 [GraphProof](GraphProof.lean) connects the post-reduction Rust
 `graph::check` to `TDFA.wellFormed`. Induction covers the rows,
 all 94 outgoing edges per row, and every operand. It also recovers
-valid destination indices and the expected capture arity. The two
-callback contracts identify successful reads of the program pool
-and capture plans. The frontend now supplies the check trace and
-the maximum row width instead of assuming a valid optimized graph.
+valid destination indices and the expected capture arity. [GraphInput](GraphInput.lean) supplies the two callbacks on
+dereferenced program slices and the same plan table used by liveness.
+The frontend supplies the check trace and the maximum row width.
 
 [FrameProof](FrameProof.lean) proves the literal syntax emitted by
 the extracted tagged native writer. The return and byte-test cases
@@ -949,6 +968,142 @@ the number of slots, the complete plan syntax and the end of input.
 `ModuleText.roundtrip` recovers the indexed selectors without receiving
 any host count, byte ranges or declaration as input. This theorem checks
 plan framing. It does not assert that a replacement uses the right groups.
+
+[FilesProof](FilesProof.lean) instantiates the decision interpreter with
+the UTF-8 readers for both generated modules. Only the site data reader
+remains a parameter. `domain` proves that retaining the source files
+preserves exactly the successful Rust builds. `source` proves the three
+observations of `CodegenCorrect` for those files under `Lowering`, which
+still requires pattern definitions, metadata agreement and producer
+traces for all successful builds. No request result appears in that premise.
+`compiler` additionally needs `Implements` to transfer defined source
+observations to a running binary. Neither rustc nor the runtime is verified.
+
+[StreamProof](StreamProof.lean) extracts the production host loop in
+`selectors::stream`. Induction over the remaining slice proves the order,
+host numbers and two-buffer call sequence for every successful run,
+including the empty input. [StreamLink](StreamLink.lean) feeds that sequence
+to the source theorem. The caller now supplies one stream invocation,
+a local compilation contract for each host and the final write. The
+optional range observer may carry state but cannot replace either buffer.
+
+[Readback](Readback.lean) extracts the per-row Rust checker. The
+[packed layout](PackedRows.lean) derives the byte and EOF clauses of
+`Packing` from the checked rows, including transitions to terminal
+locations. The remaining inputs describe the class slice, graph edge
+callback, emitted operations, finish numbering and a zero-extended
+little-endian chunk with representable fields. `CellsProof.unpack`
+connects the Rust bit operations to the source decoder.
+
+[Runtime.accepted](IAP/Runtime.lean) runs the parsed policy tokens
+against the extracted `Snapshot` methods. Every successful modeled build
+yields representable arguments for every test, including skipped operands.
+Results of the Rust calls determine which tests execute next. The theorem
+proves the decision and ordered read trace for every pair of Rust indices
+and every snapshot. `Runtime.claims` relates that execution to the named
+policy for any snapshot satisfying the claim extraction contract. The
+control-token interpreter models Rust short-circuiting. It does not
+extract the compiled machine code or verify session construction.
+
+The cursor, EOF boundary and register contents in `FiniteProof` now
+have a finite unsigned range. Each consumed byte advances the cursor
+with overflow checking. An early return and a packed handoff both keep
+the original end offset. The source interpreter uses the smallest upper
+bound that represents the full length plus one, keeping the specification
+total on arbitrary finite paths. `FiniteProof.usize` proves identical
+raw outputs with the target `usize` bound for paths up to half its maximum
+value, the size limit for a Rust byte slice. Table address arithmetic is
+separate from this offset result.
+
+[ReaderDecision](ReaderDecision.lean) uses those calls on the selected
+route. `ReaderIds.native` obtains machine-sized policy and client IDs from
+the original declarations even in the presence of forward-auth gaps.
+`ReaderDecision.request` proves agreement for any Rust input representing
+the request context. [SessionInput](SessionInput.lean) constructs one
+such representation from every context whose subject and slot vectors
+fit the modeled slice sizes. Guards, external decisions and the contents
+of an authenticated session are inputs. Session validation and the HTTP
+effects of an allowed action are outside this theorem.
+
+[Producer](Producer.lean) runs the extracted stream, table borrowing
+and module finish as the selector producer inside the accepted build.
+`Producer.trace` obtains the ordered calls, complete file and validity
+of every pattern from successful execution and `Local`. This premise
+still requires the typed site adapter and the host compiler contract
+for every successful callback. `Producer.requests` uses the extracted
+session readers. `Producer.universal` separately exposes Nix projection
+and backend assumptions when stating the goal for compiled programs.
+
+## Route ordering
+
+[KeyProof](KeyProof.lean) follows the extracted Rust `priority::key` loop
+over the original bytes. Every successful prefix key has exactly the
+length of the percent-encoded literal. The final key field is the original
+declaration index, so even an unstable sort preserves declaration order
+within each tie. Given the standard sort contract (ordered permutation),
+`KeyProof.order` identifies the resulting indices with the stable reference
+order in [RankProof](RankProof.lean). `RouteProof.Frontend` uses this
+derivation for predicate rows. The surrounding iterator and standard
+library sort implementation are outside extraction.
+
+## Recognition evidence shared by both backends
+
+Both `PlainEmitProof.Build` and `TaggedProof.Build` now consume
+[RouteProof.Construction](RouteProof.lean). It reconstructs the language
+and owner layout from graph construction and label writes, and interprets
+the standard library binary search as membership in the sorted EOF queue.
+[TerminalProof](TerminalProof.lean) proves that every accept and marker
+label has a full byte self-loop. The proof follows the graph extensions
+for literal, pattern and exclusion predicates and the recorded label
+writes. The remaining role constraints are edge ownership and the shapes
+of edges entering exclusions.
+
+## Reverse reachability inputs
+
+[ReverseProof](ReverseProof.lean) extracts [live::index](../../gate-codegen/src/tagged/live.rs).
+A successful call adds the current row to the predecessor sets of exactly
+the selected destinations and to the seed set of its winner, if any. The outer enumeration supplies
+a call per row and the standard membership contract of sorting and
+deduplicating its graphic destinations. From these operations Lean
+derives coverage of every graphic edge and every winning row.
+
+[Schedule](LiveSetProof.lean) follows the enumeration of seed lists.
+Skipping an unused plan consumes its index. Each propagated job therefore
+has a fresh ID and the seeds for that ID. Both the plain dead-root path
+and the tagged tracker proof use this derivation. The outer Rust driver
+must still establish the scan and schedule, including that a request for
+captures enables its job.
+
+## Sharing capture plans
+
+[PlanGroups](PlanGroups.lean) proves that the extracted whole-table
+test and per-job test agree on which routes request captures. A plan
+containing only literal pieces needs no tracker. A capture-using plan
+can still use the plain backend when no such rule can win from the root.
+[SelectorText.plans](SelectorText.lean) ties both backends to the same
+Rust table passed to the plan writer and recovers its serialized pieces.
+This removes the separate plan grammar premise in `Producer.Compiled`.
+The input contract requires the table length and requested group numbers
+to agree with the route declarations. Resolving names in the replacement
+text and applying the expansion to an action remain outside the proof.
+
+## Reading graph check inputs
+
+[GraphInput](GraphInput.lean) interprets the two closures of
+`Graph::check` as checked slice reads. The operation pool contains the
+dereferenced slices, and the plan table is the same table that supplies
+liveness and the emitted plan pieces. Thus the checked arity of a winner
+is its actual group count. The correspondence of the Rust closures and
+Arc dereferences with these adapters is trusted.
+
+## Combined request with machine-sized capture offsets
+
+[MachineRequest.requests](MachineRequest.lean) uses the target `usize`
+bound for the tagged register file and cursor. The same request consults
+the decoded host and the extracted snapshot methods. This specialization
+requires the canonical byte slice and session inputs to fit. An invalid
+raw path never needs a selector buffer. These bounds do not restrict
+which configurations the compiler theorem quantifies over.
 
 ## Replay the generator proofs
 

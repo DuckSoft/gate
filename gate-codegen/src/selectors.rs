@@ -133,3 +133,21 @@ pub(crate) fn plain_table(
 ",
     );
 }
+
+/// Keep numbering, dispatch and optional dump ranges in host order.
+/// Only one compiled host body needs to be retained at a time.
+pub fn stream<H, W: Writer>(
+    hosts: &[H],
+    source: &mut W,
+    table: &mut W,
+    compile: impl Fn(usize, &H) -> (bool, String, String),
+    mut record: impl FnMut(bool, usize, usize),
+) {
+    let mut i = 0;
+    while i < hosts.len() {
+        let (tagged, body, plans) = compile(i, &hosts[i]);
+        let (start, end) = append(source, table, i, tagged, body.as_str(), plans.as_str());
+        record(tagged, start, end);
+        i += 1;
+    }
+}

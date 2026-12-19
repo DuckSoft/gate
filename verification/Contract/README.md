@@ -150,61 +150,84 @@ It makes no prediction about timing or memory accesses after optimization.
 [The extraction notes](../aeneas/README.md) describe the trusted
 standard-library operations and build glue.
 
-The TDFA proof extracts [the loop](../../gate-codegen/src/tagged/moves.rs)
-that chooses which assignments both Rust backends emit. It records the
-calls to the writer and interprets them as a simultaneous assignment.
-The separate render proof covers the tuple fragments. The physical
-register array and bounded position arithmetic remain open.
+[Runtime.accepted](../aeneas/IAP/Runtime.lean) connects that read trace
+to the actual extracted `Snapshot` methods. It quantifies over all Rust
+policy and client indices and all modeled snapshots. `Runtime.claims`
+relates the result to named claims when the session represents the
+specified subject and documents. Neither theorem needs routing traces.
 
 ## Joining the two selector backends
 
-[`DecisionProof.compiler`](../aeneas/DecisionProof.lean) reduces
-`CodegenCorrect` to `RustMatch` and a lowering obligation for **every**
-successful build. For each host, the builder must supply the following.
+The main entry point is [Producer](../aeneas/Producer.lean).
+The quantified implication has the following shape.
 
-- A definition for every source pattern and its requested captures.
-- A [plain](../aeneas/PlainEmitProof.lean) or
-  [tagged](../aeneas/NativeProof.lean) selector with its local graph,
-  optimization and emission invariants.
-- The access index and action for each route, and the provider and schema
-  for each native policy, in the original declaration order.
+```text
+Nix exports satisfy NixValid
+  + the site adapter and host compiler satisfy Local
+  + compiled execution satisfies Implements
+  → every successful build preserves every required observation
+```
 
-[Metadata.decode_render](Metadata.lean) proves that reading the generated
-indices gives the specified bindings for every valid input. It includes
-inherited access, public routes, external policies interleaved with native
-ones, and provider schema lookup. The remaining table obligation concerns
-the ordered lists emitted by Nix and read from the program. It does not
-assume the result of resolving any request.
+These premises apply uniformly across configurations. In particular,
+`Local.host` concerns the inputs and outputs of one compiler callback.
+It quantifies over neither requests nor expected winners. It must account
+for patterns on *every* route, including unreachable routes.
 
-The conclusion quantifies over all paths and contexts. It includes
-the selector even when access is denied, as well as the final decision
-on raw input. No example configuration or expected decision is supplied.
-The lowering obligation still needs a proof from the real generator.
-The decoder also needs a link to execution of the emitted Rust.
+| Theorem | What it establishes |
+| --- | --- |
+| [Producer.trace](../aeneas/Producer.lean) | A successful extracted stream and the local obligations determine all ordered host calls, the complete selector module and pattern coverage. |
+| [FilesProof.domain](../aeneas/FilesProof.lean) | Retaining the exact files for interpretation accepts exactly the original successful builds. Failure to read an emitted file cannot silently discard a configuration. |
+| [Producer.source](../aeneas/Producer.lean) | Given `Local`, interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
+| [Producer.requests](../aeneas/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
+| [Producer.universal](../aeneas/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
+
+[Metadata.decode_render](Metadata.lean) resolves inherited access, public
+routes, interleaved external policies and provider schemas. The
+[selector reader](../aeneas/ModuleText.lean) parses the complete module,
+including the host dispatch indices and plan literals. Only the
+`site.rs` metadata reader is supplied as a parameter.
+
+[MachineRequest.requests](../aeneas/MachineRequest.lean) specializes the
+request result to machine-sized capture offsets, provided a successful
+canonicalization fits a Rust slice. It uses the extracted snapshot
+methods. This is a source-level result. The compiled-program theorem
+separately requires `Implements` for the three observations.
+
+The [plain](../aeneas/PlainEmitProof.lean) and
+[tagged](../aeneas/TaggedProof.lean) builders share
+[recognition evidence](../aeneas/RouteProof.lean). Both native branches
+and packed handoffs have source readers. [FiniteProof](../aeneas/FiniteProof.lean)
+bounds the tagged register bank and cursor, including the original EOF
+offset after an early return. Its `usize` theorem specializes to paths
+that fit a Rust slice.
 
 ## Remaining proof work
 
-1. Fix the Nix projection and prove that exports satisfy `NixValid`.
-   Fix the independent regex and replacement semantics and show that
-   they cover every successful build, including unused patterns.
-2. Relate the real Nix renderer and host build glue to the typed IAP
-   projection and the string adapter. Discharge `RustMatch` for the
-   generated subset and the live claim reader, or explicitly trust that
-   backend when applying the execution theorem.
-3. Prove that raw DFA construction supplies the per-rule languages,
-   local edge constraints, node layout and blank activity buffers required by
-   `RouteProof.Boundary`. Show that the collected masks cover the graph
-   and that subset interning implements the local cell construction.
-   Supply predecessor and seed coverage for the [extracted backward
-   propagation](../aeneas/LiveSetProof.lean). Relate the Rust priority stack,
-   interval grouping
-   and row interning to the implicit tagged machine. Link the optimization
-   checks and native, packed and mixed emitters to that machine. The
-   [per-machine checker](../TDFA/README.md) is a separate diagnostic.
-4. Connect the files to actual Rust execution, including integer widths,
-   host and action bindings, claim readers and denial behavior. Bind the
-   abstract frontend, generator and execution parameters to the actual
-   implementations. Keep trusted compiler and extraction tools explicit.
+1. **Nix export and site metadata.** Show that the actual module and
+   renderer produce the typed projection, ordered declarations and
+   `site.rs` tables used by the model. Establish that the build script
+   passes those inputs unchanged to the extracted functions.
+2. **Pattern and template lowering.** Fix the independent interpretation
+   of regex and replacement text. Relate the Rust HIR, numbered search
+   instructions, recognition graph and requested group indices to it.
+   The source proof checks serialized template pieces. Applying a
+   replacement to an HTTP action is outside the decision contract.
+3. **Host compiler.** Derive the local construction traces from the
+   remaining Rust driver code. Examples include trie and subset map
+   operations, graph ownership and exclusion edges, tracker layout,
+   register optimization steps, and the choice of emitted jump targets.
+   The [reverse index](../aeneas/ReverseProof.lean) and
+   [job schedule](../aeneas/LiveSetProof.lean) derive predecessor and seed
+   coverage from the corresponding row and plan enumerations.
+4. **Target execution.** [FilesProof.Implements](../aeneas/FilesProof.lean)
+   requires agreement with the source readers wherever they return an
+   observation. It mentions no source configuration or expected decision.
+   The production link includes the Rust subset, address arithmetic,
+   span construction and daemon dispatch. Extraction and library models,
+   rustc and LLVM must be accounted for explicitly.
+
+The universal claim is conditional on these obligations. No property of
+a particular production site can discharge them for all configurations.
 
 ## Manual replay
 

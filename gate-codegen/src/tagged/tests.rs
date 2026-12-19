@@ -286,6 +286,32 @@ fn equal_route_successors_can_have_different_captures() {
 }
 
 #[test]
+fn skipped_plans_preserve_route_ids_and_capture_slots() {
+    let rules = [
+        pattern("^/n$"),
+        pattern("^/(x)$"),
+        pattern("^/(a)(?P<last>b)$"),
+        pattern("^/(ab)$"),
+    ];
+    let templates = [None, Some("$$1"), Some("$last$1$2"), Some("$1")];
+    let plans = template::compile(&rules, &templates).unwrap();
+    assert_eq!(plans[2].as_ref().unwrap().groups, [2, 1]);
+    let dfa = routes(&rules).unwrap();
+    let mut budget = Budget::new();
+    let raw = build::machine(&dfa, &rules, &plans, &mut budget)
+        .unwrap()
+        .unwrap();
+    let check = |graph: &Graph| {
+        assert_eq!(run(graph, "/n"), Some((0, vec![])));
+        assert_eq!(run(graph, "/x"), Some((1, vec![])));
+        // Registers store byte offsets plus one. The last rule is shadowed.
+        assert_eq!(run(graph, "/ab"), Some((2, vec![3, 4, 2, 3])));
+    };
+    check(&raw.graph);
+    check(&reduce::reduce(raw, &mut budget).unwrap());
+}
+
+#[test]
 fn replacement_only_or_unreachable_keeps_plain_body() {
     let rules = [pattern(".*"), pattern("^/(a)$")];
     let c = compile_host(&rules, &[Some("$$1$no"), Some("$1")], &[]).unwrap();
