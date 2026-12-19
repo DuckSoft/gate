@@ -460,8 +460,7 @@ impl Gateway {
         let (pool, transform) = match &r.action {
             Action::Metrics(view) => return crate::metrics::serve(s, view, r.res_headers).await,
             Action::File(file) => {
-                let relative = caps.expand(file.relative);
-                return self.rules.file(s, file, r.res_headers, relative).await;
+                return self.rules.file(s, file, r, &caps).await;
             }
             Action::Redirect {
                 origin,

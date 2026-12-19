@@ -23,6 +23,17 @@ let
         } // host;
       };
     }).config.system.build.gate;
+  assets = root: fallback: import ../nix/assets.nix {
+    inherit lib pkgs;
+    file = { inherit root fallback; encodings = [ ]; };
+  };
+  symlinkTree = pkgs.runCommand "gate-linked-assets" { } ''
+    mkdir -p "$out"
+    ln -s index.html "$out/linked.html"
+  '';
+  linked = pkgs.testers.testBuildFailure (assets symlinkTree null).directory;
+  missing = pkgs.testers.testBuildFailure
+    (assets (pkgs.writeTextDir "index.html" "hello") "missing.html").manifest;
   wordBoundary = pkgs.testers.testBuildFailure (configured {
     patterns = [
       {
@@ -33,6 +44,8 @@ let
   });
 in
 pkgs.runCommand "gate-build-failure" { } ''
+  grep -F 'Unsupported file or symlink' ${linked}/testBuildFailure.log
+  grep -F 'must be an HTML asset' ${missing}/testBuildFailure.log
   log=${wordBoundary}/testBuildFailure.log
   grep -F 'Gate cannot compile the routes of virtual host "words.test"' "$log"
   grep -F 'word boundary' "$log"

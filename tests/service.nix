@@ -1,4 +1,11 @@
 { pkgs, module }:
+let
+  frontend = pkgs.runCommand "gate-frontend" { } ''
+    mkdir -p "$out/sub"
+    printf 'gate%.0s' {1..2000} > "$out/index.html"
+    echo 'hello' > "$out/sub/hello world.js"
+  '';
+in
 pkgs.testers.runNixOSTest {
   name = "gate-service";
   nodes.edge = { lib, ... }: {
@@ -16,6 +23,7 @@ pkgs.testers.runNixOSTest {
       listeners.test = {
         addresses = [ "127.0.0.1" ];
         port = 8099;
+        compressionLevel = 5;
         protocol = "http";
       };
       listeners.other = {
@@ -48,6 +56,21 @@ pkgs.testers.runNixOSTest {
         access = "public";
         # Neither /ap nor /ap/... needs a corresponding literal location.
         routing.tablePrefixes = [ "/docs/special" "/ap" "/docs" ];
+        locations."/pub".file = {
+          root = frontend;
+          encodings = [ "br" "gzip" "zstd" ];
+          fallback = "index.html";
+        };
+        locations."/start" = {
+          match = "exact";
+          file.root = frontend;
+        };
+        locations."/one".file.root = pkgs.writeText "example.txt" "hello";
+        locations."/template".file = { root = frontend; relative = "index.html"; };
+        locations."/private" = {
+          clientNetworks = [ "192.0.2.0/24" ];
+          file.root = frontend;
+        };
         locations."/metrics".metrics = { };
         locations."/detail".metrics.inheritDefaults = false;
         locations."/subset".metrics = {
@@ -134,6 +157,8 @@ pkgs.testers.runNixOSTest {
     edge.wait_for_open_port(8100)
     with subtest("idle HTTP/1 clients release descriptors and active connections renew"):
         edge.succeed(f"${pkgs.python3}/bin/python ${./keepalive.py} {pid}", timeout=30)
+    with subtest("immutable assets on a compression-enabled listener"):
+        edge.succeed("${pkgs.python3}/bin/python ${./assets.py}")
     base = "curl -sS --resolve edge.test:8099:127.0.0.1 http://edge.test:8099"
     assert edge.succeed(base + "/") == "from backend"
     assert edge.succeed(base + "/caf%C3%A9") == "from backend"

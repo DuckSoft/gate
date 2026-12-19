@@ -50,7 +50,7 @@ user/group and defines `gate.service`:
   `CAP_NET_BIND_SERVICE` (both bounding and ambient). Otherwise the capability
   set is empty.
 - `SupplementaryGroups` automatically includes `services.gate.supplementaryGroups`,
-  ACME certificate groups for `useACMEHost`, and `readGroup` for `tls.files`.
+  ACME certificate groups for `enableACME` or `useACMEHost`, and `readGroup` for `tls.files`.
 - `LoadCredential` mounts `oidc-<name>` and `signed-<name>` secrets under
   `$CREDENTIALS_DIRECTORY` without exposing them in the Nix store.
 

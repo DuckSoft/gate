@@ -56,8 +56,13 @@ generation.
   experimental HTTP/3. Bind listeners strictly to Tailscale, Nebula, Yggdrasil,
   or any Linux interface via `SO_BINDTODEVICE`.
 - **Zero-restart TLS.** Terminates TLS with `rustls` (`aws-lc-rs`) using NixOS
-  ACME, `tailscale cert`, or manual PEM files, hot-reloading renewals without
-  dropping connections.
+  ACME (HTTP-01 or DNS-01), `tailscale cert`, or manual PEM files. Gate reloads
+  renewed certificates without dropping connections.
+- **Static files.** Point [`file.root`](https://peigongdsd.github.io/gate/reference/virtual-hosts/actions/#serving-files)
+  at a Nix-built site. Gate prepares Brotli and gzip variants and their ETags
+  at build time.
+- **Prometheus metrics.** Add [a metrics location](https://peigongdsd.github.io/gate/reference/virtual-hosts/locations/#prometheus-metrics)
+  to a loopback or protected host. Choose which sites and measurements to expose.
 - **Built-in access control.** Native OIDC with typed claims, local `redb`
   sessions, and shared callbacks; `forwardAuth` delegation (e.g. OAuth2 Proxy);
   and Nginx-compatible signed download links.

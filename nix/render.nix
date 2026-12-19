@@ -151,7 +151,16 @@ let
       "Action::File(${
         struct "FileAction" {
           root = quote r.file.root;
-          relative = quote r.file.relative;
+          relative = quote (lib.defaultTo "" r.file.relative);
+          bundle = if !routes.stored r.file.root then "None" else
+            let prepared = import ./assets.nix { inherit pkgs lib; file = r.file; };
+            in "Some(" + struct "Bundle" {
+              directory = quote (toString prepared.directory);
+              manifest = "include_bytes!(" + quote (toString prepared.manifest) + ")";
+              mount = if r.file.relative == null then "Some(encoded_len(${quote path}))" else "None";
+              index = optionalString r.file.index;
+              fallback = optionalString r.file.fallback;
+            } + ")";
           download_name = optionalString r.file.downloadNameParameter;
         }
       })";

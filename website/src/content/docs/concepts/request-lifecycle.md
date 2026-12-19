@@ -17,6 +17,7 @@ Client connection (TCP/TLS or QUIC/UDP)
   ▼
 Request binding (authority, SNI/port match, path canonicalization)
   │
+  ├─► HTTP-01 on a configured port 80 host          ──► Challenge response
   ├─► Host redirect (HTTP→HTTPS or alias→canonical) ──► 301/302/307/308 or 403
   ├─► Shared OIDC callback path                     ──► 303 handoff / 401 / 503
   ├─► Built-in /_gate/oidc/* endpoints              ──► start / callback / logout
@@ -32,7 +33,7 @@ Authorization (public, native OIDC, or forwardAuth) ──► 302 login / 401 / 
   │
   ▼
 Action dispatch
-  ├─► file / redirect / returnStatus                ──► Local response
+  ├─► file / metrics / redirect / returnStatus      ──► Local response
   └─► proxyTo ──► Upstream peer + header filtering  ──► Backend ──► Response filtering
   │
   ▼
@@ -80,6 +81,11 @@ virtual host:
 4. **Canonical path.** Gate validates and normalizes the request path (rejecting
    `//`, `.`, `..`, `\`, control characters, and encoded `%25`, `%2F`, `%5C`).
    Malformed paths fail with `400`. The raw query string is kept separate.
+
+When [NixOS ACME uses HTTP-01](/gate/reference/virtual-hosts/tls/), Gate
+answers GET and HEAD requests for challenge tokens under
+`/.well-known/acme-challenge/` on port 80 for the declared host and aliases.
+This happens before redirects so the CA can validate the first certificate.
 
 If the request arrived on an HTTP listener for a host with `forceSSL = true`, or
 used a `serverAliases` name instead of the canonical hostname, Gate redirects to
@@ -146,9 +152,11 @@ authorization](/gate/concepts/iap/authentication-and-authorization/).
 
 Gate executes the route's single action:
 
-- **`file`**: serves a regular file beneath `root` using Linux `openat2`
-  (`RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS`), with strong ETags, `If-None-Match`
-  (`304`), single-range `Range`/`If-Range` (`206`/`416`), and 64 KiB streaming.
+- **[`file`](/gate/reference/virtual-hosts/actions/#serving-files)** selects a
+  representation from the store manifest or opens a runtime file with `openat2`.
+  Gate checks the ETag and byte range before streaming the response.
+- **[`metrics`](/gate/reference/virtual-hosts/locations/#prometheus-metrics)**
+  reads the selected counters and histograms and returns Prometheus text.
 - **`redirect`**: expands any captures and `{path}`, validates the target, and
   replies with the configured 3xx status and `Location`.
 - **`returnStatus`**: replies immediately with the configured status code.

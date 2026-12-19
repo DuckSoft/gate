@@ -17,7 +17,7 @@ automatically.
    ```
    Confirm all static checks (`fmt`, `clippy`, `options`, `docs`, `examples`,
    `claims-example`, `render`, `build-failure`) and all KVM VM tests
-   (`service`, `login`, `kanidm`, `keycloak`, `tailscale`, `dns01`) pass.
+   (`service`, `login`, `kanidm`, `keycloak`, `tailscale`, `dns01`, `http01`) pass.
 3. **Run benchmarks:** execute `bash tests/benchmark.sh` and compare against
    the previous release baseline to rule out unexpected CPU, latency, or memory
    regressions.

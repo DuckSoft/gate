@@ -208,6 +208,13 @@ let
   };
   customized = (evaluate overrides).config.system.build.gateSource;
   invalid = [
+    { services.gate.virtualHosts."render.test".locations."/a".file.root = "/srv/assets"; }
+    { services.gate.virtualHosts."render.test".locations."/a".file.root = "/nix/store/untracked"; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; index = "../up"; }; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; encodings = [ "br" "br" ]; }; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; relative = "a"; fallback = "index.html"; }; }
+    { services.gate.virtualHosts."render.test".locations."/a" = { file.root = asset; responseHeaders.ETag = "oops"; }; }
+    { services.gate.virtualHosts."render.test".patterns = [ { regex = "^/site"; file.root = asset; } ]; }
     { services.gate.listeners.edge.http1IdleTimeout = 60; }
     { services.gate.defaults.listener.http1IdleTimeout = "0s"; }
     { services.gate.upstreams.first.connectTimeout = "0.5s"; }

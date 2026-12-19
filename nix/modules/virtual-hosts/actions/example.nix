@@ -1,8 +1,14 @@
+{ pkgs, ... }:
+let
+  site = pkgs.writeTextDir "index.html" "<h1>Welcome</h1>";
+in
 {
   services.gate.virtualHosts.localhost.locations = {
     "/docs" = { proxyTo = "dashboard"; };
     "/ready" = { match = "exact"; returnStatus = 204; };
     "/legacy" = { redirect.target = "/docs"; };
+    "/app".file = { root = site; fallback = "index.html"; };
+    "/version".file.root = pkgs.writeText "version.txt" "1.0";
     "/manual" = { file = { root = "/srv/docs"; relative = "index.html"; }; };
   };
 }
