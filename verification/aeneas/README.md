@@ -176,9 +176,25 @@ No constraint is needed on lower-priority rules after that winner.
 Shared nodes agree throughout. In particular an unanchored search that
 restarts later cannot undo an earlier exclusion.
 
-The raw
-unpruned NFA still has to recognize each rule's language. The proof does
-not extract the Thompson builder or subset interning.
+### Literal routes and exclusions
+
+[TrieProof](TrieProof.lean) characterizes a node by its incoming edges
+in the unpruned graph. A start edge anchors the root. Each byte edge
+extends the matched key by one byte, and an unconditional link preserves
+it. Sharing outgoing branches does not change this result.
+
+An exact location reaches its terminal only at EOF. A prefix ending in
+a slash can enter its terminal immediately. Other prefixes require EOF
+or a following slash. In contrast, an escaped exclusion stays matched
+after any suffix, including a suffix starting inside a path segment.
+The empty exclusion can use a direct start edge.
+
+[LanguageProof](LanguageProof.lean) combines the main predicate with
+the exclusion markers. `Boundary.raw` derives eligibility using the
+ownership labels on those endpoints. The remaining language assumptions
+are the local incoming edges for literal paths and escaped exclusions,
+and agreement between the regex graph and ordered search for patterns.
+Establishing those facts from the Rust HIR builder remains open.
 
 ### Native byte patterns
 

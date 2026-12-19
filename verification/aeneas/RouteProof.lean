@@ -1,3 +1,4 @@
+import LanguageProof
 import EmitterProof
 import InternProof
 import TDFA.Selection
@@ -28,9 +29,7 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   finish : ∀ q, CloseRun graph (table.start q) true (table.active q) (terminal q)
   row : Fin n → priority.Predicate
   slot : Fin n → Usize
-  raw : ∀ path (h : Path.Canonical path) i, Routing.eligible rules path i ↔
-      let bits := (columns path h).map mask
-      wins view (image (eps graph bits.isEmpty true) (full graph bits)) (slot i)
+  language : ∀ i, LanguageProof.RuleLayout graph (row i) (rules i)
   marks : Fin size → Marks
   reads : ∀ q v, marks q v = true ↔ terminal q v
   accepts : ∀ i q, q = (row i).accept ↔ view.owner q = some (slot i) ∧ view.accept q
@@ -44,6 +43,30 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   indices : ids.map (fun i => (slot i).val) = List.range' 0 ids.length
 
 variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+
+theorem bytes_columns (h : Path.Canonical p) : TrieProof.bytes (columns p h) = p := by
+  simp [TrieProof.bytes,columns,Function.comp_def,TrieProof.char]
+
+theorem Boundary.raw (input : Boundary rules) (path : Path.Bytes)
+    (h : Path.Canonical path) (i : Fin n) :
+    Routing.eligible rules path i ↔
+      let bits := (columns path h).map mask
+      wins input.view (image (eps input.graph bits.isEmpty true) (full input.graph bits)) (input.slot i) := by
+  have eq := bytes_columns h
+  have main := LanguageProof.eligible_iff (input.language i) (p := columns path h) (eq.symm ▸ h)
+  rw [eq] at main
+  unfold Routing.eligible
+  rw [main]
+  simp only [wins,blocked,has,List.isEmpty_map,TrieProof.finalAt,input.excludes]
+  constructor
+  · rintro ⟨yes,no⟩
+    refine ⟨⟨_,yes,(input.accepts i _).mp rfl⟩,?_⟩
+    rintro ⟨v,mem,owner,tag⟩
+    exact no ⟨v,⟨owner,tag⟩,mem⟩
+  · rintro ⟨⟨v,mem,owner,tag⟩,no⟩
+    refine ⟨(input.accepts i v).mpr ⟨owner,tag⟩ ▸ mem,?_⟩
+    rintro ⟨q,label,mem⟩
+    exact no ⟨q,mem,label⟩
 
 private theorem visible_iff (input : Boundary rules) (stateId : Fin input.size) (i : Fin n) :
     visible (input.marks stateId) (input.row i) ↔ wins input.view (input.terminal stateId) (input.slot i) := by
@@ -120,5 +143,6 @@ theorem request (accepted : RustAccepted project (EmitterProof.build project env
 
 end GateStudy.RouteProof
 
+#print axioms GateStudy.RouteProof.Boundary.raw
 #print axioms GateStudy.RouteProof.selection
 #print axioms GateStudy.RouteProof.request
