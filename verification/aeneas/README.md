@@ -77,6 +77,23 @@ The latter requires the acceptance and exclusion marks to give the right
 eligibility bit through the first eligible rule. A pruned subset may have
 discarded the marks of lower-priority rules.
 
+### Pruning before subset interning
+
+[`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
+[Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction
+starts after the initial closure. Before a permanent winner, each rule
+either has the same nodes on both sides or is excluded on both sides.
+No constraint is needed on lower-priority rules after that winner.
+Shared nodes agree throughout. In particular an unanchored search that
+restarts later cannot undo an earlier exclusion.
+
+The model assumes the node ownership and flag summaries are accurate,
+byte steps preserve accept and exclusion markers, and anchored exclusions
+only advance from pending nodes or an existing marker. EOF closure may
+enable a main expression but cannot introduce a new exclusion. The raw
+unpruned NFA still has to recognize each rule's language. The proof does
+not extract the Thompson builder, the closure worklist or subset interning.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
@@ -88,16 +105,20 @@ and the formatting of the match expression are separate obligations.
 
 ### Control states
 
-The plain DFA minimizer, the prefix partition and the tagged control
-quotient use the same [Rust check](../../gate-codegen/src/simulation.rs).
+The plain DFA minimizer, prefix partition, projection of tagged rows to
+plain rows and tagged control quotient use the same
+[Rust check](../../gate-codegen/src/simulation.rs).
 It compares the initial state, the EOF action on every row and every
-transition under a supplied map. Tagged edges must also have the same
+transition under a supplied map. Projection observes only route winners,
+whereas the tagged quotient compares the whole EOF action and each edge's
 program ID. [`check_sound`](SimulationProof.lean) recovers the row and
 edge invariants from a successful return of that loop. `all_paths` proves
 that both machines produce the same sequence of edge labels and the same
 EOF output on every finite sequence of valid columns, including the empty
-sequence. The row accessors, byte-to-column mapping and shared program
-pool are the interface to the caller.
+sequence. `canonical` proves that every byte of a successfully normalized
+path fits the plain and tagged windows and round-trips through the column
+offset. The row accessors and shared program pool are the interface to the
+caller.
 
 ### Changes of register layout
 

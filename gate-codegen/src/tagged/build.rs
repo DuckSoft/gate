@@ -56,6 +56,24 @@ pub(super) struct Raw {
     pub route: Vec<usize>,
 }
 
+// Project away register programs only when comparing the route decision.
+// The tagged control quotient compares the full programs and EOF operands.
+impl crate::simulation::Compare<State> for Row {
+    const WIDTH: usize = WIDTH;
+
+    fn same_finish(&self, other: &State) -> bool {
+        self.finish.winner == other.winner
+    }
+
+    fn source(&self, column: usize) -> (usize, usize) {
+        (self.edges[column].to, 0)
+    }
+
+    fn target(other: &State, column: usize) -> (usize, usize) {
+        (other.next[FIRST + column], 0)
+    }
+}
+
 pub(super) fn machine(
     dfa: &[State],
     rules: &[Rule<'_>],
@@ -180,18 +198,16 @@ pub(super) fn machine(
         });
     }
     // Check the route projection, including all byte columns before grouping.
-    for (key, row) in keys.iter().zip(&rows) {
-        let plain = &dfa[key.q];
-        assert_eq!(row.finish.winner, plain.winner);
-        for (b, e) in row.edges.iter().enumerate() {
-            assert_eq!(keys[e.to].q, plain.next[b + FIRST]);
-        }
-    }
+    let route: Vec<_> = keys.iter().map(|key| key.q).collect();
+    assert!(
+        crate::simulation::check(&rows, dfa, &route),
+        "invalid projection from tagged to plain routes"
+    );
     Ok(Some(Raw {
         graph: Graph {
             rows,
             ops: programs.data,
         },
-        route: keys.iter().map(|key| key.q).collect(),
+        route,
     }))
 }

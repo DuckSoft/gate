@@ -5,6 +5,34 @@ use regex::Regex as Re;
 use std::{fmt::Write, fs, process::Command};
 
 #[test]
+fn route_projection_observes_only_winners_and_canonical_bytes() {
+    let mut tagged = Row {
+        count: 1,
+        finish: Finish {
+            winner: Some(3),
+            values: vec![Source::Old(0), Source::Boundary],
+        },
+        edges: [Edge::default(); WIDTH],
+    };
+    tagged.edges[0].op = 1;
+    let mut plain = State {
+        winner: Some(3),
+        next: [0; crate::ALPHABET],
+    };
+    let valid = |other| crate::simulation::check(std::slice::from_ref(&tagged), &[other], &[0]);
+    plain.next[FIRST - 1] = 1;
+    plain.next[FIRST + WIDTH] = 1;
+    assert!(valid(plain.clone()));
+    for k in [FIRST, FIRST + WIDTH - 1] {
+        let mut changed = plain.clone();
+        changed.next[k] = 1;
+        assert!(!valid(changed));
+    }
+    plain.winner = None;
+    assert!(!valid(plain));
+}
+
+#[test]
 fn quotient_observes_transfer_labels_and_eof_operands() {
     let row = Row {
         count: 1,

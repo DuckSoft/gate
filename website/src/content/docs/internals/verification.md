@@ -77,9 +77,11 @@ in the model, the printed program's decisions agree with the specification
 for every policy ID, provider ID and snapshot. This proof requires no
 configuration-specific certificate.
 
-For routing, Lean relates the EOF scan to the priority specification under
-the NFA marking invariant. It checks how native match arms combine adjacent
-bytes into ranges. Lean also checks the Rust loops that validate changes of control
+For routing, Lean relates the EOF scan to the priority specification and
+proves when pruning a partial match preserves the winner. This depends on
+the unpruned NFA recognizing each rule. It checks how native match arms
+combine adjacent bytes into ranges and how tagged states project to the
+plain DFA. Lean also checks the Rust loops that validate changes of control
 state and register layout, and the parallel assignments shared by both
 TDFA backends. A successful control-map check preserves the sequence of
 register program IDs and the final output on every path. When registers

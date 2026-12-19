@@ -104,6 +104,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`check_sound` and `all_paths`](../aeneas/SimulationProof.lean) | Every successful Rust control-map check preserves the edge-label trace and EOF output on every path of valid columns. |
 | [`projection_correct` and `finish_correct`](../aeneas/ProjectionProof.lean) | Every checked change of register layout preserves related banks through a transfer and gives equal results on all renamed EOF reads along checked paths. |
 | [`scan_correct` and `winner_correct`](../aeneas/PriorityProof.lean) | The Rust EOF scan returns the minimum-rank eligible rule given the stable permutation, original IDs and the NFA marks up to the first eligible rule. |
+| [`invariant` and `pruned_winner`](../aeneas/PruningProof.lean) | For closed steps with sticky markers, isolated rules and anchored exclusions, the Rust pruning decisions preserve the winner through arbitrarily many cuts. The unpruned NFA must still recognize each rule. |
 | [`ranges_correct`](../aeneas/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
 
 The [Rust generator](../../gate-codegen/src/policy/emitter.rs) takes

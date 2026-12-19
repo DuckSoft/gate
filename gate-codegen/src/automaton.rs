@@ -1,6 +1,7 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
 use super::priority::{winner, Predicate};
+use super::pruning::{dominator, keep, Activity};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
 use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -312,28 +313,25 @@ impl Nfa {
         if !self.prune {
             return set;
         }
-        let n = self.tags.len();
-        let mut accepted = vec![false; n];
-        let mut excluded = vec![false; n];
-        let mut pending = vec![false; n];
+        let mut states = vec![Activity::default(); self.tags.len()];
         let is_marker = |t: usize, v: Id| self.tags[t].exclusions.contains(&v);
         for &v in &set {
             match self.owner[v] {
-                Some((t, Part::Main)) if v == self.tags[t].accept => accepted[t] = true,
-                Some((t, Part::Exclusion)) if is_marker(t, v) => excluded[t] = true,
-                Some((t, Part::Exclusion)) => pending[t] = true,
+                Some((t, Part::Main)) if v == self.tags[t].accept => states[t].accepted = true,
+                Some((t, Part::Exclusion)) if is_marker(t, v) => states[t].excluded = true,
+                Some((t, Part::Exclusion)) => states[t].pending = true,
                 _ => (),
             }
         }
-        let dominator = (0..n).find(|&t| accepted[t] && !excluded[t] && !pending[t]);
+        let cut = dominator(&states);
         set.into_iter()
             .filter(|&v| match self.owner[v] {
                 None => true,
-                Some((t, _)) if dominator.is_some_and(|p| t > p) => false,
-                // Keep the exclusion marker: root 0 restarts the rule's main
-                // expression on every byte, and the marker keeps it excluded.
-                Some((t, part)) if excluded[t] => part == Part::Exclusion && is_marker(t, v),
-                Some(_) => true,
+                Some((t, part)) => {
+                    let excluded = states[t].excluded;
+                    let marker = excluded && part == Part::Exclusion && is_marker(t, v);
+                    keep(cut, t, excluded, marker)
+                }
             })
             .collect()
     }

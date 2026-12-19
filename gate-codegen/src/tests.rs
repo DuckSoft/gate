@@ -330,6 +330,25 @@ fn equivalent(a: &[State], b: &[State]) -> bool {
 }
 
 #[test]
+fn a_pending_or_matched_exclusion_prevents_domination() {
+    let rules = [
+        Rule {
+            exclude: &["/api/private"],
+            ..rule(Regex, "api")
+        },
+        rule(Regex, "private$"),
+        rule(Prefix, "/"),
+    ];
+    let pruned = machine(&rules).unwrap();
+    assert!(equivalent(&pruned, &machine_with(&rules, false).unwrap()));
+    assert_eq!(run(&pruned, "/api/priv"), Some(0));
+    assert_eq!(run(&pruned, "/api/private"), Some(1));
+    // Another unanchored match cannot undo the earlier exclusion.
+    assert_eq!(run(&pruned, "/api/private/api"), Some(2));
+    assert_eq!(run(&pruned, "/api/public/private"), Some(0));
+}
+
+#[test]
 fn pruning_preserves_every_answer() {
     const LITERALS: [&str; 8] = ["/", "/a", "/a/", "/a/b", "/ab", "/b", "/a/bc", "/b/a"];
     const PATTERNS: [&str; 10] = [

@@ -5,6 +5,7 @@ mod emit;
 mod plan;
 pub mod policy;
 mod priority;
+mod pruning;
 mod ranges;
 mod simulation;
 mod tagged;
