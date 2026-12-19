@@ -9,12 +9,12 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
-cp "$root/src/selector_source.rs" selectors.rs
+cp "$root/gate-codegen/src/"{selectors.rs,selectors/ranges.rs} .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed}.rs .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges,thompson}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,thompson}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -25,13 +25,12 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
-extract selectors append finish
+extract selectors append finish ranges::lower
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
-extract ranges lower
 extract thompson repeat sequence alternatives
 extract cells pack unpack
 extract live propagate seek
@@ -74,7 +73,7 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator Selectors IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Ranges Cells Live Interval; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
@@ -148,6 +147,7 @@ for name in class_move reachable eof CloseRun.exact_image; do
   grep -Fq "'GateStudy.SubsetProof.$name' " audit
 done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
+grep -Fq "'GateStudy.RangeProof.roundtrip' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
 done

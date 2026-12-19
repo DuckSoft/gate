@@ -2,6 +2,7 @@
 //! The two buffers share the host index. Returned byte offsets cover
 //! exactly the body read back by the optional TDFA exporter.
 use std::fmt::Write;
+pub(crate) mod ranges;
 
 pub trait Writer {
     fn text(&mut self, s: &str);

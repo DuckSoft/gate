@@ -364,12 +364,16 @@ callbacks do so on the elements of that slice.
 
 ### Native byte patterns
 
-[`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
-intervals produced by [the Rust loop](../../gate-codegen/src/ranges.rs)
-recovers its exact input list, provided each key has a representable
-successor. It works even on empty and unsorted lists. Both the plain and
-tagged native emitters use it. The grouping of edges, the fallback arm
-and the formatting of the match expression are separate obligations.
+Both native emitters use [the same Rust writer](../../gate-codegen/src/selectors/ranges.rs).
+[`ranges_correct`](RangeProof.lean) determines the exact text appended for
+every input, including the empty list, provided each key has a representable
+successor. For nonempty inputs, `roundtrip` reads the decimal literals,
+inclusive intervals and alternatives back into the original ordered list,
+including duplicates. Both arrow spacings leave the continuation intact.
+[Arm.expand](ArmsProof.lean) supplies the parser with the text length
+plus one, counting the separators. The native matcher consumes these
+decoded labels. Group formation, the
+fallback arm and the surrounding match syntax are separate obligations.
 
 ### Control states
 

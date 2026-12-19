@@ -147,7 +147,7 @@ impl Native<'_> {
         let default = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&default);
         for (dest, keys) in groups {
-            ranges(src, &keys);
+            crate::selectors::ranges::lower(src, &keys);
             src.push_str(" => {\n");
             self.transition(src, dest, depth)?;
             src.push_str("}\n");
@@ -200,17 +200,4 @@ pub(super) fn render(plan: &Plan) -> Result<String> {
         return Err(too_large(plan));
     }
     Ok(src)
-}
-
-pub(super) fn ranges(src: &mut String, keys: &[usize]) {
-    let base = src.len();
-    crate::ranges::lower(keys, &mut |start, end| {
-        if src.len() > base {
-            src.push('|');
-        }
-        write!(src, "{start}").unwrap();
-        if start != end {
-            write!(src, "..={end}").unwrap();
-        }
-    });
 }

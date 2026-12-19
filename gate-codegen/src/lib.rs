@@ -7,7 +7,7 @@ mod plan;
 pub mod policy;
 mod priority;
 mod pruning;
-mod ranges;
+pub mod selectors;
 mod simulation;
 mod tagged;
 mod template;

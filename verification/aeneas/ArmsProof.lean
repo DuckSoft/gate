@@ -5,23 +5,47 @@ open Aeneas Aeneas.Std
 open GateStudy.TDFA GateStudy.Spec GateStudy.HandoffProof
 namespace GateStudy.NativeProof
 
-/-- A native match arm keeps its original keys and the expanded pattern
+/-- A native match arm keeps its original keys and the pattern text
     emitted by the extracted Rust grouping loop. -/
 structure Arm (L : Type) where
   keys : Slice Usize
-  pattern : List Nat
+  before : String
+  text : String
+  nonempty : keys.val ≠ []
   action : L × Command
   bounded : ∀ b ∈ keys.val, b.val < Usize.max
-  emitted : ranges.lower RangeProof.writer keys [] = .ok pattern
+  emitted : selectors.ranges.lower ModuleProof.buffer before keys = .ok (before ++ text)
 
 variable {L : Type}
 
 def labels (a : Arm L) := a.keys.val.map UScalar.val
 
+private theorem pieces (ps : List RangeProof.Piece) :
+    ps.length ≤ (RangeProof.spell ps).length + 1 := by
+  induction ps with
+  | nil => simp
+  | cons p ps ih =>
+    cases ps with
+    | nil => simp
+    | cons q qs =>
+      rw [RangeProof.spell]
+      simp only [List.isEmpty_cons,Bool.false_eq_true,↓reduceIte,String.length_append,
+        List.length_cons,show "|".length = 1 from rfl] at *
+      omega
+
+def Arm.pattern (a : Arm L) : List Nat :=
+  match RangeProof.read (a.text.length + 1) (a.text.toList ++ ['=']) with
+  | some (keys,['=']) => keys
+  | _ => []
+
 theorem Arm.expand (a : Arm L) : a.pattern = labels a := by
-  have h := RangeProof.ranges_correct a.keys [] a.bounded
-  rw [a.emitted] at h
-  simpa [labels] using h
+  obtain ⟨ps,run,valid,_,complete⟩ := RangeProof.ranges_correct a.keys a.before a.bounded
+  rw [a.emitted] at run
+  have eq : a.text = RangeProof.spell ps := by simpa using run
+  have ne : ps ≠ [] := by intro h; simp [h,a.nonempty] at complete
+  unfold Arm.pattern
+  rw [eq, RangeProof.parse ps valid ne _ (pieces ps) '=' [] (Or.inr rfl)]
+  exact complete
 
 /-- The checker populates an array in order. Matching Rust patterns
     chooses the first applicable arm. -/

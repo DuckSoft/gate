@@ -5,8 +5,8 @@ use std::{fmt::Write, fs, process::Command};
 #[test]
 fn native_match_patterns_keep_endpoints_and_gaps() {
     let mut text = String::from("match ");
-    super::emit::ranges(&mut text, &[]);
-    super::emit::ranges(&mut text, &[0, 1, 2, 4, 6, 7, 127]);
+    super::selectors::ranges::lower(&mut text, &[]);
+    super::selectors::ranges::lower(&mut text, &[0, 1, 2, 4, 6, 7, 127]);
     assert_eq!(text, "match 0..=2|4|6..=7|127");
 }
 

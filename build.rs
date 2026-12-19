@@ -6,8 +6,7 @@ mod fixture;
 #[path = "src/model.rs"]
 mod model;
 use gate_codegen::policy::input as policy_input;
-#[path = "src/selector_source.rs"]
-mod selector_source;
+use gate_codegen::selectors as selector_source;
 #[path = "src/site.rs"]
 mod site;
 
@@ -16,12 +15,7 @@ use model::{Action, ProxyPath, RouteMatch};
 use std::{env, fmt::Write, fs, path::PathBuf};
 
 fn main() {
-    for file in [
-        "src/model.rs",
-        "src/site.rs",
-        "src/fixture.rs",
-        "src/selector_source.rs",
-    ] {
+    for file in ["src/model.rs", "src/site.rs", "src/fixture.rs"] {
         println!("cargo:rerun-if-changed={file}");
     }
     println!("cargo:rerun-if-env-changed=GATE_TDFA_DIR");

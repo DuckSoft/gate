@@ -115,7 +115,7 @@ impl Native<'_> {
             if keys.is_empty() {
                 src.push('_');
             } else {
-                crate::emit::ranges(src, &keys);
+                crate::selectors::ranges::lower(src, &keys);
             }
             src.push_str("=>{\n");
             parallel(src, &graph.ops[e.op]);
