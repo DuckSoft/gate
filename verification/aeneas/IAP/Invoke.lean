@@ -33,6 +33,13 @@ private theorem string (v : Str) :
   obtain ⟨w,h⟩ := ok
   exact ⟨w,h,PlanProof.borrowed h⟩
 
+theorem castId (i : Usize) : UScalar.tryMk .Usize i.val = .ok i := by
+  unfold UScalar.tryMk UScalar.tryMkOpt
+  split
+  · simp; exact UScalar.eq_of_val_eq rfl
+  · rename_i bad; apply False.elim; apply bad
+    simp [UScalar.check_bounds,UScalarTy.numBits]; exact i.bv.isLt
+
 theorem recover {a : Atom} (valid : Arguments.valid a) :
     ∃ call, arguments a = .ok call ∧ atom call = a := by
   obtain ⟨raw,rfl⟩ := valid
@@ -42,13 +49,7 @@ theorem recover {a : Atom} (valid : Arguments.valid a) :
     exact ⟨.subject w,by simp [arguments,atom,ok],by simp [atom,eq]⟩
   | contains i v =>
     obtain ⟨w,ok,eq⟩ := string v
-    have good : UScalar.tryMk .Usize i.val = .ok i := by
-      unfold UScalar.tryMk UScalar.tryMkOpt
-      split
-      · simp; exact UScalar.eq_of_val_eq rfl
-      · rename_i h; apply False.elim; apply h
-        simp [UScalar.check_bounds,UScalarTy.numBits]; exact i.bv.isLt
-    exact ⟨.contains i w,by simp [arguments,atom,ok,good],by simp [atom,eq]⟩
+    exact ⟨.contains i w,by simp [arguments,atom,ok,castId],by simp [atom,eq]⟩
 
 theorem read {a : Atom} (s : reader.Snapshot) (valid : Arguments.valid a) :
     ∃ c, arguments a = .ok c ∧ atom c = a ∧

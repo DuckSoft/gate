@@ -996,6 +996,16 @@ raw outputs with the target `usize` bound for paths up to half its maximum
 value, the size limit for a Rust byte slice. Table address arithmetic is
 separate from this offset result.
 
+[ReaderDecision](ReaderDecision.lean) uses those calls on the selected
+route. `ReaderIds.native` obtains machine-sized policy and client IDs from
+the original declarations even in the presence of forward-auth gaps.
+`ReaderDecision.request` proves agreement for any Rust input representing
+the request context. [SessionInput](SessionInput.lean) constructs one
+such representation from every context whose subject and slot vectors
+fit the modeled slice sizes. Guards, external decisions and the contents
+of an authenticated session are inputs. Session validation and the HTTP
+effects of an allowed action are outside this theorem.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

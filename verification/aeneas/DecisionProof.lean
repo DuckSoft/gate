@@ -82,17 +82,22 @@ def check (f : PredicateFn) (ctx : Context n m) (b : Bindings n m α) :
           (f k.val provider s.slots).map fun ok => if ok then .allowed else .denied
         else some .denied
 
-def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Context n m)
+def serve (a : Selector) (b : Bindings n m α) (guards : Fin n → Bool)
+    (authorize : Access m → Option Decision)
     (raw : Path.Bytes) : Option (Outcome n α) := do
   let some p := Path.canon raw | return .invalidPath
   match ← a.run p n with
   | .miss => return .miss
   | .invalid i => return .invalidCaptures i
   | .hit i spans =>
-    if !ctx.guards i then return .blocked i
+    if !guards i then return .blocked i
     let (access,action) := b.routes i
-    let d ← check f ctx b access
+    let d ← authorize access
     return if d = .allowed then .permit i action spans else .refused i d
+
+def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Context n m)
+    (raw : Path.Bytes) : Option (Outcome n α) :=
+  serve a b ctx.guards (check f ctx b) raw
 
 variable {f : PredicateFn} {arms : List Native.Arm}
 
@@ -121,7 +126,7 @@ theorem dispatch_correct {site : Site n m α} {a : Selector}
     request a (erase site provider) f ctx raw =
       some (dispatch site ctx (Native.decision arms provider) (Routing.select site.rules p)) := by
   have eq := selection build (Path.canonical_of_success path).1
-  simp only [request,path,eq,Option.bind_eq_bind,Option.bind_some]
+  simp only [request,serve,path,eq,Option.bind_eq_bind,Option.bind_some]
   cases Routing.select site.rules p with
   | miss | invalid => rfl
   | hit i xs =>
@@ -175,7 +180,7 @@ theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined
   · intro ctx raw
     simp only [execution,entry,bindings]
     cases path : Path.canon raw with
-    | none => simp [request,decidePath,path]
+    | none => simp [request,serve,decidePath,path]
     | some p =>
       rw [dispatch_correct (f := r.predicate program) (site := meaning wf ok j) built (provider wf)
         (arms := generate wf) policy ctx raw p path,generate_dispatch wf ok j ctx raw p path]
