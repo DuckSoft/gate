@@ -8,6 +8,7 @@ pub mod policy;
 mod priority;
 mod pruning;
 mod ranges;
+mod repetition;
 mod simulation;
 mod tagged;
 mod template;

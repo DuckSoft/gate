@@ -35,6 +35,23 @@ struct Marks {
     epoch: u32,
 }
 
+impl super::repetition::Builder for Nfa {
+    type Body = Hir;
+    type Error = Error;
+
+    fn fresh(&mut self) -> Result<Id> {
+        self.node()
+    }
+
+    fn epsilon(&mut self, a: Id, b: Id) -> Result<()> {
+        self.edge(a, Edge::Always, b)
+    }
+
+    fn body(&mut self, expr: &Hir, a: Id, b: Id) -> Result<()> {
+        self.emit(expr, a, b)
+    }
+}
+
 impl Nfa {
     pub fn new(prune: bool) -> Self {
         Self {
@@ -203,31 +220,7 @@ impl Nfa {
                     self.emit(h, from, to)?;
                 }
             }
-            H::Repetition(r) => {
-                let mut a = from;
-                for _ in 0..r.min {
-                    let c = self.node()?;
-                    self.emit(&r.sub, a, c)?;
-                    a = c;
-                }
-                if let Some(end) = r.max {
-                    for _ in r.min..end {
-                        self.edge(a, Always, to)?;
-                        let c = self.node()?;
-                        self.emit(&r.sub, a, c)?;
-                        a = c;
-                    }
-                } else {
-                    // A private loop header keeps repeated alternatives from crossing into their siblings.
-                    let header = self.node()?;
-                    self.edge(a, Always, header)?;
-                    let tail = self.node()?;
-                    self.emit(&r.sub, header, tail)?;
-                    self.edge(tail, Always, header)?;
-                    a = header;
-                }
-                self.edge(a, Always, to)?;
-            }
+            H::Repetition(r) => super::repetition::repeat(self, &r.sub, from, to, r.min, r.max)?,
         }
         Ok(())
     }

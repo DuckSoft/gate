@@ -55,6 +55,11 @@ interval of vertex numbers. A loop has a private header and tail. The
 header can be reached after any finite number of iterations, including
 zero, even when the body can match empty input.
 
+[Repeat](Repeat.lean) lowers a minimum and optional maximum to mandatory
+copies followed by bypasses or a private loop. The proof counts iterations
+independently of bytes consumed. An empty match can still be one iteration.
+It covers all ordered bounds, including zero and equal endpoints.
+
 [Wiring](Wiring.lean) constructs the edge list independently of the
 input path. [Predicate](Predicate.lean) adds the root and terminal
 self-loops used by Gate's unanchored recognizer. A shared root may

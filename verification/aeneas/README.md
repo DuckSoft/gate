@@ -275,6 +275,15 @@ exactly the ASCII bits accepted by its membership callback. Interpreting
 the Unicode or byte ranges supplied by regex-syntax is the caller's
 obligation.
 
+[RepeatProof](RepeatProof.lean) follows the extracted
+[repetition builder](../../gate-codegen/src/repetition.rs). For every
+valid pair of bounds, a successful call appends the exact Thompson edge
+sequence for the counted relation. The builder contract describes fresh
+node allocation, epsilon insertion and compilation of the child. The
+theorem allows the child to match empty input and does not assume the
+budget is large enough to finish. It concerns recognition, leaving
+greedy and lazy capture choices to the ordered search.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
