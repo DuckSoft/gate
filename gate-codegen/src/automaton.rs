@@ -1,8 +1,11 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
-use super::closure::{accepts_byte, bit, closure, literal_edges, next_epoch, targets, Edge};
+use super::closure::{
+    accepts_byte, bit, class_mask, closure, literal_edges, next_epoch, targets, transitions, Edge,
+};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
+use super::thompson;
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
 use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -31,6 +34,30 @@ pub(super) struct Nfa {
 struct Marks {
     seen: Vec<u32>,
     epoch: u32,
+}
+
+impl thompson::Sink for Nfa {
+    type Error = Error;
+
+    fn fresh(&mut self) -> Result<Id> {
+        self.node()
+    }
+
+    fn epsilon(&mut self, a: Id, b: Id) -> Result<()> {
+        self.edge(a, Edge::Always, b)
+    }
+}
+
+impl thompson::Builder<u8> for Nfa {
+    fn body(&mut self, byte: &u8, a: Id, b: Id) -> Result<()> {
+        self.edge(a, Edge::Bytes(bit(*byte)), b)
+    }
+}
+
+impl thompson::Builder<Hir> for Nfa {
+    fn body(&mut self, expr: &Hir, a: Id, b: Id) -> Result<()> {
+        self.emit(expr, a, b)
+    }
 }
 
 impl Nfa {
@@ -70,17 +97,14 @@ impl Nfa {
             }
             Kind::Exact | Kind::Prefix => self.literal(rule)?,
         };
-        self.owner[accept] = Some((tag, Part::Accept));
         self.current = Some((tag, Part::Exclusion));
-        let exclusions = rule
+        let exclusions: Vec<Id> = rule
             .exclude
             .iter()
             .map(|s| self.predicate(&format!(r"\A{}", regex_syntax::escape(&encode(s)))))
             .collect::<Result<_>>()?;
         self.current = None;
-        for &marker in &exclusions {
-            self.owner[marker] = Some((tag, Part::Marker));
-        }
+        super::pruning::label(&mut self.owner, tag, accept, &exclusions);
         self.tags.push(Predicate {
             id,
             accept,
@@ -139,9 +163,11 @@ impl Nfa {
                 limit: NFA_NODES,
             });
         }
-        self.edges.push(vec![]);
-        self.owner.push(self.current);
-        Ok(self.edges.len() - 1)
+        Ok(super::closure::new_node(
+            &mut self.edges,
+            &mut self.owner,
+            self.current,
+        ))
     }
 
     fn edge(&mut self, a: Id, e: Edge, b: Id) -> Result<()> {
@@ -149,7 +175,7 @@ impl Nfa {
             budget: "NFA edges",
             limit: NFA_EDGES,
         })?;
-        self.edges[a].push((e, b));
+        super::closure::insert(&mut self.edges, a, e, b);
         Ok(())
     }
 
@@ -157,31 +183,15 @@ impl Nfa {
         use Edge::*;
         match h.kind() {
             H::Empty => self.edge(from, Always, to)?,
-            H::Literal(l) => {
-                let mut a = from;
-                for &b in l.0.iter() {
-                    let c = self.node()?;
-                    self.edge(a, Bytes(bit(b)), c)?;
-                    a = c;
-                }
-                self.edge(a, Always, to)?;
-            }
+            H::Literal(l) => thompson::sequence(self, &l.0, from, to)?,
             H::Class(class) => {
-                let mut mask = 0;
-                for b in 0..=127u8 {
-                    let ok = match class {
-                        Class::Unicode(c) => c
-                            .ranges()
-                            .iter()
-                            .any(|r| r.start() <= b as char && b as char <= r.end()),
-                        Class::Bytes(c) => {
-                            c.ranges().iter().any(|r| r.start() <= b && b <= r.end())
-                        }
-                    };
-                    if ok {
-                        mask |= bit(b);
-                    }
-                }
+                let mask = class_mask(|b| match class {
+                    Class::Unicode(c) => c
+                        .ranges()
+                        .iter()
+                        .any(|r| r.start() <= b as char && b as char <= r.end()),
+                    Class::Bytes(c) => c.ranges().iter().any(|r| r.start() <= b && b <= r.end()),
+                });
                 self.edge(from, Bytes(mask), to)?;
             }
             // Routed paths never contain line breaks, so multiline anchors
@@ -195,45 +205,9 @@ impl Nfa {
                 })
             }
             H::Capture(c) => self.emit(&c.sub, from, to)?,
-            H::Concat(v) => {
-                let mut a = from;
-                for h in v {
-                    let c = self.node()?;
-                    self.emit(h, a, c)?;
-                    a = c;
-                }
-                self.edge(a, Always, to)?;
-            }
-            H::Alternation(v) => {
-                for h in v {
-                    self.emit(h, from, to)?;
-                }
-            }
-            H::Repetition(r) => {
-                let mut a = from;
-                for _ in 0..r.min {
-                    let c = self.node()?;
-                    self.emit(&r.sub, a, c)?;
-                    a = c;
-                }
-                if let Some(end) = r.max {
-                    for _ in r.min..end {
-                        self.edge(a, Always, to)?;
-                        let c = self.node()?;
-                        self.emit(&r.sub, a, c)?;
-                        a = c;
-                    }
-                } else {
-                    // A private loop header keeps repeated alternatives from crossing into their siblings.
-                    let header = self.node()?;
-                    self.edge(a, Always, header)?;
-                    let tail = self.node()?;
-                    self.emit(&r.sub, header, tail)?;
-                    self.edge(tail, Always, header)?;
-                    a = header;
-                }
-                self.edge(a, Always, to)?;
-            }
+            H::Concat(v) => thompson::sequence(self, v, from, to)?,
+            H::Alternation(v) => thompson::alternatives(self, v, from, to)?,
+            H::Repetition(r) => thompson::repeat(self, r.sub.as_ref(), from, to, r.min, r.max)?,
         }
         Ok(())
     }
@@ -325,17 +299,11 @@ impl Nfa {
             }
             let at_end = self.closure(&mut marks, &active, i == 0, true);
             let winner = winner(&self.tags, &|v| at_end.binary_search(&v).is_ok());
-            let mut next = [0; ALPHABET];
-            for b in 0..ALPHABET {
-                let rep = repr[b];
-                if rep < b {
-                    next[b] = next[rep];
-                    continue;
-                }
+            let next = transitions(&repr, |b| {
                 let dst = targets(&self.edges, &active, bit(b as u8));
                 let dest = self.prune(self.closure(&mut marks, &dst, false, false));
                 let key = (false, dest);
-                next[b] = if let Some(&id) = intern.get(&key) {
+                Ok(if let Some(&id) = intern.get(&key) {
                     id
                 } else {
                     let id = states.len();
@@ -348,8 +316,8 @@ impl Nfa {
                     states.push(key.1.clone());
                     intern.insert(key, id);
                     id
-                };
-            }
+                })
+            })?;
             rows.push(State { winner, next })
         }
         Ok(rows)

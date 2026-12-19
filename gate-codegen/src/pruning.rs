@@ -72,3 +72,13 @@ pub fn retain(owner: Owner, states: &[Activity], cut: Option<usize>) -> bool {
         }
     }
 }
+
+/// Mark the terminal nodes once all parts of the predicate are present.
+pub fn label(owners: &mut [Owner], rank: usize, accept: usize, exclusions: &[usize]) {
+    owners[accept] = Some((rank, Part::Accept));
+    let mut i = 0;
+    while i < exclusions.len() {
+        owners[exclusions[i]] = Some((rank, Part::Marker));
+        i += 1;
+    }
+}

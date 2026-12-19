@@ -120,3 +120,44 @@ pub fn literal_edges(prefix: bool, trailing_slash: bool) -> (Edge, Option<Edge>)
         (true, false) => (Edge::End, Some(Edge::Bytes(bit(b'/')))),
     }
 }
+
+/// Restrict a byte or Unicode class to the route DFA's ASCII alphabet.
+pub fn class_mask(contains: impl Fn(u8) -> bool) -> u128 {
+    let mut mask = 0;
+    let mut b = 0;
+    while b < 128 {
+        if contains(b) {
+            mask |= bit(b);
+        }
+        b += 1;
+    }
+    mask
+}
+
+/// Keep the owner and adjacency arrays indexed by the same node ID.
+pub fn new_node<T>(edges: &mut Vec<Vec<(Edge, usize)>>, owners: &mut Vec<T>, owner: T) -> usize {
+    let id = edges.len();
+    edges.push(Vec::new());
+    owners.push(owner);
+    id
+}
+
+pub fn insert(edges: &mut [Vec<(Edge, usize)>], from: usize, edge: Edge, to: usize) {
+    edges[from].push((edge, to));
+}
+
+/// Evaluate each byte class once. Its first byte supplies all later
+/// destinations, including the case where the destination is state zero.
+pub fn transitions<const N: usize, E>(
+    repr: &[usize],
+    mut direct: impl FnMut(usize) -> Result<usize, E>,
+) -> Result<[usize; N], E> {
+    let mut next = [0; N];
+    let mut b = 0;
+    while b < N {
+        let r = repr[b];
+        next[b] = if r < b { next[r] } else { direct(b)? };
+        b += 1;
+    }
+    Ok(next)
+}

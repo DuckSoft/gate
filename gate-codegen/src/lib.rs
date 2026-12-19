@@ -11,6 +11,7 @@ mod ranges;
 mod simulation;
 mod tagged;
 mod template;
+mod thompson;
 
 pub use tagged::TaggedReference;
 pub use template::{Piece, Template};

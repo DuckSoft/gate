@@ -17,6 +17,7 @@ mod sharing;
 mod tests;
 #[cfg(test)]
 mod verify;
+mod walk;
 
 use super::{Error, Result, Rule, State, Template, MAX_STATES};
 use moves::{identity, Source};

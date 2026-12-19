@@ -19,6 +19,7 @@ parallel assignments gives exactly the selected endpoints of the
 | --- | --- |
 | [Ordered closure](Ordered.lean) | A branch-local search can revisit instructions explored by earlier branches. After a failed branch, every exit from its visited region is accounted for. This proves that the shared visited set, duplicate successor removal and the cutoff at the first accept preserve the winning capture history. |
 | [Explicit stack](Stack.lean) | Fusing the DFS and the successor filter preserves the ordered frontier and its saved match. Omitting the last start is safe when its closure has no consuming or accepting exit. |
+| [Anchored restart](Anchor.lean) | A restart away from the beginning has no accepting or consuming exit for every lookahead exactly when the numbered program cannot accept at EOF or advance on any byte there. |
 | [Byte interval reuse](Inspect.lean) | If two bytes agree at all tests visited for the first byte, the second byte produces exactly the same pending histories and saved match. |
 | [Search](Search.lean) | Apply that invariant to the specification's actual instructions, including epsilon cycles and anchors. Try earlier threads before a fresh start, including the last start at EOF. A saved match suppresses later starts. |
 | [Regex acceptance](Language.lean) | A match exists precisely when some starting position has an accepting walk. A shortest walk never needs to revisit an instruction at the same input position. This erases priority only for deciding eligibility. |
@@ -38,6 +39,40 @@ builder must establish for every row. Proving that the Rust stack,
 anchored-start optimization, interval grouping and interning actually
 satisfy these equations remains open. The graph proof alone says
 nothing about the formatting or execution of `selectors.rs`.
+
+## Thompson wiring for recognition
+
+[Fragment](Fragment.lean) labels each vertex with the input positions
+that can reach it. An edge requires every position that passes its test
+to reach the destination. A fragment refines a summary edge when every
+closed labelling satisfies the summary, and every labelling satisfying
+the summary extends over the fragment's private nodes. This second
+direction rules out extra matches.
+
+[Thompson](Thompson.lean) proves both directions for atomic tests,
+alternation, concatenation and Kleene star. Each call allocates a fresh
+interval of vertex numbers. A loop has a private header and tail. The
+header can be reached after any finite number of iterations, including
+zero, even when the body can match empty input.
+
+[Repeat](Repeat.lean) lowers a minimum and optional maximum to mandatory
+copies followed by bypasses or a private loop. The proof counts iterations
+independently of bytes consumed. An empty match can still be one iteration.
+It covers all ordered bounds, including zero and equal endpoints.
+
+[Wiring](Wiring.lean) constructs the edge list independently of the
+input path. [Predicate](Predicate.lean) adds the root and terminal
+self-loops used by Gate's unanchored recognizer. A shared root may
+have outgoing edges into other predicates. Foreign edges must stay out
+of the root, private nodes and terminal. These results cover the
+normalized expression and its edge layout. The translation from Rust's
+regex syntax tree to that layout remains a separate obligation.
+
+[Batch](Batch.lean) derives this isolation for an entire sequence of
+predicates. Each new predicate allocates a terminal, then its body.
+Extensions to the shared literal trie can be interleaved as long as
+each new edge enters a newly allocated vertex. This permits outgoing
+branches from existing trie nodes and self-loops on new terminals.
 
 ## Comparing a generated tagged selector
 

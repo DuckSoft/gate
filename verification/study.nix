@@ -6,8 +6,9 @@ let
   name = if tagged then "tdfa" else "decision-contract";
   modules = if tagged then [
     "TDFA.Machine" "TDFA.Certificate" "TDFA.Dispatch"
+    "TDFA.Fragment" "TDFA.Thompson" "TDFA.Predicate" "TDFA.Wiring" "TDFA.Batch" "TDFA.Repeat"
     "TDFA.Ordered" "TDFA.Language" "TDFA.Recognize" "TDFA.Search" "TDFA.Symbolic" "TDFA.Bank" "TDFA.Selection"
-    "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing" "TDFA.Stack" "TDFA.Inspect" "TDFA.Layout"
+    "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing" "TDFA.Stack" "TDFA.Anchor" "TDFA.Inspect" "TDFA.Layout"
   ] else [
     "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Metadata" "Contract.Predicate"
     "Contract.Literal" "Contract.Parse"
@@ -37,6 +38,13 @@ pkgs.runCommand "gate-${name}-study" {
     cp ${./TDFA/Materialize.lean} TDFA/Materialize.lean
     cp ${./TDFA/Pairing.lean} TDFA/Pairing.lean
     cp ${./TDFA/Stack.lean} TDFA/Stack.lean
+    cp ${./TDFA/Fragment.lean} TDFA/Fragment.lean
+    cp ${./TDFA/Thompson.lean} TDFA/Thompson.lean
+    cp ${./TDFA/Predicate.lean} TDFA/Predicate.lean
+    cp ${./TDFA/Wiring.lean} TDFA/Wiring.lean
+    cp ${./TDFA/Batch.lean} TDFA/Batch.lean
+    cp ${./TDFA/Repeat.lean} TDFA/Repeat.lean
+    cp ${./TDFA/Anchor.lean} TDFA/Anchor.lean
     cp ${./TDFA/Inspect.lean} TDFA/Inspect.lean
     cp ${./TDFA/Layout.lean} TDFA/Layout.lean
   '' else ''

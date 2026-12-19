@@ -165,6 +165,18 @@ an extracted target scan and a pruning result. Other columns copy an
 earlier destination. The mask collection may discard duplicates and
 change order as long as it preserves membership.
 
+[RepresentativeProof](RepresentativeProof.lean) derives the first byte position
+for each of the 128 signatures from an ordered map history for
+`entry(key).or_insert(byte)`. Every row uses the same representative array
+and history. Positions can skip indices when signatures repeat.
+
+[RowProof](RowProof.lean) extracts the Rust loop filling the transition
+array. From a successful run it recovers an ordered trace of the direct
+calls and proves that every copied column agrees with its earlier
+representative in the final array. The invariant of the callback may
+change after an insertion. The caller relates those calls to the subset
+map and the array to the stored state.
+
 [InternProof](InternProof.lean) models successful subset lookups and
 insertions. New IDs are the vector length before appending. Every
 previous lookup still resolves to the same node list at the end.
@@ -173,7 +185,7 @@ zero, even if the initial subset reappears. This derives the initial
 and transition equations used by `walk` from one construction history.
 
 The Rust caller must still realize that history, including the standard
-collection semantics, first-insertion order, copied columns and row
+collection semantics, the map trace, callback state and row
 reads. Other obligations include local edge constraints, node layout,
 zeroed activity buffers, mark-buffer history and membership-preserving sorting.
 No per-path run or expected winner is an input to the theorem.
@@ -194,7 +206,13 @@ labels and predicate rows from an allocation and write history.
 Allocations may be interleaved with other writes. Each terminal write
 must be in bounds and target a node without a prior terminal label.
 The proof uses the order of the rank list to distinguish predicate IDs.
-The Rust builder must still supply this history and the collection layout.
+
+[MarkProof](MarkProof.lean) constructs that history from the extracted
+allocator and terminal label writes. A rule allocates all its vertices
+before assigning the accept and marker labels. The endpoint IDs must be
+fresh for this rule and strictly increasing in allocation order. Together
+with successful Rust indexing, these facts exclude duplicate writes.
+The outer builder still supplies the call sequence and rank layout.
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
 [Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction
@@ -251,6 +269,82 @@ the two sides of the pair agree at EOF. Every union then satisfies the
 same law. The empty union represents a dead state. There is no requirement
 for a one-to-one match of graph nodes and regex instructions. Producing
 these pairs from the two Rust lowerings remains open.
+
+[NetworkProof](NetworkProof.lean) characterizes the pre-pruning result
+of the Rust graph at EOF using closed sets of consumed prefixes.
+[EdgeProof](EdgeProof.lean) connects those sets to the
+[Thompson wiring theorem](../TDFA/Wiring.lean). The graph obligations
+are static. They check every expected edge and exclude foreign incoming
+edges. Outgoing branches at the shared root are allowed. The proof
+distinguishes start, ordinary closure and end-only edges, including
+a search that begins at EOF.
+
+[NumberedProof](NumberedProof.lean) relates local instruction targets in
+the numbered search program to the same wiring model. As an alternative
+to a union basis, [AlgebraProof](AlgebraProof.lean) relates the two
+layouts by structural laws such as splitting a byte class, associating
+concatenation and exchanging alternatives. The result concerns whether
+a match exists. Capture order still comes from the ordered program.
+Deriving the layouts and rewrite witnesses from the Rust builders is
+a separate obligation.
+
+[MaskProof](MaskProof.lean) proves the extracted Rust class loop sets
+exactly the ASCII bits accepted by its membership callback. Interpreting
+the Unicode or byte ranges supplied by regex-syntax is the caller's
+obligation.
+
+[RepeatProof](RepeatProof.lean) follows the extracted
+[repetition builder](../../gate-codegen/src/thompson.rs). For every
+valid pair of bounds, a successful call appends the exact Thompson edge
+sequence for the counted relation. The builder contract describes fresh
+node allocation, epsilon insertion and compilation of the child. The
+theorem allows the child to match empty input and does not assume the
+budget is large enough to finish. It concerns recognition, leaving
+greedy and lazy capture choices to the ordered search.
+
+[AllocationProof](AllocationProof.lean) verifies the extracted Rust
+node allocator and adjacency insertion. The allocator appends both an
+empty row and the supplied owner. Insertion preserves existing arcs and
+adds exactly the requested arc as a set, allowing duplicate writes.
+Given these rows and a [batch](../TDFA/Batch.lean) of predicates, the
+proof derives the graph layout for every member of the batch.
+
+[EmissionProof](EmissionProof.lean) composes those operations. Starting
+with the single loop on node zero, the call trace may interleave trie
+insertions and regular expressions. Its constructors follow atomic
+edges, alternatives, concatenation and the extracted repetition loop.
+For every predicate in the resulting graph, the local numbering and
+rewrite witnesses suffice for agreement with the search program.
+The outer Rust HIR dispatch still has to produce such a trace.
+
+[PrefixProof](PrefixProof.lean) treats an exclusion as a start assertion
+followed by a literal word. Splitting the word across atoms or adding
+epsilon padding preserves byte-prefix matching, including an empty
+prefix. The caller supplies the structural link from the escaped HIR
+to those atoms. The direct incoming-edge proof remains available.
+
+[IndexProof](IndexProof.lean) shows that extending the graph with new
+literal or regex rules preserves incoming arcs at existing trie nodes.
+[HostProof](HostProof.lean) composes the per-rule results across an
+arbitrary list of rules covering a host. It derives the final language
+layout from the construction calls, even when literal locations and
+exclusions are interleaved with regex patterns. The trace must identify
+the path reached by each trie lookup and the HIR fragments for each
+pattern and exclusion.
+
+[Frontend.assemble](RouteProof.lean) combines both projections of the
+rule builder. [RoleProof](RoleProof.lean) derives the pruning conditions
+from owner agreement, terminal loops and the permitted incoming edges
+of an anchored exclusion. The constructor still takes the local role
+layout, the two call traces, the predicate array and the subset builder
+observations. It does not extract the outer Rust driver.
+
+[SequenceProof](SequenceProof.lean) connects two further Rust loops to
+the same trace. A literal and a concatenation both allocate a private
+exit after each item. Alternatives share their entry and exit. Every
+successful sequence, including the empty one, and every successful
+nonempty alternation produces the indicated trace provided the child
+callbacks do so on the elements of that slice.
 
 ### Native byte patterns
 
@@ -342,9 +436,57 @@ priority stack to the recursive ordered search. Each previously unseen
 instruction can increase stack depth by at most one after binary lowering.
 Twice the number of unvisited instructions plus the stack length decreases
 on every step. A closed region with no accepting or consuming exit justifies
-omitting an anchored start away from position zero. This proof uses the
-stack algorithm. The Rust collections, NFA instruction adapter and
-anchoring flag still need a correspondence proof.
+omitting an anchored start away from position zero.
+
+[WalkProof.correct](WalkProof.lean) checks the extracted production
+[worklist loop](../../gate-codegen/src/tagged/walk.rs) against a
+[top-first stack](WalkModel.lean) for any successful traversal. Each PC
+is processed once. A consuming successor keeps its first tag vector.
+An accept replaces the fallback and cuts the remaining stack without
+discarding earlier successors. The transfer concatenates pending vectors
+in order and appends the saved vector last. [WalkVec](WalkVec.lean)
+proves the reverse push order for arbitrary slices, including empty ones.
+[Vec::pop](Walk/FunsExternal.lean) is modeled by reading and removing
+the last element. Copy must clone identically. The callbacks must account
+for visited PCs, successor membership and decreasing work budget.
+
+[WalkClosure.exact_output](WalkClosure.lean) links that traversal to
+`Stack.execute`. [WalkSets](WalkSets.lean) derives both callback invariants
+from separate set insertions. [WalkMap](WalkMap.lean) proves that decoding
+Rust `moves::Source` commutes with the traversal. [WalkFan](WalkFan.lean)
+expands a wide union as left-associated forks whose private PCs are
+visited before the first real alternative. [WalkLink](WalkLink.lean)
+simulates the worklist on the numbered binary program. Private nodes
+cannot be destinations of real instructions or appear in the initial
+stack. Their removal therefore cannot suppress another alternative.
+
+[SeedProof.Input.correct](SeedProof.lean) checks the extracted
+[stack initializer](../../gate-codegen/src/tagged/moves/seed.rs).
+It derives the pending rows and fallback from the old bank, using
+`SlotsProof.old_correct` at their actual indices. An eligible fresh start
+goes below the pending threads and starts with all endpoints unset.
+An existing fallback suppresses the start.
+
+[GroupSlots](GroupSlots.lean) starts after interpolation has resolved
+names and numbers to group IDs. It models the first-use list, proves that
+each retained reference reads its original group and derives the two
+endpoint indices from the paired insertions in the slot map. The Rust
+interpolator, metadata normalization and correspondence of the actual
+map insertions to that model remain at the boundary.
+
+[WalkProgram](WalkProgram.lean) uses one instruction graph and one
+slot index for every byte and EOF of a lane. It proves the local actions
+for anchors, requested and ignored captures, forks and byte transitions.
+[WalkBytes](WalkBytes.lean) allows a sparse or dense lookup to stand for a
+binary tree of disjoint byte ranges. The private test nodes may disappear
+from the worklist because at most one leaf consumes, with identical tags.
+
+Live lanes carry successful Rust calls at EOF and at each representative
+byte, with the actual successor IDs, saved bit and transfer connected to
+the builder's output. The resulting control and flattened moves are
+proved from those calls. The builder still owes the numbered graph and its embedding
+of real IDs, slot metadata, representable input layout, callback effects
+(including the NFA adapter) and wiring of outputs to rows and edges.
 
 [`IntervalProof`](IntervalProof.lean) extracts the [interval operations](../../gate-codegen/src/tagged/interval.rs).
 Given the first candidate transition ending at or after the current byte,
