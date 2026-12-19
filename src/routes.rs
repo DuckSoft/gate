@@ -1,3 +1,4 @@
+mod assets;
 use crate::{model::*, routing::Routing, site::SITE};
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -67,6 +68,7 @@ pub struct Rules {
     pub hostname: http::HeaderValue,
     pub external: HashMap<Text, (reqwest::Client, url::Url)>,
     pub routing: Routing,
+    assets: HashMap<Text, assets::Manifest>,
     roots: HashMap<Text, tokio::sync::OnceCell<Arc<std::fs::File>>>,
     secrets: HashMap<Text, Vec<u8>>,
     pub cas: HashMap<Text, Arc<[WrappedX509]>>,
@@ -78,6 +80,7 @@ impl Rules {
             hostname: http::HeaderValue::from_str(hostname.trim())?,
             external: Default::default(),
             routing: Routing::new()?,
+            assets: Default::default(),
             roots: Default::default(),
             secrets: Default::default(),
             cas: Default::default(),
@@ -114,7 +117,16 @@ impl Rules {
         for h in SITE.hosts {
             for r in h.routes {
                 if let Action::File(file) = &r.action {
-                    v.roots.entry(file.root).or_default();
+                    if let Some(bundle) = &file.bundle {
+                        use std::collections::hash_map::Entry;
+                        let manifest = match v.assets.entry(bundle.directory) {
+                            Entry::Occupied(e) => e.into_mut(),
+                            Entry::Vacant(e) => e.insert(assets::Manifest::load(bundle)?),
+                        };
+                        manifest.check(bundle)?;
+                    } else {
+                        v.roots.entry(file.root).or_default();
+                    }
                 }
                 if let Some(name) = r.signed.filter(|name| !v.secrets.contains_key(name)) {
                     let dir = std::env::var_os("CREDENTIALS_DIRECTORY")
@@ -170,17 +182,31 @@ impl Rules {
         &self,
         s: &mut Session,
         file: &FileAction,
-        response_headers: &[(Text, Text)],
-        relative: String,
+        route: &Route,
+        caps: &crate::routing::Captures<'_>,
     ) -> pingora::Result<bool> {
         if !matches!(s.req_header().method.as_str(), "HEAD" | "GET") {
             return crate::proxy::reply(s, 405, &[("allow", "GET, HEAD")], "").await;
         }
+        let expanded;
+        let relative = if let Some(n) = file.bundle.as_ref().and_then(|b| b.mount) {
+            caps.path()
+                .get(n..)
+                .ok_or_else(|| pingora::Error::new(pingora::ErrorType::InternalError))?
+        } else {
+            expanded = caps.expand(file.relative);
+            &expanded
+        };
         let name =
             percent_encoding::percent_decode_str(relative.trim_start_matches('/')).decode_utf8();
         let Ok(name) = name else {
             return crate::proxy::reply(s, 400, &[], "").await;
         };
+        if let Some(b) = &file.bundle {
+            return self.assets[b.directory]
+                .serve(s, route, b, file, caps.path(), &name)
+                .await;
+        }
         let name = name.into_owned();
         // Open on first use so a late mount can recover from an initial miss.
         let dir = self.roots[file.root]
@@ -223,7 +249,24 @@ impl Rules {
             }
             return crate::proxy::reply(s, 404, &[], "").await;
         };
-        send_file(s, f, meta, mime, file.download_name, response_headers).await
+        let len = meta.len();
+        // A replacement can keep the same size and mtime. Include the Linux
+        // change timestamp and inode so a resumed download sees the new version.
+        use std::os::unix::fs::MetadataExt;
+        let etag = format!(
+            "\"{:x}-{:x}-{:x}-{len:x}\"",
+            meta.ino(),
+            meta.ctime(),
+            meta.ctime_nsec()
+        );
+        let mut h = ResponseHeader::build(200, None)?;
+        h.insert_header("content-type", mime)?;
+        h.insert_header("etag", etag)?;
+
+        for &(k, v) in route.res_headers {
+            h.insert_header(k, v)?;
+        }
+        send_file(s, Body::Open(f), len, h, file.download_name).await
     }
 }
 
@@ -232,7 +275,7 @@ fn strong_tag(tag: &[u8]) -> bool {
 }
 
 // If-None-Match uses weak comparison and allows commas inside quoted tags.
-fn matches_validator(mut field: &[u8], etag: &[u8]) -> bool {
+fn matches_validator(mut field: &[u8], etag: &[u8], strong: bool) -> bool {
     let tag = etag.strip_prefix(b"W/").unwrap_or(etag);
     if field.trim_ascii() == b"*" {
         return true;
@@ -243,6 +286,7 @@ fn matches_validator(mut field: &[u8], etag: &[u8]) -> bool {
             field = rest;
             continue;
         }
+        let weak = field.starts_with(b"W/");
         let value = field.strip_prefix(b"W/").unwrap_or(field);
         let Some(end) = value
             .strip_prefix(b"\"")
@@ -254,46 +298,46 @@ fn matches_validator(mut field: &[u8], etag: &[u8]) -> bool {
         if !field.is_empty() && !field.starts_with(b",") {
             return false;
         }
-        if &value[..end + 2] == tag {
+        if (!strong || (!weak && strong_tag(etag))) && &value[..end + 2] == tag {
             return true;
         }
     }
     false
 }
 
+enum Body<'a> {
+    Open(std::fs::File),
+    Stored(Text, &'a str),
+}
 async fn send_file(
     s: &mut Session,
-    f: std::fs::File,
-    meta: std::fs::Metadata,
-    mime: String,
+    body: Body<'_>,
+    len: u64,
+    mut h: ResponseHeader,
     download_name: Option<Text>,
-    response_headers: &[(Text, Text)],
 ) -> pingora::Result<bool> {
-    let len = meta.len();
-    // A replacement can keep the same size and mtime. Include the Linux
-    // change timestamp and inode so a resumed download sees the new version.
-    use std::os::unix::fs::MetadataExt;
-    let etag = format!(
-        "\"{:x}-{:x}-{:x}-{len:x}\"",
-        meta.ino(),
-        meta.ctime(),
-        meta.ctime_nsec()
-    );
-    let mut h = ResponseHeader::build(200, None)?;
-    h.insert_header("content-type", mime)?;
-    h.insert_header("etag", etag)?;
-    h.insert_header("accept-ranges", "bytes")?;
-    for &(k, v) in response_headers {
-        h.insert_header(k, v)?;
+    let identity = !h.headers.contains_key(http::header::CONTENT_ENCODING);
+    if identity {
+        h.insert_header("accept-ranges", "bytes")?;
     }
     crate::proxy::advertise(s, &mut h)?;
     let req = s.req_header();
     let etag = h.headers[http::header::ETAG].as_bytes();
+    if matches!(body, Body::Stored(..))
+        && req.headers.contains_key("if-match")
+        && !req
+            .headers
+            .get_all("if-match")
+            .iter()
+            .any(|v| matches_validator(v.as_bytes(), etag, true))
+    {
+        return crate::proxy::reply(s, 412, &[], "").await;
+    }
     if req
         .headers
         .get_all("if-none-match")
         .iter()
-        .any(|field| matches_validator(field.as_bytes(), etag))
+        .any(|field| matches_validator(field.as_bytes(), etag, false))
     {
         // Revalidation must carry the cache policy of the selected file.
         // Generic local replies deliberately impose no-store.
@@ -324,7 +368,7 @@ async fn send_file(
     let mut ranges = req.headers.get_all("range").iter();
     let range = ranges
         .next()
-        .filter(|_| resume && req.method == "GET" && ranges.next().is_none())
+        .filter(|_| identity && resume && req.method == "GET" && ranges.next().is_none())
         .and_then(|v| v.to_str().ok())
         .and_then(|raw| raw.strip_prefix("bytes="))
         .filter(|raw| !raw.contains(','));
@@ -377,9 +421,27 @@ async fn send_file(
         h.insert_header("content-disposition", value)?;
     }
     let empty = count == 0 || s.req_header().method == "HEAD";
-    s.write_response_header(Box::new(h), empty).await?;
-    if !empty {
-        let mut file = tokio::fs::File::from_std(f);
+    if empty {
+        s.write_response_header(Box::new(h), true).await?;
+    } else {
+        let mut file = match body {
+            Body::Open(f) => tokio::fs::File::from_std(f),
+            Body::Stored(root, key) => {
+                let path = if key.is_empty() {
+                    PathBuf::from(root)
+                } else {
+                    PathBuf::from(root).join(key)
+                };
+                match tokio::fs::File::open(path).await {
+                    Ok(f) => f,
+                    Err(e) => {
+                        log::error!("cannot open asset in {root}: {e}");
+                        return crate::proxy::reply(s, 500, &[], "").await;
+                    }
+                }
+            }
+        };
+        s.write_response_header(Box::new(h), false).await?;
         file.seek(std::io::SeekFrom::Start(start))
             .await
             .map_err(|_| pingora::Error::new(pingora::ErrorType::InternalError))?;

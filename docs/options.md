@@ -1063,7 +1063,7 @@ list of string
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file
 
-Serve a file below a fixed directory for GET and HEAD requests\.
+Serve a store input or a file below a fixed runtime directory for GET and HEAD requests\.
 
 *Type:*
 null or (submodule)
@@ -1087,19 +1087,64 @@ string
 ""
 ```
 
-## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.relative
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.encodings
 
-Path below the root\. Use ` {path} ` or regex captures such as ` $1 ` to select a file\.
+Precompression preference for store files\. Keep only smaller variants\. An empty list disables precompression\.
 
 *Type:*
-string
+list of (one of “br”, “gzip”, “zstd”)
+
+*Default:*
+
+```nix
+[ "br" "gzip" ] for store files, [ ] for runtime files
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.fallback
+
+HTML file relative to a store mount for missing extensionless HTML navigations\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.index
+
+Directory index filename for a store mount\. Null disables it\.
+
+*Type:*
+null or non-empty string
+
+*Default:*
+
+```nix
+"index.html" for mounts, null for templates
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.relative
+
+Template below the root\. Use ` {path} ` or regex captures such as ` $1 `\. Required for runtime directories and regex routes\. Omit to mount a store input directly\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.root
 
-Directory containing the files\. The Gate service must be able to read it\.
+Nix-built web directory or single file, or an absolute runtime directory\. Gate always indexes and precompresses store inputs at build time\.
 
 *Type:*
-non-empty string
+non-empty string or (package or absolute path) convertible to it
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.match
 
@@ -1500,7 +1545,7 @@ list of string
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file
 
-Serve a file below a fixed directory for GET and HEAD requests\.
+Serve a store input or a file below a fixed runtime directory for GET and HEAD requests\.
 
 *Type:*
 null or (submodule)
@@ -1524,19 +1569,64 @@ string
 ""
 ```
 
-## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.relative
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.encodings
 
-Path below the root\. Use ` {path} ` or regex captures such as ` $1 ` to select a file\.
+Precompression preference for store files\. Keep only smaller variants\. An empty list disables precompression\.
 
 *Type:*
-string
+list of (one of “br”, “gzip”, “zstd”)
+
+*Default:*
+
+```nix
+[ "br" "gzip" ] for store files, [ ] for runtime files
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.fallback
+
+HTML file relative to a store mount for missing extensionless HTML navigations\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.index
+
+Directory index filename for a store mount\. Null disables it\.
+
+*Type:*
+null or non-empty string
+
+*Default:*
+
+```nix
+"index.html" for mounts, null for templates
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.relative
+
+Template below the root\. Use ` {path} ` or regex captures such as ` $1 `\. Required for runtime directories and regex routes\. Omit to mount a store input directly\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.root
 
-Directory containing the files\. The Gate service must be able to read it\.
+Nix-built web directory or single file, or an absolute runtime directory\. Gate always indexes and precompresses store inputs at build time\.
 
 *Type:*
-non-empty string
+non-empty string or (package or absolute path) convertible to it
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.maxBodyBytes
 

@@ -7,7 +7,7 @@ let
   stored = root: lib.hasPrefix "${builtins.storeDir}/" root;
   relativePath = s: s != "" && !lib.hasPrefix "/" s
     && builtins.all (x: !builtins.elem x [ "" "." ".." ]) (lib.splitString "/" s)
-    && !(lib.hasInfix "\" s);
+    && !(lib.hasInfix "\\" s);
   # Literal locations and ordered regex patterns share the same actions and policy overrides.
   common = {
     access = optionalText "Access policy for this route. Null inherits the host policy. Use `public` to allow anonymous requests.";

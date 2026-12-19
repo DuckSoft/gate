@@ -155,9 +155,9 @@ let
           bundle = if !routes.stored r.file.root then "None" else
             let prepared = import ./assets.nix { inherit pkgs lib; file = r.file; };
             in "Some(" + struct "Bundle" {
-              directory = quote (toString prepared);
-              manifest = "include_bytes!(" + quote "${prepared}/manifest" + ")";
-              mount = if r.file.relative == null then "Some(ProxyPath::strip(${quote path}))" else "None";
+              directory = quote (toString prepared.directory);
+              manifest = "include_bytes!(" + quote (toString prepared.manifest) + ")";
+              mount = if r.file.relative == null then "Some(encoded_len(${quote path}))" else "None";
               index = optionalString r.file.index;
               fallback = optionalString r.file.fallback;
             } + ")";

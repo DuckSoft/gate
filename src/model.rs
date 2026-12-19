@@ -66,7 +66,17 @@ pub enum RouteMatch {
 }
 
 #[derive(Debug)]
+pub struct Bundle {
+    pub directory: Text,
+    pub manifest: &'static [u8],
+    pub mount: Option<usize>,
+    pub index: Option<Text>,
+    pub fallback: Option<Text>,
+}
+
+#[derive(Debug)]
 pub struct FileAction {
+    pub bundle: Option<Bundle>,
     pub root: Text,
     pub relative: Text,
     pub download_name: Option<Text>,
@@ -108,17 +118,20 @@ impl ProxyPath {
     // The DFA has matched the whole literal. Each non-ASCII byte occupies
     // three bytes in the canonical path. Evaluate this in the static site.
     pub const fn strip(prefix: Text) -> Self {
-        let bytes = prefix.as_bytes();
-        let mut len = bytes.len();
-        let mut i = 0;
-        while i < bytes.len() {
-            if !bytes[i].is_ascii() {
-                len += 2;
-            }
-            i += 1;
-        }
-        Self::Strip(len)
+        Self::Strip(encoded_len(prefix))
     }
+}
+pub const fn encoded_len(prefix: Text) -> usize {
+    let bytes = prefix.as_bytes();
+    let mut len = bytes.len();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii() {
+            len += 2;
+        }
+        i += 1;
+    }
+    len
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
