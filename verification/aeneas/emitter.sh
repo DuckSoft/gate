@@ -44,7 +44,7 @@ cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
-    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
@@ -53,7 +53,10 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges Cells Live; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof WidthProof PlainProof PlainEmitProof PlainLayoutProof LiveProof LiveSetProof DecisionProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
+    ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof \
+    ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
+    WidthProof PlainProof PlainEmitProof PlainLayoutProof LiveProof LiveSetProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done

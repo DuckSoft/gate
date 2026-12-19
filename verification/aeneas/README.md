@@ -214,6 +214,16 @@ for the same accepted input. It does not consume a per-machine certificate
 or a per-request answer. It still requires the builder to establish the
 local subset layout, graph invariants, per-pattern tracker equations,
 empty operands where appropriate and the parser's capture discipline.
+
+[`Pairing.paired`](../TDFA/Pairing.lean) reduces the last condition to
+local facts about the numbered program. Each requested group starts
+absent. A left endpoint starts a new interval and a right endpoint
+completes an active one. A new iteration can overwrite a previous pair.
+At acceptance a group must be complete or absent, with absence forbidden
+for group zero. Induction over the backtracking search proves both bounds
+and ordering, even for unanchored attempts and empty matches. The builder
+still needs to establish the allowed phases at each instruction.
+
 This covers the materialized graph before register optimizations. The
 connection to the final emitted Rust selectors remains open.
 

@@ -24,6 +24,7 @@ parallel assignments gives exactly the selected endpoints of the
 | [Selection](Selection.lean) | Read both endpoints for each requested group. Given the winning ID, recover the exact selection, including missing captures, invalid pairs and misses. |
 | [Shared graph](Tracking.lean) | Prove that the eventual winning pattern has a tracker at every prior boundary. Trackers for other patterns may disappear. Local row equations allow multiple patterns to share a bank and move to different base indices on each edge. |
 | [Materialization](Materialize.lean) | Given those local equations, a route winner and well-paired parser slots, derive the graph-level result with the correct encoding of missing and empty captures. Connect it to the optimization checker. |
+| [Endpoint pairing](Pairing.lean) | Derive valid capture projections for every successful match from three possible phases at each instruction for each requested group. |
 
 The [Rust extraction](../aeneas/README.md) connects the slot layout and
 several other production routines to these models. The implicit machine

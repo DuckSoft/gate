@@ -1,4 +1,4 @@
-import TDFA.Materialize
+import TDFA.Pairing
 
 #print axioms GateStudy.TDFA.Ordered.dfs_correct
 #print axioms GateStudy.TDFA.Ordered.pack_correct
@@ -9,6 +9,7 @@ import TDFA.Materialize
 #print axioms GateStudy.TDFA.Ordered.decide_correct
 #print axioms GateStudy.TDFA.Tracking.captures
 #print axioms GateStudy.TDFA.Tracking.represents
+#print axioms GateStudy.TDFA.Pairing.paired
 #print axioms GateStudy.TDFA.Tracking.optimized
 
 #print axioms GateStudy.TDFA.early_return

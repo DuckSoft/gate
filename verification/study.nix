@@ -7,7 +7,7 @@ let
   modules = if tagged then [
     "TDFA.Machine" "TDFA.Certificate" "TDFA.Dispatch"
     "TDFA.Ordered" "TDFA.Search" "TDFA.Symbolic" "TDFA.Bank" "TDFA.Selection"
-    "TDFA.Tracking" "TDFA.Materialize"
+    "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing"
   ] else [
     "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Predicate"
   ];
@@ -32,6 +32,7 @@ pkgs.runCommand "gate-${name}-study" {
     cp ${./TDFA/Selection.lean} TDFA/Selection.lean
     cp ${./TDFA/Tracking.lean} TDFA/Tracking.lean
     cp ${./TDFA/Materialize.lean} TDFA/Materialize.lean
+    cp ${./TDFA/Pairing.lean} TDFA/Pairing.lean
   '' else ''
     cp ${./Contract}/*.lean Contract/
   ''}

@@ -1,5 +1,5 @@
 import DfaProof
-import TDFA.Materialize
+import TDFA.Pairing
 
 open Aeneas Aeneas.Std GateStudy.Spec GateStudy.ControlProof GateStudy.DfaProof
 open GateStudy.TDFA GateStudy.TDFA.Tracking
@@ -98,11 +98,11 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
   link : Layout tagged tracked g
   empty : EmptyAt g none
   labels : ∀ i, Labelled g i.val (rules i).matcher
-  pairs : ∀ p, Path.Canonical p → Paired rules p
+  pairs : ∀ i, Pairing.Declared (rules i).matcher
 
 theorem Build.select (b : Build rules g) {p : Path.Bytes} (valid : Path.Canonical p) :
     decode n p.length (run g p) = some (Routing.select rules p) :=
-  from_subset b.layout b.minimize b.project b.link b.empty b.labels valid (b.pairs p valid)
+  from_subset b.layout b.minimize b.project b.link b.empty b.labels valid (Pairing.paired b.pairs p)
 
 open GateStudy.Contract GateStudy.Spec.IAP
 variable {α Config Program : Type} {project : Config → Input α}
