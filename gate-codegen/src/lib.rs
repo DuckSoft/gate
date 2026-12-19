@@ -4,6 +4,9 @@ mod automaton;
 mod emit;
 mod plan;
 pub mod policy;
+mod priority;
+mod ranges;
+mod simulation;
 mod tagged;
 mod template;
 

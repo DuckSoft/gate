@@ -1,5 +1,6 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
+use super::priority::{winner, Predicate};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
 use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -25,12 +26,6 @@ enum Edge {
 enum Part {
     Main,
     Exclusion,
-}
-
-struct Predicate {
-    id: u32,
-    accept: Id,
-    exclusions: Vec<Id>,
 }
 
 pub(super) struct Nfa {
@@ -394,12 +389,7 @@ impl Nfa {
                 });
             }
             let at_end = self.closure(&mut marks, active.clone(), i == 0, true);
-            let has = |v: &Id| at_end.binary_search(v).is_ok();
-            let winner = self
-                .tags
-                .iter()
-                .find(|p| has(&p.accept) && !p.exclusions.iter().any(has))
-                .map(|p| p.id);
+            let winner = winner(&self.tags, &|v| at_end.binary_search(&v).is_ok());
             let mut next = [0; ALPHABET];
             for b in 0..ALPHABET {
                 let rep = repr[b];
@@ -473,13 +463,21 @@ pub(super) fn minimize(rows: &[State]) -> Result<Vec<State>> {
     }
 }
 
-// A total output-preserving map that commutes with every transition
-// proves the two machines agree on all inputs, including empty suffixes.
-pub(super) fn verify(source: &[State], target: &[State], map: &[usize]) {
-    assert_eq!(map[0], 0);
-    for (i, r) in source.iter().enumerate() {
-        let t = &target[map[i]];
-        assert_eq!(r.winner, t.winner);
-        assert_eq!(r.next.map(|s| map[s]), t.next);
+impl crate::simulation::MachineRow for State {
+    const WIDTH: usize = ALPHABET;
+
+    fn same_finish(&self, other: &Self) -> bool {
+        self.winner == other.winner
     }
+
+    fn edge(&self, column: usize) -> (usize, usize) {
+        (self.next[column], 0)
+    }
+}
+
+pub(super) fn verify(source: &[State], target: &[State], map: &[usize]) {
+    assert!(
+        crate::simulation::check(source, target, map),
+        "invalid DFA state map"
+    );
 }

@@ -101,6 +101,10 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`accepted_source` and `named_claims`](../aeneas/EmitterProof.lean) | Every accepted build in the typed model emits the token program's bytes. Its decisions agree with the named source for all subjects, verified documents and grants. |
 | [`iap_correct` and `request`](../aeneas/EmitterProof.lean) | Under the explicit Rust subset assumption the predicate clause of `Correct` follows. The token result also composes with the reference selector. |
 | [`lower_correct` and `every_path`](../aeneas/MovesProof.lean) | For any operand slice the production TDFA traversal emits exactly the required parallel register updates. With the original transitions and EOF actions, this preserves execution on every path for all graphs within the register bound. |
+| [`check_sound` and `all_paths`](../aeneas/SimulationProof.lean) | Every successful Rust control-map check preserves the edge-label trace and EOF output on every path of valid columns. |
+| [`projection_correct` and `finish_correct`](../aeneas/ProjectionProof.lean) | Every checked change of register layout preserves related banks through a transfer and gives equal results on all renamed EOF reads along checked paths. |
+| [`scan_correct` and `winner_correct`](../aeneas/PriorityProof.lean) | The Rust EOF scan returns the minimum-rank eligible rule given the stable permutation, original IDs and the NFA marks up to the first eligible rule. |
+| [`ranges_correct`](../aeneas/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
 
 The [Rust generator](../../gate-codegen/src/policy/emitter.rs) takes
 unresolved declarations directly. It performs provider and field lookup,

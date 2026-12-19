@@ -1,6 +1,7 @@
 import IAP.Writer
 
 open Aeneas Aeneas.Std generator
+open GateStudy.Loops
 namespace GateStudy.EmitterProof
 
 /-- The same extracted loop resolves a provider and a claim field. -/

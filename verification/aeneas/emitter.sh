@@ -11,33 +11,43 @@ cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/moves.rs" .
-charon rustc --preset aeneas --sysroot default --start-from 'crate::emitter::module' \
-  --dest-file generator.llbc -- --edition=2021 --crate-type=lib -Adead-code generator.rs
-# Only the traversal and its dependencies are relevant here. The derived
-# Debug and Hash implementations on Source are outside the call graph.
-charon rustc --preset aeneas --sysroot default --start-from 'crate::lower' \
-  --dest-file moves.llbc -- --edition=2021 --crate-type=lib moves.rs
-for input in generator.llbc moves.llbc; do
-  aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$input"
-done
-if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' Generator.lean Moves.lean; then
+cp "$root/gate-codegen/src/"{simulation,priority,ranges}.rs .
+extract() {
+  local name=$1 entry
+  shift
+  local -a roots=()
+  for entry in "$@"; do roots+=(--start-from "crate::$entry"); done
+  charon rustc --preset aeneas --sysroot default "${roots[@]}" --dest-file "$name.llbc" \
+    -- --edition=2021 --crate-type=lib -Adead-code "$name.rs"
+  aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
+}
+extract generator emitter::module
+extract moves lower projection
+extract simulation check
+extract priority winner
+extract ranges lower
+if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
+    ./*.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
 export LEAN_PATH="$scratch:$imports"
 mkdir Spec Proof Contract TDFA IAP
 cp "$root/verification/aeneas/IAP/"*.lean IAP/
+cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal Moves; do
+for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+    Moves Simulation Priority Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Emitter Moves; do
-  lean -DwarningAsError=true "$root/verification/aeneas/${module}Proof.lean" | tee -a audit
+for module in EmitterProof MovesProof ProjectionProof SimulationProof PriorityProof RangeProof; do
+  cp "$root/verification/aeneas/$module.lean" .
+  lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
 for name in literal_correct index_correct expression_correct module_correct policy_module \
     accepted_source named_claims iap_correct request; do
@@ -46,6 +56,16 @@ done
 for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit
 done
+for name in rename_correct projection_correct finish_correct; do
+  grep -Fq "'GateStudy.ProjectionProof.$name' " audit
+done
+for name in check_sound all_paths; do
+  grep -Fq "'GateStudy.ControlProof.$name' " audit
+done
+for name in scan_correct winner_correct; do
+  grep -Fq "'GateStudy.PriorityProof.$name' " audit
+done
+grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1
 fi

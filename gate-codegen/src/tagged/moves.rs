@@ -20,3 +20,43 @@ pub fn lower(op: &[Source], assign: &mut impl FnMut(usize, Source)) {
         j += 1;
     }
 }
+
+/// A missing entry is dead. A live cell is represented by either a
+/// constant absent endpoint or a register in the smaller bank.
+pub fn rename(layout: &[Option<Source>], value: Source) -> Source {
+    match value {
+        Source::Old(i) => layout[i].expect("live destination reads dead source"),
+        other => other,
+    }
+}
+
+fn check_cell(src: &[Option<Source>], slot: Option<Source>, value: Source, new: &[Source]) -> bool {
+    let actual = match slot {
+        None => return true,
+        Some(Source::Unset) => Source::Unset,
+        Some(Source::Old(k)) => new[k],
+        Some(Source::Boundary) => return false,
+    };
+    rename(src, value) == actual
+}
+
+/// Pull every retained destination through both parallel transfers. The
+/// check includes shared cells even when they are not representatives.
+pub fn projection(
+    src: &[Option<Source>],
+    dst: &[Option<Source>],
+    old: &[Source],
+    new: &[Source],
+) -> bool {
+    if old.len() != dst.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < old.len() {
+        if !check_cell(src, dst[i], old[i], new) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}

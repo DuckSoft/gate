@@ -1,4 +1,5 @@
 import Generator
+import Loops
 import Contract.Predicate
 
 open Aeneas Aeneas.Std Aeneas.Std.WP generator
@@ -99,19 +100,5 @@ theorem literal_correct (out : String) (value : Str) :
   simp [emitter.literal, show writer.chars value = .ok (decode value).toList from rfl,
     chars_correct, pre, Native.quote, String.foldl_eq_foldl_toList, -String.append_singleton,
     String.push_eq_append, String.append_assoc, q]
-
-theorem read_at {T : Type} {xs : Slice T} {i : Usize} {x : T}
-    (h : xs.val[i.val]? = some x) : Slice.index_usize xs i = .ok x := by
-  simp [Slice.index_usize, h]
-
-theorem advance {T : Type} {xs : Slice T} {i : Usize} (h : i.val < xs.val.length) :
-    ∃ j : Usize, (i + 1#usize : Result Usize) = Result.ok j ∧ j.val = i.val + 1 := by
-  have room : i.val + (1#usize).val ≤ Usize.max := by
-    have cap := xs.property
-    simp
-    omega
-  change ∃ j, UScalar.add i 1#usize = Result.ok j ∧ _
-  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt
-  split <;> simp_all [Usize.max, Usize.numBits]; omega
 
 end GateStudy.EmitterProof

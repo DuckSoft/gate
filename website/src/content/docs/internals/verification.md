@@ -77,8 +77,14 @@ in the model, the printed program's decisions agree with the specification
 for every policy ID, provider ID and snapshot. This proof requires no
 configuration-specific certificate.
 
-For routing, the generator proof covers the parallel register assignment
-loop shared by both TDFA backends. The full compiler theorem remains open.
+For routing, Lean relates the EOF scan to the priority specification under
+the NFA marking invariant. It checks how native match arms combine adjacent
+bytes into ranges. Lean also checks the Rust loops that validate changes of control
+state and register layout, and the parallel assignments shared by both
+TDFA backends. A successful control-map check preserves the sequence of
+register program IDs and the final output on every path. When registers
+are removed or shared, a separate proof relates their values throughout
+the path. The full compiler theorem remains open.
 
 **The separate TDFA comparison runs per build.** For any pair of
 tagged machines and any certificate that passes the checker, the machines
@@ -91,7 +97,7 @@ decisions across all successful builds.
 | Configured package tests | Exercise the generated selectors on sample paths for each host and compare matches and capture expansion with a reference implementation. |
 | `spec` | Check the Lean definitions and proofs for canonical paths, selection, captures, claims and access decisions. |
 | `decision-contract` (manual) | Check the named input contract, resolution and policy token generation in Lean. |
-| [`emitter.sh`](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/emitter.sh) (manual) | Extract the production IAP generator and the TDFA register loop, then check the universal proofs. |
+| [`emitter.sh`](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/emitter.sh) (manual) | Extract the production IAP generator and routing routines, then check the universal proofs. |
 | `tdfa-proof` (manual) | Compare native, table and mixed selectors on fixtures and the [downloads example](/gate/guides/routing-and-downloads/). Reject altered code and invalid certificates. |
 | `gateWithTdfaCheck` | Check the tagged selectors generated for your specific NixOS configuration. |
 | `policy` and `policy-proof` | Run the generated Rust on fixtures, compare with independent evaluators and reject deliberately altered outputs. |

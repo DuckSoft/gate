@@ -37,7 +37,7 @@ fixture checks. Both existing targets run under `nix flake check`.
 The generator studies run **manually**. `nix build --no-link -L .#decision-contract`
 checks the compiler contract and the independent policy token semantics.
 `nix build --no-link -L .#tdfa-proof` compares capture machines with
-decoded Rust selectors. [Extracting the production IAP generator and TDFA register loop](aeneas/README.md)
+decoded Rust selectors. [Extracting the production IAP generator and routing routines](aeneas/README.md)
 requires a separate, version-matched Aeneas environment.
 
 ## Check a configured site

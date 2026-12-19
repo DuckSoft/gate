@@ -60,7 +60,58 @@ inputs and writes the returned source unchanged. The live snapshot reader,
 rustc and LLVM remain outside the proof. Resource exhaustion and OIDC
 protocol validation are outside this model.
 
-## Parallel assignments in tagged routing
+## Routing
+
+### Priority and exclusions
+
+[`scan_correct`](PriorityProof.lean) interprets the
+[EOF scan](../../gate-codegen/src/priority.rs) on every slice of rules
+and every set of active NFA nodes. `winner_correct` connects its answer
+to the independent minimum-rank definition. The static sort uses the
+encoded prefix length. The specification uses the distance from that
+length to the length of the input. These orderings agree on eligible
+rules, with the original route ID breaking ties.
+
+The caller supplies the stable permutation, original IDs and `Frontier`.
+The latter requires the acceptance and exclusion marks to give the right
+eligibility bit through the first eligible rule. A pruned subset may have
+discarded the marks of lower-priority rules.
+
+### Native byte patterns
+
+[`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
+intervals produced by [the Rust loop](../../gate-codegen/src/ranges.rs)
+recovers its exact input list, provided each key has a representable
+successor. It works even on empty and unsorted lists. Both the plain and
+tagged native emitters use it. The grouping of edges, the fallback arm
+and the formatting of the match expression are separate obligations.
+
+### Control states
+
+The plain DFA minimizer, the prefix partition and the tagged control
+quotient use the same [Rust check](../../gate-codegen/src/simulation.rs).
+It compares the initial state, the EOF action on every row and every
+transition under a supplied map. Tagged edges must also have the same
+program ID. [`check_sound`](SimulationProof.lean) recovers the row and
+edge invariants from a successful return of that loop. `all_paths` proves
+that both machines produce the same sequence of edge labels and the same
+EOF output on every finite sequence of valid columns, including the empty
+sequence. The row accessors, byte-to-column mapping and shared program
+pool are the interface to the caller.
+
+### Changes of register layout
+
+When removing dead cells or sharing equal cells, the old and new programs
+can have different labels. [`Related`](ProjectionProof.lean) requires
+each retained old cell to equal its image in the new bank. Several cells
+can have the same image. `projection_correct` proves that the extracted
+check preserves this relation across one parallel assignment. Starting
+from related banks, `finish_correct` transports it through any finite
+sequence of checked transfers and all successfully renamed EOF reads.
+The caller must establish the initial relation and supply the layouts
+and transfers of the actual path.
+
+### Parallel assignments
 
 Both the native and packed-table backends call [the same loop](../../gate-codegen/src/tagged/moves.rs)
 to omit unchanged registers and emit the other assignments in destination
@@ -85,7 +136,7 @@ Use the environment below and run this command from the repository root.
 CHARON_TOOLCHAIN_IS_IN_PATH=1 ./verification/aeneas/emitter.sh
 ```
 
-The script extracts the production generator and the register loop
+The script extracts the production IAP generator and routing routines
 from the working tree into a fresh temporary directory. It needs no site
 fixture. It rejects incomplete translations, builds the Lean modules with
 warnings as errors and audits the named results for unexpected axioms.

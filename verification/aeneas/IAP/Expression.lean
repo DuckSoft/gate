@@ -1,6 +1,7 @@
 import IAP.Lookup
 
 open Aeneas Aeneas.Std generator
+open GateStudy.Loops
 open GateStudy.Spec.IAP
 open GateStudy.Policy (Expr)
 open GateStudy.Contract (Allow)

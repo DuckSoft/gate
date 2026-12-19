@@ -2,6 +2,53 @@ use super::{compile, encode, explain, machine, machine_with, Error, Kind::*, Rul
 use regex::Regex as ReferenceRegex;
 use std::{fmt::Write, fs, process::Command};
 
+#[test]
+fn native_match_patterns_keep_endpoints_and_gaps() {
+    let mut text = String::from("match ");
+    super::emit::ranges(&mut text, &[]);
+    super::emit::ranges(&mut text, &[0, 1, 2, 4, 6, 7, 127]);
+    assert_eq!(text, "match 0..=2|4|6..=7|127");
+}
+
+#[test]
+fn eof_exclusions_only_defeat_their_own_rule() {
+    use super::priority::{winner, Predicate};
+    let rows = [
+        Predicate {
+            id: 1,
+            accept: 2,
+            exclusions: vec![3, 4],
+        },
+        Predicate {
+            id: 0,
+            accept: 2,
+            exclusions: vec![],
+        },
+    ];
+    assert_eq!(winner(&rows, &|_| false), None);
+    assert_eq!(winner(&rows, &|x| x == 2), Some(1));
+    assert_eq!(winner(&rows, &|x| x == 2 || x == 4), Some(0));
+}
+
+#[test]
+fn state_maps_preserve_root_outputs_and_every_column() {
+    let one = State {
+        winner: Some(7),
+        next: [0; super::ALPHABET],
+    };
+    let mut split = [one.clone(), one.clone()];
+    split[0].next[0] = 1;
+    let target = std::slice::from_ref(&one);
+    assert!(super::simulation::check(&split, target, &[0, 0]));
+    assert!(!super::simulation::check(&split, target, &[0]));
+    assert!(!super::simulation::check(&split, &split, &[1, 0]));
+    split[1].winner = None;
+    assert!(!super::simulation::check(&split, target, &[0, 0]));
+    let mut changed = split.clone();
+    changed[1].next[super::ALPHABET - 1] = 1;
+    assert!(!super::simulation::check(&split, &changed, &[0, 1]));
+}
+
 fn rule(kind: super::Kind, path: &str) -> Rule<'_> {
     Rule {
         kind,

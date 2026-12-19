@@ -1,6 +1,7 @@
 import IAP.Expression
 
 open Aeneas Aeneas.Std generator
+open GateStudy.Loops
 open GateStudy.Spec.IAP GateStudy.Contract
 
 namespace GateStudy.EmitterProof

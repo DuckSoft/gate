@@ -4,6 +4,29 @@ use crate::{compile_host, machine as routes, template, tests::reference, Kind::*
 use regex::Regex as Re;
 use std::{fmt::Write, fs, process::Command};
 
+#[test]
+fn quotient_observes_transfer_labels_and_eof_operands() {
+    let row = Row {
+        count: 1,
+        finish: Finish {
+            winner: Some(0),
+            values: vec![Source::Old(0), Source::Boundary],
+        },
+        edges: [Edge::default(); WIDTH],
+    };
+    let valid = |other| crate::simulation::check(std::slice::from_ref(&row), &[other], &[0]);
+    assert!(valid(row.clone()));
+    let mut changed = row.clone();
+    changed.edges[WIDTH - 1].op = 1;
+    assert!(!valid(changed));
+    let mut changed = row.clone();
+    changed.finish.values[0] = Source::Unset;
+    assert!(!valid(changed));
+    let mut changed = row.clone();
+    changed.count = 2;
+    assert!(!valid(changed));
+}
+
 fn pattern(s: &str) -> Rule<'_> {
     Rule {
         kind: Regex,
