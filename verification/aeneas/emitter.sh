@@ -64,7 +64,7 @@ cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
-    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect TDFA/Layout \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
     Contract/Literal Contract/Parse; do
   cp "$root/verification/$module.lean" "$module.lean"

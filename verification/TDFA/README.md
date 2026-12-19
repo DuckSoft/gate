@@ -19,6 +19,7 @@ parallel assignments gives exactly the selected endpoints of the
 | --- | --- |
 | [Ordered closure](Ordered.lean) | A branch-local search can revisit instructions explored by earlier branches. After a failed branch, every exit from its visited region is accounted for. This proves that the shared visited set, duplicate successor removal and the cutoff at the first accept preserve the winning capture history. |
 | [Explicit stack](Stack.lean) | Fusing the DFS and the successor filter preserves the ordered frontier and its saved match. Omitting the last start is safe when its closure has no consuming or accepting exit. |
+| [Anchored restart](Anchor.lean) | A restart away from the beginning has no accepting or consuming exit for every lookahead exactly when the numbered program cannot accept at EOF or advance on any byte there. |
 | [Byte interval reuse](Inspect.lean) | If two bytes agree at all tests visited for the first byte, the second byte produces exactly the same pending histories and saved match. |
 | [Search](Search.lean) | Apply that invariant to the specification's actual instructions, including epsilon cycles and anchors. Try earlier threads before a fresh start, including the last start at EOF. A saved match suppresses later starts. |
 | [Regex acceptance](Language.lean) | A match exists precisely when some starting position has an accepting walk. A shortest walk never needs to revisit an instruction at the same input position. This erases priority only for deciding eligibility. |

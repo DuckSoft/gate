@@ -1,3 +1,4 @@
+import TDFA.Anchor
 import WalkClosure
 import ReuseProof
 import LiveOrderProof
@@ -116,8 +117,7 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
     (r : Regex.Program) (slots : Fin width → Nat) (g : Machine) where
   program : WalkProgram.Tracker r slots
   anchored : Bool
-  silent : anchored = true → ∀ look,
-    Stack.Silent (selected r slots Source.boundary false look) r.entry
+  restart : anchored = true → Anchor.Anchored r
   label : ∀ q, Present sets m id q → Label r
   key : Nat → List Layout.Block
   offset : ∀ q h, (label q h).base = Layout.base (key q) (position sets m id q)
@@ -162,7 +162,7 @@ noncomputable def tracker (p : Projection v w src dst m g)
     rw [same] at bit
     obtain ⟨t,saved,eq⟩ := Layout.finish r slots _ _ _ bit
     rw [eq] at values
-    rw [Stack.execute_correct r slots _ _ _ _ (fun h _ => data.silent h _)] at saved
+    rw [Stack.execute_correct r slots _ _ _ _ (fun h _ => Anchor.silent (data.restart h) slots _)] at saved
     exact ⟨_,t,dite_eq_left live,saved,values⟩
   · intro q b hb e dest atDest
     split at atDest
@@ -173,7 +173,7 @@ noncomputable def tracker (p : Projection v w src dst m g)
         data.step q b hb prior h
       have result := WalkClosure.exact_output call
       rw [← shared.same] at result
-      simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => data.silent h _)] at result
+      simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => Anchor.silent (data.restart h) slots _)] at result
       rw [result.1] at control
       obtain ⟨pre,post,off,flat⟩ := Layout.locate parts _ _ atIndex _ key
       rw [values,result.2] at flat

@@ -1,5 +1,6 @@
 import TDFA.Pairing
 import TDFA.Inspect
+import TDFA.Anchor
 import TDFA.Layout
 import TDFA.Language
 import TDFA.Recognize
@@ -26,6 +27,7 @@ import TDFA.Recognize
 #print axioms GateStudy.TDFA.Stack.fused
 #print axioms GateStudy.TDFA.Stack.omit_last
 #print axioms GateStudy.TDFA.Stack.execute_correct
+#print axioms GateStudy.TDFA.Anchor.exact_condition
 #print axioms GateStudy.TDFA.Stack.agree
 #print axioms GateStudy.TDFA.Stack.reuse
 #print axioms GateStudy.TDFA.Layout.finish
