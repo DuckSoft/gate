@@ -1006,6 +1006,15 @@ fit the modeled slice sizes. Guards, external decisions and the contents
 of an authenticated session are inputs. Session validation and the HTTP
 effects of an allowed action are outside this theorem.
 
+[Producer](Producer.lean) runs the extracted stream, table borrowing
+and module finish as the selector producer inside the accepted build.
+`Producer.trace` obtains the ordered calls, complete file and validity
+of every pattern from successful execution and `Local`. This premise
+still requires the typed site adapter and the host compiler contract
+for every successful callback. `Producer.requests` uses the extracted
+session readers. `Producer.universal` separately exposes Nix projection
+and backend assumptions when stating the goal for compiled programs.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

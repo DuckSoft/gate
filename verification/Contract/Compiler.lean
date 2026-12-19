@@ -43,6 +43,13 @@ private def matcher (read : ReadPattern) (r : RouteDecl α) (ok : PatternDefined
     let p := (read text r.replacement).get valid
     .pattern p.program p.groups
 
+/-- The host compiler needs only this host and its local pattern
+    interpretation. Policy and provider IDs are resolved separately. -/
+def Host.rules (h : Host α) (read : ReadPattern)
+    (ok : ∀ r ∈ h.routes, PatternDefined read r) : Routing.Rules h.routes.length := fun i =>
+  let r := h.routes.get i
+  ⟨matcher read r (ok r (h.routes.get_mem i)),r.exclusions⟩
+
 abbrev HostId (d : Input α) := Fin d.hosts.length
 abbrev routeCount (d : Input α) (j : HostId d) := (d.hosts.get j).routes.length
 
@@ -56,6 +63,9 @@ def meaning (wf : NixValid d) (ok : PatternsDefined read d) (j : HostId d) :
     let valid := ok h (d.hosts.get_mem j) r mem
     let key := (wf.access h (d.hosts.get_mem j)).2 r mem
     ⟨⟨matcher read r valid, r.exclusions⟩, access d (effective h r) key, r.action⟩
+
+theorem host_rules (wf : NixValid d) (ok : PatternsDefined read d) (j : HostId d) :
+    (meaning wf ok j).rules = (d.hosts.get j).rules read (ok _ (d.hosts.get_mem j)) := rfl
 
 /-- Total Lean policy model on Nix-valid inputs. No table, hand-written
     ID assignment or externally linked binding is an input to this function. -/
