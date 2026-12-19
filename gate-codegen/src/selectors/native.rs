@@ -96,3 +96,15 @@ pub(crate) fn transition(
     }
     Continuation::Done
 }
+
+/// Match arms group input bytes by target. Each group's keys are in
+/// increasing order so the range writer can merge consecutive bytes.
+pub(crate) fn groups(row: &crate::state::State) -> std::collections::BTreeMap<usize, Vec<usize>> {
+    let mut groups = std::collections::BTreeMap::<usize, Vec<usize>>::new();
+    let mut b = 0;
+    while b < crate::state::ALPHABET {
+        groups.entry(row.next[b]).or_default().push(b);
+        b += 1;
+    }
+    groups
+}

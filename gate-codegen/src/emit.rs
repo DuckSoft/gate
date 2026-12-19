@@ -1,6 +1,6 @@
 //! Both backends consume the same verified plan. All transitions use safe Rust.
 use super::{plan::Plan, state, Error, Result};
-use crate::selectors::native::{transition, write, Continuation, Fragment};
+use crate::selectors::native::{groups, transition, write, Continuation, Fragment};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Generated Rust for the native part of one host's selector.
@@ -52,10 +52,7 @@ impl Native<'_> {
             return Err(too_large(self.plan));
         }
         write(src, Fragment::Branch(self.plan.states[i].winner));
-        let mut groups = BTreeMap::<usize, Vec<usize>>::new();
-        for (b, &to) in self.plan.states[i].next.iter().enumerate() {
-            groups.entry(to).or_default().push(b);
-        }
+        let mut groups = groups(&self.plan.states[i]);
         let default = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&default);
         for (dest, keys) in groups {

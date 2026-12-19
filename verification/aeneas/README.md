@@ -792,6 +792,13 @@ return, a scheduled transfer writes a jump to the pending target and
 an inline continuation still has the original buffer. This holds for
 every sharing decision and nesting depth.
 
+[BucketProof](BucketProof.lean) proves that the extracted grouping loop
+returns exactly the bytes for each destination in ascending order.
+The [dictionary types](Router/TypesExternal.lean) and [entry adapter](Router/FunsExternal.lean)
+model lookup and mutable entry updates using the key comparator.
+The proof relies on this standard library contract. It does not verify
+the implementation of Rust's B-tree or its iterator.
+
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including
 those nested inside inlined blocks. The proof allows repeated insertion
