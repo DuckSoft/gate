@@ -706,6 +706,15 @@ The dispatcher is empty. Native branch obligations apply only to actual
 rows requiring native code. Mixed and tagged selectors still require
 their own source readers.
 
+[StateProof](StateProof.lean), [TargetProof](TargetProof.lean) and
+[RowCells](RowCells.lean) extract the [plain row loops](../../gate-codegen/src/state.rs).
+Successful terminal checks imply a self-loop on every byte in the
+alphabet. Each distinct selected row receives both an ordinary offset
+for native handoff and a table address that may encode the final answer.
+With initially absent addresses and an empty output vector, successful
+writes imply that every representative edge stays in the selected rows.
+The result is exactly the flattened sequence, including EOF words.
+
 ## Native dispatch and inlining
 
 [DispatchProof](DispatchProof.lean) describes the worklist of outer

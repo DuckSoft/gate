@@ -14,7 +14,7 @@ printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed}.rs .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,thompson}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -28,6 +28,7 @@ extract generator emitter::module
 extract selectors append finish ranges::lower array plain_table table_tag
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
+extract state targets cells
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
@@ -73,14 +74,14 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator Selectors IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure State Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -149,6 +150,10 @@ done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 grep -Fq "'GateStudy.RangeProof.roundtrip' " audit
 grep -Fq "'GateStudy.ArrayProof.roundtrip' " audit
+grep -Fq "'GateStudy.StateProof.word' " audit
+grep -Fq "'GateStudy.StateProof.stopped' " audit
+grep -Fq "'GateStudy.TargetProof.targets' " audit
+grep -Fq "'GateStudy.RowCells.cells' " audit
 grep -Fq "'GateStudy.TableText.roundtrip' " audit
 grep -Fq "'GateStudy.TableOnly.built' " audit
 grep -Fq "'GateStudy.TableOnly.selection' " audit

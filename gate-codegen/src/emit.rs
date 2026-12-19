@@ -1,5 +1,5 @@
 //! Both backends consume the same verified plan. All transitions use safe Rust.
-use super::{plan::Plan, Error, Result, ALPHABET};
+use super::{plan::Plan, state, Error, Result, ALPHABET};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
@@ -17,10 +17,6 @@ fn too_large(plan: &Plan) -> Error {
         states: native_states(plan),
         limit: SOURCE_LIMIT,
     }
-}
-
-fn terminal(plan: &Plan, i: usize) -> bool {
-    plan.states[i].next.iter().all(|&s| s == i)
 }
 
 fn answer(plan: &Plan, i: usize) -> String {
@@ -52,31 +48,19 @@ fn table(plan: &Plan, src: &mut String) -> Result<Vec<usize>> {
         });
     }
     let width = columns.len();
-    if ids.len() * (width + 1) > TABLE_CELL_LIMIT {
+    let count = ids.len() * (width + 1);
+    if count > TABLE_CELL_LIMIT {
         return Err(Error::TableTooLarge {
             states: ids.len(),
             classes: width,
             limit: TABLE_CELL_LIMIT,
         });
     }
-    for (row, &id) in ids.iter().enumerate() {
-        offsets[id] = row * (width + 1);
-    }
-    let tag = crate::selectors::table_tag(ids.len() * (width + 1));
-    let encode = |i: usize| plan.states[i].winner.map_or(0, |id| id as usize + 1);
-    let mut cells = Vec::new();
-    for i in ids {
-        for &b in &representatives {
-            let target = plan.states[i].next[b];
-            assert!(plan.table[target]);
-            cells.push(if terminal(plan, target) {
-                tag + encode(target)
-            } else {
-                offsets[target]
-            });
-        }
-        cells.push(encode(i));
-    }
+    let tag = crate::selectors::table_tag(count);
+    let mut addresses = vec![None; plan.states.len()];
+    state::targets(&plan.states, &ids, width, tag, &mut offsets, &mut addresses);
+    let mut cells = Vec::with_capacity(count);
+    state::cells(&plan.states, &ids, &representatives, &addresses, &mut cells);
     crate::selectors::plain_table(src, &class, &cells, width, tag);
     Ok(offsets)
 }
@@ -101,7 +85,7 @@ impl Native<'_> {
                 self.offsets[target]
             )
             .unwrap();
-        } else if terminal(self.plan, target) {
+        } else if state::terminal(&self.plan.states[target], target) {
             writeln!(src, "return {};", answer(self.plan, target)).unwrap();
         } else if self.shared[target] || depth >= 12 {
             self.pending.insert(target);
