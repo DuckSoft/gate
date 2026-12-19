@@ -48,3 +48,12 @@ pub fn propagate<B: Budget>(
     }
     Ok(())
 }
+
+/// A destination live list is a subsequence of its source. Reuse the
+/// preceding source index, so a complete edge scans the source only once.
+pub fn seek(source: &[usize], mut cursor: usize, id: usize) -> usize {
+    while source[cursor] != id {
+        cursor += 1;
+    }
+    cursor
+}

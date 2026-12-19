@@ -141,10 +141,7 @@ pub(super) fn machine(
             let mut i = 0;
             budget.spend(1 + live[key.q].len())?;
             for &r in &live[next] {
-                // Both lists are sorted in declaration order.
-                while live[key.q][i] != r {
-                    i += 1;
-                }
+                i = propagation::seek(&live[key.q], i, r);
                 let (f, values) = trackers[&r].advance(
                     &key.searches[i],
                     bases[i],

@@ -222,6 +222,19 @@ predecessor on the path also contains the pattern. A tracker therefore
 needs to supply search and layout equations only at live entries.
 The proof does not assume a tracker at each point along a request.
 
+[LiveOrderProof](LiveOrderProof.lean) shows that every destination list
+is a subsequence of its duplicate-free source. The extracted Rust cursor
+therefore terminates in bounds at the unique source index of each ID.
+This holds for any order of distinct propagation jobs. The projection
+lifts the cursor result to each graphic byte of a materialized row.
+
+[Layout](../TDFA/Layout.lean) derives register offsets from the cell
+counts of the preceding live patterns. Their widths and program sizes
+may differ. At EOF the saved bit suffices because no consuming transition
+can append a pending thread. The remaining layout obligations concern
+the actual keys, concatenation of the individual results in live-list
+order and interning of keys and transfers.
+
 [`Pairing.paired`](../TDFA/Pairing.lean) reduces the capture requirement to
 local facts about the numbered program. Each requested group starts
 absent. A left endpoint starts a new interval and a right endpoint

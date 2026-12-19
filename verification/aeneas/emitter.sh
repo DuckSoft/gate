@@ -31,7 +31,7 @@ extract closure closure targets
 extract pruning dominator keep summarize retain
 extract ranges lower
 extract cells pack unpack
-extract live propagate
+extract live propagate seek
 extract interval restrict route_end dense
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
     ./*.lean; then
@@ -45,7 +45,7 @@ cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
-    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
@@ -56,7 +56,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
     ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof \
-    PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveTrackProof TaggedProof \
+    PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
@@ -141,7 +141,10 @@ for name in capacity layout; do
   grep -Fq "'GateStudy.PlainLayoutProof.$name' " audit
 done
 grep -Fq "'GateStudy.LiveProof.propagate' " audit
-for name in at_finish before_step tracker Analysis.labelled; do
+for name in order ordered seek align; do
+  grep -Fq "'GateStudy.LiveOrderProof.$name' " audit
+done
+for name in at_finish before_step cursor tracker Analysis.labelled; do
   grep -Fq "'GateStudy.LiveTrackProof.$name' " audit
 done
 for name in members noTags Plain.info; do

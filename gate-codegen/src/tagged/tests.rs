@@ -41,6 +41,20 @@ fn dense_scan_charges_through_the_first_change_and_propagates_errors() {
 }
 
 #[test]
+fn live_cursor_finds_every_subsequence_in_order() {
+    let source = [1, 3, 5, 7, 11, 13];
+    for mask in 0..1 << source.len() {
+        let mut cursor = 0;
+        for (index, &id) in source.iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                cursor = live::seek(&source, cursor, id);
+                assert_eq!(cursor, index);
+            }
+        }
+    }
+}
+
+#[test]
 fn live_winners_survive_cycles_and_duplicate_predecessors() {
     let pred = vec![vec![1, 2, 2], vec![0], vec![1], vec![3]];
     let mut sets = vec![vec![]; pred.len()];

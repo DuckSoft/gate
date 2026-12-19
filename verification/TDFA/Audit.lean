@@ -1,5 +1,6 @@
 import TDFA.Pairing
 import TDFA.Inspect
+import TDFA.Layout
 
 #print axioms GateStudy.TDFA.Ordered.dfs_correct
 #print axioms GateStudy.TDFA.Ordered.pack_correct
@@ -16,6 +17,9 @@ import TDFA.Inspect
 #print axioms GateStudy.TDFA.Stack.execute_correct
 #print axioms GateStudy.TDFA.Stack.agree
 #print axioms GateStudy.TDFA.Stack.reuse
+#print axioms GateStudy.TDFA.Layout.finish
+#print axioms GateStudy.TDFA.Layout.size
+#print axioms GateStudy.TDFA.Layout.locate
 #print axioms GateStudy.TDFA.Tracking.optimized
 
 #print axioms GateStudy.TDFA.early_return

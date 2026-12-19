@@ -1,5 +1,6 @@
+import TDFA.Layout
 import ReuseProof
-import LiveSetProof
+import LiveOrderProof
 import TDFA.Pairing
 
 open Aeneas Aeneas.Std GateStudy.Spec GateStudy.ControlProof
@@ -87,6 +88,28 @@ theorem before_step (p : Projection v w src dst m g) (j : Jobs inst pred sets jo
     rw [none] at next
     exact next
 
+def position (sets : Rows) (m : Slice Usize) (id : Usize) (q : Nat) : Nat :=
+  ((m.val[q]?).map (contents sets) |>.getD []).idxOf id
+
+theorem cursor (p : Projection v w src dst m g) (j : Jobs inst pred sets jobs w dst id)
+    (q : Nat) (bound : q < g.size) (b : UInt8) (hb : Path.graphic b)
+    (base target : Usize) (here : m.val[q]? = some base)
+    (there : m.val[(edge g q (b.toNat-33)).target]? = some target)
+    (source : Slice Usize) (actual : source.val = contents sets base) :
+    LiveOrderProof.Aligned source 0#usize (contents sets target) := by
+  obtain ⟨i,a,hi,read,_,edges⟩ := lookup p bound
+  have hbase := Option.some.inj (hi.symm.trans here)
+  subst base
+  have small : column 33 b < 94#usize := by
+    simp [Path.graphic,UInt8.le_iff_toNat_le] at hb
+    simp [column]; omega
+  have step := edges _ small
+  simp only [column,Usize.ofNatCore_val_eq] at step
+  have eq := Option.some.inj (there.symm.trans step)
+  apply LiveOrderProof.align j.log i target _ _ actual
+  rw [eq]
+  exact j.predEdge i a read _ small
+
 /-- The builder must supply the actual search data only for IDs present
     in a live list. Backward closure and coverage of winners are derived. -/
 structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
@@ -95,11 +118,13 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
   silent : anchored = true → ∀ look,
     Stack.Silent (selected r slots Source.boundary false look) r.entry
   label : ∀ q, Present sets m id q → Label r
+  key : Nat → List Layout.Block
+  offset : ∀ q h, (label q h).base = Layout.base (key q) (position sets m id q)
   root : ∀ h, (label 0 h).start = true ∧ (label 0 h).control = ⟨[],false⟩
   finish : ∀ q h, (row g q).winner = some id.val →
     let l := label q h
-    ∃ t, (Stack.execute r slots anchored l.start none (load l.base width l.control)).saved = some t ∧
-      (row g q).values = List.ofFn t
+    let out := Stack.execute r slots anchored l.start none (load l.base width l.control)
+    out.saved.isSome = true ∧ (row g q).values = flatten out
   step : ∀ q (b : UInt8), Path.graphic b →
     let e := edge g q (b.toNat - 33)
     ∀ h h', let src := label q h
@@ -108,7 +133,10 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
             ∃ first, ReuseProof.Shared r slots anchored src.start f first b ∧
               let out := Stack.execute r slots anchored src.start (some first) f
               dst.start = false ∧ dst.control = shape out ∧
-              ∃ pre post, dst.base = pre.length ∧ e.moves = pre ++ flatten out ++ post
+              ∃ parts : List Layout.Part,
+                parts[position sets m id e.target]? = some ⟨r,width,out⟩ ∧
+                key e.target = parts.map Layout.Part.key ∧
+                e.moves = parts.flatMap Layout.Part.values
 
 noncomputable def tracker (p : Projection v w src dst m g)
     (j : Jobs inst pred sets jobs w dst id) (data : Lane sets m id r slots g) :
@@ -123,7 +151,9 @@ noncomputable def tracker (p : Projection v w src dst m g)
     · contradiction
   · intro q winner
     have live := at_finish p j q winner
-    obtain ⟨t,saved,values⟩ := data.finish q live winner
+    obtain ⟨bit,values⟩ := data.finish q live winner
+    obtain ⟨t,saved,eq⟩ := Layout.finish r slots _ _ _ bit
+    rw [eq] at values
     rw [Stack.execute_correct r slots _ _ _ _ (fun h _ => data.silent h _)] at saved
     exact ⟨_,t,dite_eq_left live,saved,values⟩
   · intro q b hb e dest atDest
@@ -134,7 +164,10 @@ noncomputable def tracker (p : Projection v w src dst m g)
       obtain ⟨first,shared,step⟩ := data.step q b hb prior h
       rw [← shared.same] at step
       simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => data.silent h _)] at step
-      exact ⟨_,dite_eq_left prior,step⟩
+      obtain ⟨start,control,parts,atIndex,key,moves⟩ := step
+      obtain ⟨pre,post,off,flat⟩ := Layout.locate parts _ _ atIndex _ key
+      exact ⟨_,dite_eq_left prior,start,control,pre,post,
+        (data.offset _ h).trans off,moves.trans flat⟩
     · contradiction
 
 /-- One analysis of the minimized DFA is shared by every tracker. -/
@@ -174,6 +207,7 @@ theorem Analysis.labelled (a : Analysis w dst) (p : Projection v w src dst m g)
 
 #print axioms at_finish
 #print axioms before_step
+#print axioms cursor
 #print axioms tracker
 #print axioms Analysis.labelled
 end GateStudy.LiveTrackProof
