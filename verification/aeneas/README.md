@@ -309,6 +309,15 @@ the first matching emitted range. The range expansion uses the extracted
 Rust grouping loop. The path proof covers entry into a packed suffix at
 any byte, including immediately before EOF.
 
+[`CellsProof`](CellsProof.lean) extracts the [bit-field operations](../../gate-codegen/src/tagged/emit/table/cells.rs)
+used by the Rust table builder. For any shift below 64 and fields fitting
+their allocated bits, packing succeeds and readback returns both original
+values. [`CellArrayProof.index`](CellArrayProof.lean) proves agreement with
+the decoded cell at any index of the concatenated low bytes, regardless
+of the surrounding words. The byte conversion and slice copies use their
+standard list semantics. Width selection and the construction of the list
+of words remain outside this extraction.
+
 These are semantics of decoded instructions. Establishing the layout
 obligations from the Rust builders, machine integer bounds, and the actual
 printing of match arms and cell reads remains separate work.
