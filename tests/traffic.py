@@ -219,12 +219,14 @@ assert (
     and "renewed=yes" in r.getheader("Set-Cookie")
 )
 c.close()
+
+
 def activity():
-    # Observe edge over a different TCP listener.
+    # Observe edge over the second listener, keeping app.test's public port.
     with closing(http.client.HTTPSConnection("app.test", 9446, context=ctx, timeout=5)) as c:
-        c.request("GET", "/metrics")
+        c.request("GET", "/metrics", headers={"Host": "app.test:9443"})
         r = c.getresponse()
-        assert r.status == 200
+        assert r.status == 200, r.status
         return {line.split()[0]: float(line.split()[1]) for line in r.read().decode().splitlines()
                 if line and not line.startswith("#")}
 
@@ -239,6 +241,7 @@ def check_http2_idle_timeout():
             assert sock.selected_alpn_protocol() == "h2"
             h2 = H2Connection()
             h2.initiate_connection()
+
             def request(stream, path):
                 h2.send_headers(stream, [
                     (":method", "GET"), (":scheme", "https"),
