@@ -4,6 +4,10 @@
 let
   inherit (lib) types;
   access = host: route: if route.access == null then host.access else route.access;
+  stored = root: lib.hasPrefix "${builtins.storeDir}/" root;
+  relativePath = s: s != "" && !lib.hasPrefix "/" s
+    && builtins.all (x: !builtins.elem x [ "" "." ".." ]) (lib.splitString "/" s)
+    && !(lib.hasInfix "\" s);
   # Literal locations and ordered regex patterns share the same actions and policy overrides.
   common = {
     access = optionalText "Access policy for this route. Null inherits the host policy. Use `public` to allow anonymous requests.";
@@ -32,11 +36,22 @@ let
       ]) 302 "HTTP status for this redirect. Use 307 or 308 to preserve the request method.";
       target = req types.nonEmptyStr "Local path or absolute HTTP(S) URL with a fixed origin. Use `{path}` and regex captures only in the path. Omit the query and fragment. Gate preserves the original query verbatim.";
     })) null "Redirect the client to another URL and preserve the request query string.";
-    file = opt (types.nullOr (sub {
-      root = req types.nonEmptyStr "Directory containing the files. The Gate service must be able to read it.";
-      relative = req types.str "Path below the root. Use `{path}` or regex captures such as `$1` to select a file.";
+    file = opt (types.nullOr (types.submodule ({ config, ... }: {
+      options = {
+      root = req (types.coercedTo (types.either types.package types.path) (x: "${x}") types.nonEmptyStr)
+        "Nix-built web directory or single file, or an absolute runtime directory. Gate always indexes and precompresses store inputs at build time.";
+      relative = optionalText "Template below the root. Use `{path}` or regex captures such as `$1`. Required for runtime directories and regex routes. Omit to mount a store input directly.";
+      index = (opt (types.nullOr types.nonEmptyStr) (if config.relative == null then "index.html" else null)
+        "Directory index filename for a store mount. Null disables it.") // { defaultText = lib.literalExpression ''"index.html" for mounts, null for templates''; };
+      fallback = optionalText "HTML file relative to a store mount for missing extensionless HTML navigations.";
+      encodings = (opt (types.listOf (types.enum [ "br" "gzip" "zstd" ]))
+        (if stored config.root then [ "br" "gzip" ] else [ ])
+        "Precompression preference for store files. Keep only smaller variants. An empty list disables precompression.") // {
+          defaultText = lib.literalExpression ''[ "br" "gzip" ] for store files, [ ] for runtime files'';
+        };
       downloadNameParameter = text "Query parameter supplying an attachment filename. Leave empty to serve the file inline.";
-    })) null "Serve a file below a fixed directory for GET and HEAD requests.";
+      };
+    }))) null "Serve a store input or a file below a fixed runtime directory for GET and HEAD requests.";
     signedLink = optionalText "Name of the signing key used to verify the `md5` and `expires` query parameters.";
     clientNetworks = list "Allowed client IP networks in CIDR notation. An empty list allows any peer address.";
     excludePrefix = list "Skip this route when the path starts with any listed string and continue matching other routes.";
@@ -97,7 +112,28 @@ let
         ]
       ) (lib.splitString "/" p));
   check = host: path: pattern: r:
-    [
+    let
+      f = r.file;
+      protected = access host r != "public" || r.signedLink != null || r.clientNetworks != [ ];
+    in lib.optionals (f != null) [
+      (rule (lib.hasPrefix "/" f.root && !(builtins.elem ".." (lib.splitString "/" f.root)))
+        "${path}.file.root needs an absolute path without parent traversal")
+      (rule (!stored f.root || builtins.hasContext f.root)
+        "${path}.file.root must retain a Nix store reference")
+      (rule (f.relative != null || (stored f.root && !pattern))
+        "${path}.file.relative is required for runtime roots and regex patterns")
+      (rule (f.index == null || (f.relative == null && relativePath f.index && !(lib.hasInfix "/" f.index)))
+        "${path}.file.index requires a single filename on a store mount")
+      (rule (f.fallback == null || (f.relative == null && relativePath f.fallback))
+        "${path}.file.fallback requires a relative HTML path on a store mount")
+      (rule ((stored f.root || f.encodings == [ ]) && f.encodings == lib.unique f.encodings)
+        "${path}.file.encodings requires distinct encodings and a store root")
+      (rule (!stored f.root || (!r.websocket && builtins.all (k:
+        !(builtins.elem (lib.toLower k) ([ "content-type" "content-length" "vary" "content-encoding" "accept-ranges" "content-range" "etag" ]
+          ++ lib.optional protected "cache-control")))
+        (builtins.attrNames r.responseHeaders)))
+        "${path}.file store assets control representation headers and protected caching, and cannot upgrade")
+    ] ++ [
       (rule (
         (builtins.length (
           lib.filter (v: v != null) [
@@ -141,7 +177,7 @@ let
     ];
 in
 {
-  inherit access validPath redirectOrigin;
+  inherit stored access validPath redirectOrigin;
   renderMetrics = metrics.render;
   location = { config, ... }: { options = common // {
     metrics = metrics.option;
