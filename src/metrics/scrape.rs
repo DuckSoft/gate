@@ -31,6 +31,7 @@ fn counters<const N: usize>(
     name: &str,
     labels: &str,
     row: &Counts<N>,
+    dimension: &str,
     values: [&str; N],
 ) {
     for (cell, value) in row.iter().zip(values) {
@@ -38,18 +39,18 @@ fn counters<const N: usize>(
             out,
             name,
             labels,
-            &label("outcome", value),
+            &label(dimension, value),
             cell.load(Relaxed),
         );
     }
 }
-fn histogram<'a>(
+fn histogram<'a, const N: usize>(
     out: &mut String,
     name: &str,
     labels: &str,
-    items: impl Iterator<Item = &'a Histogram>,
+    items: impl Iterator<Item = &'a Histogram<N>>,
 ) {
-    let mut bins = [0u128; BOUNDS.len() + 1];
+    let mut bins = [0u128; N];
     let mut sum = 0u128;
     for h in items {
         for (dst, src) in bins.iter_mut().zip(&h.bins) {
@@ -60,7 +61,7 @@ fn histogram<'a>(
     let mut n = 0;
     for (i, bin) in bins.into_iter().enumerate() {
         n += bin;
-        let bound = BOUNDS
+        let bound = BOUNDS[..N - 1]
             .get(i)
             .map_or_else(|| "+Inf".to_owned(), |us| (*us as f64 / 1e6).to_string());
         sample(
@@ -144,6 +145,46 @@ pub async fn serve(s: &mut Session, v: &View, headers: &[(Text, Text)]) -> Resul
             flush(s, out, false).await?;
         }
     }
+    if v.activity {
+        let name = "gate_requests_in_flight";
+        family(
+            out,
+            name,
+            "gauge",
+            "Active request contexts including this scrape.",
+        );
+        for (a, l) in m.activity.iter().zip(SITE.listeners) {
+            sample(
+                out,
+                name,
+                &label("listener", l.name),
+                "",
+                a.requests.load(Relaxed),
+            );
+            flush(s, out, false).await?;
+        }
+        let name = "gate_downstream_connections_active";
+        family(
+            out,
+            name,
+            "gauge",
+            "Application-owned transports including idle keep-alive.",
+        );
+        for (a, l) in m.activity.iter().zip(SITE.listeners) {
+            let labels = label("listener", l.name);
+            sample(out, name, &labels, "transport=\"tcp\"", a.tcp.load(Relaxed));
+            if l.http3 {
+                sample(
+                    out,
+                    name,
+                    &labels,
+                    "transport=\"quic\"",
+                    a.quic.load(Relaxed),
+                );
+            }
+            flush(s, out, false).await?;
+        }
+    }
     if v.upstreams {
         let name = "gate_upstream_requests_total";
         family(
@@ -158,6 +199,7 @@ pub async fn serve(s: &mut Session, v: &View, headers: &[(Text, Text)]) -> Resul
                 name,
                 &label("pool", p.name),
                 &stats.outcomes,
+                "outcome",
                 [
                     "response",
                     "resolution_error",
@@ -184,6 +226,75 @@ pub async fn serve(s: &mut Session, v: &View, headers: &[(Text, Text)]) -> Resul
             );
             flush(s, out, false).await?;
         }
+        let name = "gate_upstream_requests_in_flight";
+        family(
+            out,
+            name,
+            "gauge",
+            "Logical proxy requests from pool selection through completion.",
+        );
+        for (stats, p) in m.pools.iter().zip(SITE.pools) {
+            sample(
+                out,
+                name,
+                &label("pool", p.name),
+                "",
+                stats.pending.load(Relaxed),
+            );
+            flush(s, out, false).await?;
+        }
+        let name = "gate_upstream_checkouts_total";
+        family(
+            out,
+            name,
+            "counter",
+            "Successful upstream connection checkouts.",
+        );
+        for (stats, p) in m.pools.iter().zip(SITE.pools) {
+            counters(
+                out,
+                name,
+                &label("pool", p.name),
+                &stats.checkouts,
+                "kind",
+                ["fresh", "reused"],
+            );
+            flush(s, out, false).await?;
+        }
+        let name = "gate_upstream_timeouts_total";
+        family(
+            out,
+            name,
+            "counter",
+            "Upstream attempts that reached a deadline.",
+        );
+        for (stats, p) in m.pools.iter().zip(SITE.pools) {
+            counters(
+                out,
+                name,
+                &label("pool", p.name),
+                &stats.timeouts,
+                "phase",
+                ["resolve", "connect", "tls", "read", "write"],
+            );
+            flush(s, out, false).await?;
+        }
+        let name = "gate_upstream_response_header_duration_seconds";
+        family(
+            out,
+            name,
+            "histogram",
+            "Time from upstream checkout through the first final response header.",
+        );
+        for (stats, p) in m.pools.iter().zip(SITE.pools) {
+            histogram(
+                out,
+                name,
+                &label("pool", p.name),
+                std::iter::once(&stats.headers),
+            );
+            flush(s, out, false).await?;
+        }
     }
     if v.authentication {
         let name = "gate_auth_decisions_total";
@@ -194,6 +305,7 @@ pub async fn serve(s: &mut Session, v: &View, headers: &[(Text, Text)]) -> Resul
                 name,
                 &label("policy", p.name),
                 row,
+                "outcome",
                 ["allowed", "denied", "unauthenticated", "unavailable"],
             );
             flush(s, out, false).await?;
@@ -206,6 +318,7 @@ pub async fn serve(s: &mut Session, v: &View, headers: &[(Text, Text)]) -> Resul
                 name,
                 &label("provider", p.name),
                 row,
+                "outcome",
                 ["success", "rejected", "unavailable", "error"],
             );
             flush(s, out, false).await?;
@@ -289,7 +402,7 @@ mod tests {
     #[test]
     fn escaped_labels_and_concurrent_histograms() {
         assert_eq!(label("route", "a\"b\\c\nd"), r#"route="a\"b\\c\nd""#);
-        let h = Histogram::default();
+        let h: Histogram = Histogram::default();
         std::thread::scope(|s| {
             for _ in 0..4 {
                 s.spawn(|| {

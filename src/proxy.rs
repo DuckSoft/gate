@@ -391,8 +391,9 @@ impl ProxyHttp for Gateway {
         Ok(())
     }
     async fn upstream_peer(&self, _: &mut Session, ctx: &mut Context) -> Result<Box<HttpPeer>> {
-        ctx.metrics.outcome = crate::metrics::Outcome::Resolution;
-        let index = ctx.pool.ok_or_else(invalid)?.0;
+        let pool = ctx.pool.ok_or_else(invalid)?;
+        ctx.metrics.resolving(pool);
+        let index = pool.0;
         let u = &SITE.pools[index];
         let endpoint = ctx
             .endpoint
@@ -407,7 +408,10 @@ impl ProxyHttp for Gateway {
                         tokio::net::lookup_host((*host, *port)),
                     )
                     .await
-                    .map_err(|_| unavailable())?
+                    .map_err(|_| {
+                        ctx.metrics.failed(None);
+                        unavailable()
+                    })?
                     .map_err(|_| unavailable())?;
                     ctx.addresses = Some(resolved.collect());
                 }
@@ -437,8 +441,7 @@ impl ProxyHttp for Gateway {
         _: Option<&pingora::protocols::Digest>,
         ctx: &mut Context,
     ) -> Result<()> {
-        ctx.metrics.connected(ctx.pool, reused);
-        ctx.metrics.outcome = crate::metrics::Outcome::Transport;
+        ctx.metrics.connected(reused);
         Ok(())
     }
     fn fail_to_connect(
@@ -448,7 +451,7 @@ impl ProxyHttp for Gateway {
         ctx: &mut Context,
         mut e: Box<pingora::Error>,
     ) -> Box<pingora::Error> {
-        ctx.metrics.connected(ctx.pool, false);
+        ctx.metrics.failed(Some(&e));
         let more = ctx.addresses.as_ref().is_some_and(|a| !a.is_empty());
         e.set_retry(
             more && matches!(
@@ -466,9 +469,10 @@ impl ProxyHttp for Gateway {
         _: &HttpPeer,
         _: &mut Session,
         mut e: Box<pingora::Error>,
-        _: &mut Context,
+        ctx: &mut Context,
         _: bool,
     ) -> Box<pingora::Error> {
+        ctx.metrics.failed(Some(&e));
         // Once connected, the backend may already have received the request.
         e.set_retry(false);
         e
@@ -576,7 +580,7 @@ impl ProxyHttp for Gateway {
         h: &mut ResponseHeader,
         ctx: &mut Context,
     ) -> Result<()> {
-        ctx.metrics.outcome = crate::metrics::Outcome::Response;
+        ctx.metrics.header(h.status.as_u16());
         advertise(s, h)?;
         let cookies: Vec<_> = h
             .headers

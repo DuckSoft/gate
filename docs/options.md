@@ -213,7 +213,7 @@ one of “global”, “listener”, “host”, “route”
 Metric families to expose\. Null selects all applicable families\. A host filter permits only requests, latency and certificates\.
 
 *Type:*
-null or (list of (one of “requests”, “latency”, “certificates”, “upstreams”, “authentication”, “devices”, “http3”))
+null or (list of (one of “requests”, “latency”, “certificates”, “activity”, “upstreams”, “authentication”, “devices”, “http3”))
 
 *Default:*
 
@@ -1255,7 +1255,7 @@ services.gate.defaults.metrics.granularity.requests
 Metric families to expose\. Null selects all applicable families\. A host filter permits only requests, latency and certificates\.
 
 *Type:*
-null or (list of (one of “requests”, “latency”, “certificates”, “upstreams”, “authentication”, “devices”, “http3”))
+null or (list of (one of “requests”, “latency”, “certificates”, “activity”, “upstreams”, “authentication”, “devices”, “http3”))
 
 *Default:*
 

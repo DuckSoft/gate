@@ -1,6 +1,6 @@
 ---
 title: Logging and observability
-description: Configuring RUST_LOG and accessLog, reading journald output, inspecting daemon state with gate status, and current observability boundaries.
+description: Configuring RUST_LOG and accessLog, reading journald output, inspecting daemon state with gate status, and querying Prometheus metrics.
 ---
 
 Gate writes structured log lines to `stderr` using Rust's `log` and `env_logger`
@@ -73,15 +73,69 @@ systemctl status gate.service
 ss -tulpn | grep gate
 ```
 
-## Observability boundaries
+## Prometheus queries
 
-Gate does **not** currently expose a Prometheus metrics endpoint or
-OpenTelemetry tracing exporter. Operational monitoring relies on:
+Add a [metrics location](/gate/reference/virtual-hosts/locations/#prometheus-metrics)
+to a loopback or access-controlled host. The default `metrics = { };` includes
+the following measurements. To collect just these families and the existing
+upstream outcomes and connection times, use
+`metrics.include = [ "activity" "upstreams" ];`. Neither family can be
+filtered by virtual host. Scraping reads counters without dialing an upstream.
 
-- Systemd unit state (`Type=notify` readiness and `Restart=on-failure` health).
-- Journald logs (`gate::access`, `gate::auth`, warnings/errors).
-- `gate status` over `/run/gate/control.sock`.
-- External HTTP health checks against a local `returnStatus = 204` route.
+| Measurement | What it counts |
+| --- | --- |
+| `gate_downstream_connections_active{listener,transport}` | TCP streams handed to the application and established QUIC connections, including idle keep-alive. Excludes pending accepts and TLS negotiation. |
+| `gate_requests_in_flight{listener}` | Requests in Gate, including local actions, sign-in, the scrape itself and active upgrades. |
+| `gate_upstream_requests_in_flight{pool}` | Logical proxy requests from resolution through retries and body transfer. Excludes authentication subrequests. |
+| `gate_upstream_checkouts_total{pool,kind}` | Successful checkouts, either `fresh` or `reused`. A failed connection attempt contributes neither. |
+| `gate_upstream_response_header_duration_seconds{pool}` | Time from checkout to 101 or the first final upstream header. Includes upload and backend work. Excludes connection setup and response body transfer. |
+| `gate_upstream_timeouts_total{pool,phase}` | Timed-out attempts in `resolve`, `connect`, `tls`, `read` or `write`. A 504 response from the application alone has no effect. |
+
+**Are clients idle or busy?** Plot these two queries together. One HTTP/2
+connection can carry many requests, then stay open after all finish.
+An idle connection alone does not indicate a leak. Use a separate listener
+for the scrape to keep it out of the listener under observation.
+
+```promql
+sum by (listener) (gate_downstream_connections_active)
+```
+
+```promql
+sum by (listener) (gate_requests_in_flight)
+```
+
+**How long do headers take?** Compare p95 below with
+`gate_upstream_connect_duration_seconds`, which measures fresh attempts
+including failures. A real upstream 503 contributes a header sample.
+A locally generated error before headers contributes none.
+
+```promql
+histogram_quantile(0.95,
+  sum by (le, pool) (rate(gate_upstream_response_header_duration_seconds_bucket[5m]))
+)
+```
+
+**What fraction of checkouts reused a connection?** This ratio is undefined
+when there were no successful checkouts. It cannot tell you the number of
+live upstream sockets.
+
+```promql
+sum by (pool) (rate(gate_upstream_checkouts_total{kind="reused"}[5m]))
+/
+sum by (pool) (rate(gate_upstream_checkouts_total[5m]))
+```
+
+**Which phase is timing out?** A retry can succeed after a timeout, so
+compare this rate with final outcomes in `gate_upstream_requests_total`.
+
+```promql
+sum by (pool, phase) (rate(gate_upstream_timeouts_total[5m]))
+```
+
+The extension adds 27 series per pool and two per listener, plus one for
+each HTTP/3 listener. Labels come from configuration and fixed categories.
+A scrape reads concurrent counters, so related measurements can change
+between samples. Counters reset when the service restarts.
 
 ## See also
 

@@ -126,6 +126,7 @@ async fn serve(
     shutdown: ShutdownWatch,
     listener: usize,
 ) -> Result<()> {
+    let _active = crate::metrics::connection(listener, crate::metrics::Transport::Quic);
     let sni = conn
         .handshake_data()
         .and_then(|data| data.downcast::<quinn::crypto::rustls::HandshakeData>().ok())

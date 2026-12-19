@@ -497,6 +497,10 @@ assert valid (lib.recursiveUpdate managed {
   };
 });
 assert valid metricsSite;
+assert !valid {
+  services.gate.defaults.metrics.include = [ "activity" ];
+  services.gate.virtualHosts."render.test".locations."/filtered".metrics.virtualHosts = [ "render.test" ];
+};
 # Socket activation changes only systemd wiring. It must preserve the generated pools.
 assert activated.system.build.gateSource.drvPath == plain.system.build.gateSource.drvPath;
 assert activated.systemd.services.gate.wants == [ "reports.socket" ];

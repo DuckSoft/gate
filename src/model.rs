@@ -149,6 +149,7 @@ pub struct View {
     pub requests: Level,
     pub latency: Level,
     pub certificates: bool,
+    pub activity: bool,
     pub upstreams: bool,
     pub authentication: bool,
     pub devices: bool,

@@ -38,6 +38,25 @@ On busy sites, set `services.gate.accessLog = false;` to compile out these
 records. This leaves service diagnostics, warnings and errors available.
 Use `RUST_LOG` for runtime filtering when access logging is compiled in.
 
+## Prometheus
+
+On a loopback or protected host, add an exact metrics location.
+
+```nix
+locations."/metrics".metrics = { };
+```
+
+The default view covers the whole process. To monitor in-flight requests,
+downstream TCP and QUIC connections, pool activity, checkouts, header
+latency and timeout phases, set
+`locations."/metrics".metrics.include = [ "activity" "upstreams" ];`.
+Both families span hosts and cannot be combined with a virtual host
+filter. A scrape includes its own request. A separate listener keeps
+that request out of the traffic listener's gauges.
+
+See the [Prometheus queries](https://peigongdsd.github.io/gate/operations/logging/#prometheus-queries)
+and [metrics options](options.md#servicesgatevirtualhostsnamelocationsnamemetrics).
+
 ## Connection timeouts
 
 Start with the defaults. If a timeout needs adjusting, first identify

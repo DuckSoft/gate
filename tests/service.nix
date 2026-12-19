@@ -50,6 +50,10 @@ pkgs.testers.runNixOSTest {
         listeners = [ "other" ];
         access = "public";
         locations."/".returnStatus = 204;
+        locations."/work".metrics = {
+          include = [ "activity" "upstreams" ];
+          allowAnonymousRemote = true;
+        };
       };
       upstreams.app.keepaliveTimeout = "2s";
       upstreams.reports = {
@@ -185,6 +189,19 @@ pkgs.testers.runNixOSTest {
     with subtest("immutable assets on a compression-enabled listener"):
         edge.succeed("${pkgs.python3}/bin/python ${./assets.py}")
     base = "curl -sS --resolve edge.test:8099:127.0.0.1 http://edge.test:8099"
+    # Observe test from the other listener so the scrape has its own gauges.
+    def work():
+        text = edge.succeed("curl -fsS -H 'Host: other.test:8101' http://192.0.2.10:8101/work")
+        assert "gate_requests_total" not in text
+        return {line.split()[0]: float(line.split()[1]) for line in text.splitlines() if not line.startswith("#")}
+
+    pending = 'gate_upstream_requests_in_flight{pool="app"}'
+    clients = 'gate_downstream_connections_active{listener="test",transport="tcp"}'
+    requests = 'gate_requests_in_flight{listener="test"}'
+    headers = 'gate_upstream_response_header_duration_seconds_count{pool="app"}'
+    timeouts = 'gate_upstream_timeouts_total{pool="app",phase="read"}'
+    reused = 'gate_upstream_checkouts_total{pool="app",kind="reused"}'
+    assert work()['gate_requests_in_flight{listener="other"}'] == 1
     assert edge.succeed(base + "/") == "from backend"
     assert edge.succeed(base + "/caf%C3%A9") == "from backend"
     assert edge.succeed(base + "/caf%c3%a9/unavailable -o /dev/null -w '%{http_code}'") == "503"
@@ -208,6 +225,7 @@ pkgs.testers.runNixOSTest {
         subset = edge.succeed(base + "/subset")
         assert 'gate_requests_total{status_class="4xx"} 1' in subset, subset
         assert "edge.test" not in subset and "gate_upstream" not in subset and "duration" not in subset
+        assert "gate_requests_in_flight" not in subset and "gate_downstream" not in subset
     for path, expected in [
         ("/docs", "410"), ("/docs/pages/item", "418"), ("/docs/pages", "410"),
         ("/docs/pages/raw/item", "410"), ("/docs-extra", "404"),
@@ -251,7 +269,11 @@ pkgs.testers.runNixOSTest {
     with subtest("upstream keepalive expires only between requests"):
         sockets = "ss -Hnt state established 'sport = :8100'"
         peer = edge.succeed(base + "/peer")
+        before = work()
         assert peer.isdigit() and edge.succeed(base + "/peer") == peer
+        after = work()
+        assert after[reused] == before[reused] + 1
+        assert after[headers] == before[headers] + 1
         # Count the backend side specifically so a fresh request cannot hide a retained socket.
         assert edge.succeed(sockets).strip()
         edge.wait_until_succeeds(f'test -z "$({sockets})"', timeout=10)
@@ -273,6 +295,7 @@ pkgs.testers.runNixOSTest {
         edge.succeed(inactive)
         replies = edge.succeed(base + "/wake/'[1-8]' --parallel --parallel-max 8 --fail --max-time 10").splitlines()
         assert len(replies) == 8 and len(set(replies)) == 1 and replies[0], replies
+        assert work()['gate_upstream_response_header_duration_seconds_count{pool="reports"}'] == 8
         edge.wait_until_succeeds(inactive, timeout=15)
         assert edge.succeed(base + "/wake --fail --max-time 10").strip() != replies[0]
         edge.wait_until_succeeds(inactive, timeout=15)
@@ -294,16 +317,24 @@ pkgs.testers.runNixOSTest {
         assert edge.succeed(base + "/") == "from backend"
 
     with subtest("stalled upstream times out while unrelated requests succeed"):
+        before = work()
         edge.succeed(
             "systemd-run --unit=stall --property=StandardOutput=file:/tmp/result "
             + base + "/stall --max-time 10 -o /dev/null -w '%{http_code} %{time_total}'"
         )
         edge.wait_for_file("/run/stalled")
+        during = work()
+        assert during[clients] == during[requests] == during[pending] == 1
+        assert during[headers] == before[headers]
         assert edge.succeed(base + "/ --max-time 5") == "from backend"
         edge.succeed("test ! -s /tmp/result")
         edge.wait_until_succeeds("test -s /tmp/result", timeout=15)
         status_code, elapsed = edge.succeed("cat /tmp/result").split()
         assert status_code == "502" and 1.8 <= float(elapsed) < 10, (status_code, elapsed)
+        after = work()
+        assert after[timeouts] == before[timeouts] + 1
+        assert after[headers] == before[headers] + 1  # only the successful concurrent request
+        assert after[clients] == after[requests] == after[pending] == 0
         assert edge.succeed(base + "/") == "from backend"
 
     with subtest("no replay after backend accepted a POST"):

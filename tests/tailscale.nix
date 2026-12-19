@@ -112,6 +112,14 @@ pkgs.testers.runNixOSTest (
             };
             tls.trustBundleFile = "/run/fake-tailnet/ca.pem";
             locations."/".returnStatus = 404;
+            locations."/metrics" = {
+              clientNetworks = [ "127.0.0.1/32" ];
+              metrics = {
+                allowAnonymousRemote = true;
+                include = [ "activity" "requests" ];
+                granularity.requests = "listener";
+              };
+            };
           };
         };
       };
@@ -165,6 +173,8 @@ pkgs.testers.runNixOSTest (
       # Rebind both ports repeatedly while tailnet and public hosts remain live.
       # Allow retired Quinn endpoints to drain before counting descriptors.
       count = f"ls /proc/{pid.strip()}/fd | wc -l"
+      scrape = ("${pkgs.curl}/bin/curl -fsS --max-time 4 --cacert /run/fake-tailnet/ca.pem "
+                "--resolve public.test:443:127.0.0.1 https://public.test/metrics")
       initial = int(machine.succeed(count))
       for cycle in range(3):
           machine.succeed(
@@ -183,6 +193,11 @@ pkgs.testers.runNixOSTest (
           for listener in ("office", "records"):
               machine.wait_until_succeeds(f"gate status | grep -F '{listener} on office0: waiting'")
           machine.wait_until_succeeds(f"test $({count}) -le {initial}")
+          machine.wait_until_succeeds(scrape + " | grep -Fx 'gate_requests_total{listener=\"office\",status_class=\"2xx\"} "
+                                      + str(2 * (cycle + 1)) + "'")
+          for transport in ("tcp", "quic"):
+              sample = f'gate_downstream_connections_active{{listener="office",transport="{transport}"}} 0'
+              machine.wait_until_succeeds(scrape + f" | grep -Fx '{sample}'", timeout=30)
           assert machine.succeed(get("${domain}", "192.0.2.1", "--http3-only")) == "3:204"
           assert machine.succeed(get("public.test", "127.0.0.1", "--http2")) == "2:404"
 
