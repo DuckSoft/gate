@@ -11,6 +11,7 @@ cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/moves.rs" .
+cp "$root/gate-codegen/src/tagged/moves/render.rs" .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
 extract() {
   local name=$1 entry
@@ -22,7 +23,7 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
-extract moves lower projection old identity
+extract moves lower projection old identity render::assignment render::finish
 extract simulation check
 extract priority winner
 extract closure closure targets
@@ -49,7 +50,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -97,6 +98,9 @@ for name in Project.preserves quotient Reduces.preserves selection request; do
 done
 for name in identity_correct early enter; do
   grep -Fq "'GateStudy.IdentityProof.$name' " audit
+done
+for name in assignment finish tuple_correct rendered_transfer; do
+  grep -Fq "'GateStudy.RenderProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1

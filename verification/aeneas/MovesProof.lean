@@ -24,10 +24,17 @@ def sparse (j : Nat) : List Source → Writes
   | v :: vs =>
     (if v = .old j then [] else [(j, v)]) ++ sparse (j+1) vs
 
-private theorem loop_correct (op : Slice moves.Source) (out : Writes) (i : Usize)
+/-- Interpret each successful callback by how it extends the ordered
+    assignment list. This works both for traces and real tuple fragments. -/
+theorem loop_correct {Y : Type}
+    (sink : core.ops.function.FnMut Y (Usize × moves.Source) Unit)
+    (emit : Writes → Y)
+    (law : ∀ out i v, sink.call_mut (emit out) (i,v) =
+      .ok ((),emit (out ++ [(i.val,decode v)])))
+    (op : Slice moves.Source) (out : Writes) (i : Usize)
     (xs : List moves.Source) (rest : op.val.drop i.val = xs) :
-    spec (moves.lower_loop traceWrites op out i) fun result =>
-      result = out ++ sparse i.val (xs.map decode) := by
+    spec (moves.lower_loop sink op (emit out) i) fun result =>
+      result = emit (out ++ sparse i.val (xs.map decode)) := by
   induction xs generalizing i out with
   | nil =>
     have stop : ¬ i < op.len := by simpa using rest
@@ -61,9 +68,9 @@ private theorem loop_correct (op : Slice moves.Source) (out : Writes) (i : Usize
           simp [eq, diff, decode]
       | _ => simp [decode]
     rintro b rfl
-    apply spec_bind (Pₘ := fun w => w = out ++
-      (if decode x = .old i.val then [] else [(i.val, decode x)]))
-    · by_cases same : decode x = .old i.val <;> simp [same, traceWrites]
+    apply spec_bind (Pₘ := fun w => w = emit (out ++
+      (if decode x = .old i.val then [] else [(i.val, decode x)])))
+    · by_cases same : decode x = .old i.val <;> simp [same, law]
     rintro w rfl
     apply spec_bind (Usize.add_spec room)
     intro j next
@@ -71,7 +78,7 @@ private theorem loop_correct (op : Slice moves.Source) (out : Writes) (i : Usize
     have remnant : op.val.drop j.val = xs := by
       rw [eq, ← List.drop_drop, rest]
       rfl
-    apply spec_mono (ih _ j remnant)
+    apply spec_mono (ih (out ++ (if decode x = .old i.val then [] else [(i.val,decode x)])) j remnant)
     rintro result rfl
     simp [sparse, eq]
 
@@ -138,7 +145,7 @@ theorem lower_correct (op : Slice moves.Source) :
       (∀ a ∈ w, a.1 < op.val.length) ∧
       ∀ (target pos : Nat) (old : Bank),
         execute w old pos = transfer ⟨target, op.val.map decode⟩ old pos := by
-  apply spec_mono (loop_correct op [] 0#usize op.val (by simp))
+  apply spec_mono (loop_correct traceWrites id (by intros; rfl) op [] 0#usize op.val (by simp))
   rintro w rfl
   simp only [List.nil_append]
   obtain ⟨ordered, bounds⟩ := destinations (op.val.map decode) 0

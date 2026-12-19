@@ -247,9 +247,15 @@ and recording the current position.
 `every_path` applies this result to all machines with at most 256
 destinations per transfer and old-register indices below 256. All starting
 states, register contents, input positions and finite paths are quantified.
-The model retains the input graph's transitions and EOF actions. The proof
-covers the loop's calls to the tuple writer. The writer itself, control
-flow, physical register bounds and integer encoding still need refinement.
+The model retains the input graph's transitions and EOF actions. The generic loop
+theorem also applies to the [Rust operand writer](../../gate-codegen/src/tagged/moves/render.rs).
+[`rendered_transfer`](RenderProof.lean) relates both tuple fragments
+to the same ordered writes and their effect on the old bank. `finish`
+proves the exact EOF expression for every even-length operand list,
+including absent endpoints, the missing route and the full path length.
+The proof trusts string appends and unsigned decimal formatting. The
+callback adapter, surrounding tuple syntax, control flow, physical bounds
+and the implementation of `Spans::new` remain separate obligations.
 
 ### Composing register optimizations
 

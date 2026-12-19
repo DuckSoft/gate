@@ -1,6 +1,8 @@
 //! Lower parallel register transfers to the changed cells, in destination order.
 //! Both native branches and packed-table programs use this traversal.
 
+pub mod render;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Source {
     Unset,
