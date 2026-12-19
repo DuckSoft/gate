@@ -1,4 +1,39 @@
-# Checking a generated tagged selector
+# Tagged routing proofs
+
+## From a regex program to capture operations
+
+Two threads can reach the same instruction with different capture
+histories. Keeping just the first is safe only if the second cannot
+succeed when the first fails. Capture writes in Gate never control a
+branch. This gives the key invariant for ordered search.
+
+[`compile_correct`](Bank.lean) quantifies over every finite numbered
+regex program, every choice of endpoint slots, every byte path and every
+initial register bank. The implicit machine has a row for each list of
+pending instructions and saved-match bit, with a separate bit for the
+start of input. Each transition sees one byte or EOF. Executing its
+parallel assignments gives exactly the selected endpoints of the
+[backtracking specification](../Spec/Captures.lean).
+
+| Proof | Main step |
+| --- | --- |
+| [Ordered closure](Ordered.lean) | A branch-local search can revisit instructions explored by earlier branches. After a failed branch, every exit from its visited region is accounted for. This proves that the shared visited set, duplicate successor removal and the cutoff at the first accept preserve the winning capture history. |
+| [Search](Search.lean) | Apply that invariant to the specification's actual instructions, including epsilon cycles and anchors. Try earlier threads before a fresh start, including the last start at EOF. A saved match suppresses later starts. |
+| [Symbolic operations](Symbolic.lean) | Project to the requested slots and replace offsets by references to old registers, the current boundary or a missing endpoint. Substituting concrete values commutes with the entire closure. |
+| [Register bank](Bank.lean) | Concatenate the thread tuples, then the saved match. Reloading the next row recovers every stored value. Induct over the path to prove `compile_correct`. |
+| [Selection](Selection.lean) | Read both endpoints for each requested group. Given the winning ID, recover the exact selection, including missing captures, invalid pairs and misses. |
+| [Shared graph](Tracking.lean) | Prove that the eventual winning pattern has a tracker at every prior boundary. Trackers for other patterns may disappear. Local row equations allow multiple patterns to share a bank and move to different base indices on each edge. |
+| [Materialization](Materialize.lean) | Given those local equations, a route winner and well-paired parser slots, derive the graph-level result with the correct encoding of missing and empty captures. Connect it to the optimization checker. |
+
+The [Rust extraction](../aeneas/README.md) connects the slot layout and
+several other production routines to these models. The implicit machine
+computes each row from its key. The graph theorem specifies what the
+builder must establish for every row. Proving that the Rust stack,
+anchored-start optimization, interval grouping and interning actually
+satisfy these equations remains open. The graph proof alone says
+nothing about the formatting or execution of `selectors.rs`.
+
+## Comparing a generated tagged selector
 
 Gate can merge states, discard registers and switch to a packed table
 partway through a path. A correct optimization must preserve the winning
@@ -80,8 +115,8 @@ from this implication.
 
 ## Which results are checked in the kernel
 
-This manual target replays the general proof with `leanchecker` and audits
-its axioms. The CLI evaluates the proved Boolean predicate for each pair
+This manual target replays the general proofs with `leanchecker` and audits
+their axioms. The CLI evaluates the proved Boolean predicate for each pair
 of machines. The producer may suggest a bad invariant or fail to find one.
 It cannot make the predicate accept invalid equations for the supplied
 machines.

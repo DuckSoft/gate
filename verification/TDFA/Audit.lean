@@ -1,4 +1,15 @@
-import TDFA.Dispatch
+import TDFA.Materialize
+
+#print axioms GateStudy.TDFA.Ordered.dfs_correct
+#print axioms GateStudy.TDFA.Ordered.pack_correct
+#print axioms GateStudy.TDFA.Ordered.search_correct
+#print axioms GateStudy.TDFA.Ordered.symbolic_correct
+#print axioms GateStudy.TDFA.Ordered.reload
+#print axioms GateStudy.TDFA.Ordered.compile_correct
+#print axioms GateStudy.TDFA.Ordered.decide_correct
+#print axioms GateStudy.TDFA.Tracking.captures
+#print axioms GateStudy.TDFA.Tracking.represents
+#print axioms GateStudy.TDFA.Tracking.optimized
 
 #print axioms GateStudy.TDFA.early_return
 #print axioms GateStudy.TDFA.pull_sound

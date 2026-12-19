@@ -5,6 +5,12 @@ Nix configuration, then restricts it to successful Rust builds. Every
 resulting program must preserve routing and access decisions. The complete
 production theorem remains open.
 
+The [tagged routing proofs](TDFA/README.md) establish ordered search
+and symbolic register generation for every finite program in the regex
+specification. The [Rust extraction](aeneas/README.md) covers the IAP
+generator and individual routing routines. The site comparisons below
+are separate diagnostics.
+
 Start with [`permit_iff`](Proof/Composition.lean). For an ordinary request on a
 bound host, the model permits an action exactly when the path normalizes,
 the route wins, its requested captures are valid, the other guards pass and

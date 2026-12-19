@@ -86,7 +86,14 @@ state and register layout, and the parallel assignments shared by both
 TDFA backends. A successful control-map check preserves the sequence of
 register program IDs and the final output on every path. When registers
 are removed or shared, a separate proof relates their values throughout
-the path. The full compiler theorem remains open.
+the path.
+
+The [symbolic TDFA proof](https://github.com/peigongdsd/gate/blob/main/verification/TDFA/README.md)
+starts from an arbitrary numbered regex program. It proves that keeping
+the first thread at each instruction, saving a fallback and emitting
+parallel register updates preserves every requested capture from the
+reference search. The full compiler theorem remains open. In particular,
+the Rust builder and renderers still need to be linked to that machine.
 
 **The separate TDFA comparison runs per build.** For any pair of
 tagged machines and any certificate that passes the checker, the machines

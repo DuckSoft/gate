@@ -35,7 +35,7 @@ abbrev Tags := Nat → Option Nat
 /-- Follow the preferred alternative first. Revisiting a PC at the same
     boundary along one branch cannot improve that branch. Consuming a byte
     resets the set. This deliberately simple reference may backtrack. -/
-private def visit (r : Program) (pc : Fin r.size) (pos : Nat)
+def visit (r : Program) (pc : Fin r.size) (pos : Nat)
     (input : Bytes) (remaining : List (Fin r.size)) (tags : Tags)
     (fuel : Nat) (bound : input.length * r.size + remaining.length ≤ fuel) : Option Tags :=
   if h : pc ∈ remaining then

@@ -60,3 +60,15 @@ pub fn projection(
     }
     true
 }
+
+/// Endpoints of one pending thread or saved match in the old bank.
+pub fn old(base: usize, thread: usize, width: usize) -> Vec<Source> {
+    let offset = base + thread * width;
+    let mut cells = Vec::with_capacity(width);
+    let mut j = 0;
+    while j < width {
+        cells.push(Source::Old(offset + j));
+        j += 1;
+    }
+    cells
+}

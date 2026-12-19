@@ -62,6 +62,13 @@ protocol validation are outside this model.
 
 ## Routing
 
+[`RouteProof.request`](RouteProof.lean) uses the extracted priority
+scan, the [implicit tagged machine](../TDFA/Bank.lean) and the IAP
+program emitted for the same input. Its `Boundary` premise concerns
+individual rule languages and the unpruned and pruned sets of active
+nodes. The theorem determines the winning rule, captures and decision.
+It leaves the connection to `selectors.rs` open.
+
 ### Priority and exclusions
 
 [`scan_correct`](PriorityProof.lean) interprets the
@@ -133,6 +140,11 @@ The caller must establish the initial relation and supply the layouts
 and transfers of the actual path.
 
 ### Parallel assignments
+
+[`old_correct`](SlotsProof.lean) proves the actual Rust loop that builds
+the sources for a pending thread or saved match. For any representable
+layout, entry `j` reads register `base + thread * width + j`. This is
+the same [`old`](../TDFA/Bank.lean) used by the symbolic compiler.
 
 Both the native and packed-table backends call [the same loop](../../gate-codegen/src/tagged/moves.rs)
 to omit unchanged registers and emit the other assignments in destination

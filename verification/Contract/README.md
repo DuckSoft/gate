@@ -106,6 +106,10 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`scan_correct` and `winner_correct`](../aeneas/PriorityProof.lean) | The Rust EOF scan returns the minimum-rank eligible rule given the stable permutation, original IDs and the NFA marks up to the first eligible rule. |
 | [`invariant` and `pruned_winner`](../aeneas/PruningProof.lean) | For closed steps with sticky markers, isolated rules and anchored exclusions, the Rust pruning decisions preserve the winner through arbitrarily many cuts. The unpruned NFA must still recognize each rule. |
 | [`ranges_correct`](../aeneas/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
+| [`compile_correct`](../TDFA/Bank.lean) | For every numbered regex program, requested endpoint vector and path, the implicit symbolic TDFA returns the same projected capture bank as the independent backtracking search. |
+| [`represents`](../TDFA/Materialize.lean) | Local tracker equations, the underlying DFA winner and well-paired group slots suffice to derive the materialized graph's route and capture result. |
+| [`old_correct`](../aeneas/SlotsProof.lean) | The extracted Rust generator reads each pending thread and saved match from its assigned range of registers on every representable layout. |
+| [`selection` and `request`](../aeneas/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 
 The [Rust generator](../../gate-codegen/src/policy/emitter.rs) takes
 unresolved declarations directly. It performs provider and field lookup,
@@ -135,10 +139,11 @@ position arithmetic open.
    projection and the string adapter. Discharge `RustMatch` for the
    generated subset and the live claim reader, or explicitly trust that
    backend when applying the execution theorem.
-3. Prove raw DFA construction implements rule priority and exclusions.
-   For tagged paths prove the ordered search and register invariant for
-   all prefixes, including missing captures. Prove each optimization and
-   the native, packed and mixed emitters preserve the invariant. The
+3. Prove that raw DFA construction supplies the per-rule languages,
+   closure and ownership invariants required by `RouteProof.Boundary`.
+   Relate the Rust priority stack, live-pattern sets, interval grouping
+   and row interning to the implicit tagged machine. Link the optimization
+   checks and native, packed and mixed emitters to that machine. The
    [per-machine checker](../TDFA/README.md) is a separate diagnostic.
 4. Connect the files to actual Rust execution, including integer widths,
    host and action bindings, claim readers and denial behavior. Bind the
