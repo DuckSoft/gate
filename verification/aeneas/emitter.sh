@@ -74,7 +74,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
@@ -94,6 +94,9 @@ grep -Fq "'GateStudy.WalkFan.expand' " audit
 grep -Fq "'GateStudy.WalkLink.simulate' " audit
 grep -Fq "'GateStudy.WalkBytes.lookup' " audit
 grep -Fq "'GateStudy.WalkProgram.Tracker.local_step' " audit
+grep -Fq "'GateStudy.GroupSlots.parse' " audit
+grep -Fq "'GateStudy.GroupSlots.Build.exactIndex' " audit
+grep -Fq "'GateStudy.GroupSlots.Build.bound' " audit
 grep -Fq "'GateStudy.WalkMap.decode_run' " audit
 grep -Fq "'GateStudy.WalkSets.Adapter.callbacks' " audit
 grep -Fq "'GateStudy.SeedProof.Input.correct' " audit

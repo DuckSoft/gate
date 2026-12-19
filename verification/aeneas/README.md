@@ -373,6 +373,13 @@ It derives the pending rows and fallback from the old bank, using
 goes below the pending threads and starts with all endpoints unset.
 An existing fallback suppresses the start.
 
+[GroupSlots](GroupSlots.lean) starts after interpolation has resolved
+names and numbers to group IDs. It models the first-use list, proves that
+each retained reference reads its original group and derives the two
+endpoint indices from the paired insertions in the slot map. The Rust
+interpolator, metadata normalization and correspondence of the actual
+map insertions to that model remain at the boundary.
+
 [WalkProgram](WalkProgram.lean) uses one instruction graph and one
 slot index for every byte and EOF of a lane. It proves the local actions
 for anchors, requested and ignored captures, forks and byte transitions.

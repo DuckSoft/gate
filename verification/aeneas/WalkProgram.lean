@@ -1,3 +1,4 @@
+import GroupSlots
 import WalkLink
 import TDFA.Layout
 
@@ -38,17 +39,11 @@ theorem Ranges.resolve {q aux t} (rs : Ranges r q aux t) (slots : Fin w → Nat)
     | none => exact .fork (by simp [selected,op]) ihL ihR (.inl rfl)
     | some x => exact .fork (by simp [selected,op]) ihL ihR (separate x)
 
-/-- A capture slot maps to exactly its requested endpoint index.
-    Unrequested slots leave every register untouched. -/
-structure Slots (slots : Fin w → Nat) where
-  index : Nat → Option Usize
-  exactIndex : ∀ slot k, (index slot).map UScalar.val = some k.val ↔ slots k = slot
-  bound : ∀ slot j, index slot = some j → j.val < w
 
 def mark (slots : Fin w → Nat) (slot : Nat) (t : Sources w) : Sources w :=
   fun k => if slots k = slot then Source.boundary else t k
 
-theorem Slots.write (s : Slots slots) {slot : Nat} {j : Usize}
+theorem write (s : GroupSlots.Build slots) {slot : Nat} {j : Usize}
     (found : s.index slot = some j) (t : Sources w) :
     List.ofFn (mark slots slot t) = (List.ofFn t).set j.val Source.boundary := by
   apply List.ext_getElem (by simp)
@@ -58,7 +53,7 @@ theorem Slots.write (s : Slots slots) {slot : Nat} {j : Usize}
   simp only [Option.map_some,Option.some.injEq] at atK
   simp [mark,List.getElem_set,← atK,eq_comm]
 
-theorem Slots.ignored (s : Slots slots) {slot : Nat} (absent : s.index slot = none) :
+theorem ignored (s : GroupSlots.Build slots) {slot : Nat} (absent : s.index slot = none) :
     mark slots slot = id := by
   funext t k
   have no : slots k ≠ slot := fun eq => by
@@ -77,7 +72,7 @@ inductive State (r : Regex.Program) where
   | union (alts : Slice (PC r))
   | bytes (table : Table r)
 
-def resolve (s : Slots slots) (start : Bool) (look : Option UInt8) :
+def resolve (s : GroupSlots.Build slots) (start : Bool) (look : Option UInt8) :
     State r → walk.Action (PC r)
   | .fail => .Skip
   | .accept => .Accept
@@ -110,7 +105,7 @@ private theorem skip {I B : Type} {dst : I → Op I B} {q : I} (owner : I → I)
   ⟨[],.miss h,by simp,by simp⟩
 
 theorem instruction {owner : PC r → PC r} {q : PC r} {state : State r}
-    (s : Slots slots) (start : Bool) (look : Option UInt8) (layout : Layout owner slots q state) :
+    (s : GroupSlots.Build slots) (start : Bool) (look : Option UInt8) (layout : Layout owner slots q state) :
     WalkLink.Instruction owner (selected r slots Source.boundary start look)
       List.ofFn Source.boundary q (resolve s start look state) := by
   cases state <;> simp only [Layout] at layout
@@ -130,8 +125,8 @@ theorem instruction {owner : PC r → PC r} {q : PC r} {state : State r}
       simp only [selected,layout.2]; rfl
     rw [resolve]
     cases found : s.index slot with
-    | none => exact ⟨layout.1,by rw [save,s.ignored found]⟩
-    | some j => exact ⟨layout.1,_,save,s.write found⟩
+    | none => exact ⟨layout.1,by rw [save,ignored s found]⟩
+    | some j => exact ⟨layout.1,_,save,write s found⟩
   case union =>
     obtain ⟨real,aux,fan,priv,unique⟩ := layout
     exact ⟨real,aux,fan start look,priv,unique⟩
@@ -152,7 +147,7 @@ theorem instruction {owner : PC r → PC r} {q : PC r} {state : State r}
 structure Tracker (r : Regex.Program) {w : Nat} (slots : Fin w → Nat) where
   owner : PC r → PC r
   state : PC r → State r
-  columns : Slots slots
+  columns : GroupSlots.Build slots
   entry : owner r.entry = r.entry
   layout : ∀ q, owner q = q → Layout owner slots q (state q)
 
