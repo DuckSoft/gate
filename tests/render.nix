@@ -420,6 +420,12 @@ let
     }
   '';
 in
+assert valid (lib.recursiveUpdate managed {
+  services.gate = {
+    listeners.web = { addresses = [ "0.0.0.0" ]; port = 80; protocol = "http"; };
+    virtualHosts."render.test" = { listeners = [ "web" ]; forceSSL = true; };
+  };
+});
 assert valid acmeSite;
 assert certs."render.test".reloadServices == [ "existing.service" "gate.service" ];
 assert lib.sort builtins.lessThan certs."render.test".extraDomainNames == [ "alias.test" "extra.test" "z.test" ];

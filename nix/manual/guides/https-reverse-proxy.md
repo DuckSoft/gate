@@ -17,7 +17,8 @@ store before switching.
   `443` in `networking.firewall`. Gate grants `CAP_NET_BIND_SERVICE`
   automatically because the ports are below 1024.
 - **ACME integration:** `tls.enableACME` requests the host and its aliases
-  using DNS-01. For an existing certificate use `tls.useACMEHost` instead.
+  using DNS-01 here. Remove the DNS provider and its credentials to use
+  HTTP-01 on the public port 80 listener. For an existing certificate use `tls.useACMEHost` instead.
   Both grant Gate group access and reload the certificate on renewal.
   DNS credentials remain with NixOS ACME.
 - **HTTP→HTTPS redirect:** attaching both `http` and `https` listeners with

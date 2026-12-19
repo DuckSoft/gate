@@ -206,6 +206,7 @@ let
       redirect_unsafe = boolToString h.redirectUnsafeMethods;
       redirect_status = toString h.httpRedirectStatus;
       certificate = certificate name h.tls;
+      acme_webroot = optionalString (if h.tls.enableACME then certs.${name}.webroot else null);
       table_prefixes = strings (lib.unique h.routing.tablePrefixes);
       inherit routes;
     };

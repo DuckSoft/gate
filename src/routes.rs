@@ -14,6 +14,55 @@ pub enum SignedLinkError {
     Expired,
 }
 
+/// The only unauthenticated HTTP-01 resource is a single base64url token.
+pub async fn challenge(s: &mut Session, root: Text, token: &str) -> pingora::Result<bool> {
+    if token.is_empty()
+        || token.len() > 255
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return crate::proxy::reply(s, 404, &[], "").await;
+    }
+    let name = format!(".well-known/acme-challenge/{token}");
+    let result = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+        use rustix::fs::{openat2, Mode, OFlags, ResolveFlags};
+        use std::io::Read;
+        let dir = std::fs::File::open(root)?;
+        let fd = openat2(
+            &dir,
+            name,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
+        )?;
+        let file = std::fs::File::from(fd);
+        if !file.metadata()?.is_file() {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let mut text = String::new();
+        file.take(4097).read_to_string(&mut text)?;
+        Ok(text)
+    })
+    .await;
+    match result {
+        Ok(Ok(body))
+            if body.len() <= 4096
+                && body.starts_with(token)
+                && body.as_bytes().get(token.len()) == Some(&b'.') =>
+        {
+            crate::proxy::reply(
+                s,
+                200,
+                &[("content-type", "application/octet-stream")],
+                &body,
+            )
+            .await
+        }
+        _ => crate::proxy::reply(s, 404, &[], "").await,
+    }
+}
+
 pub struct Rules {
     pub hostname: http::HeaderValue,
     pub external: HashMap<Text, (reqwest::Client, url::Url)>,

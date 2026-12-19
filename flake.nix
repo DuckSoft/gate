@@ -111,6 +111,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
           module = self.nixosModules.gate;
         };
+        http01 = import ./tests/http01.nix { inherit pkgs; module = self.nixosModules.gate; };
         dns01 = import ./tests/dns01.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           module = self.nixosModules.gate;

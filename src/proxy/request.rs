@@ -110,6 +110,16 @@ impl Gateway {
         ctx.host = Some(bound.id);
         let h = bound.host;
         let path: &str = &bound.path;
+        // HTTP-01 must work before the first certificate exists. Host/alias
+        // and the actual redirect port have already been checked by bind_host.
+        if !self.listener.https && bound.port == 80 && bound.safe {
+            if let (Some(root), Some(token)) = (
+                h.acme_webroot,
+                path.strip_prefix("/.well-known/acme-challenge/"),
+            ) {
+                return crate::routes::challenge(s, root, token).await;
+            }
+        }
         if bound.redirect {
             if !bound.safe && !h.redirect_unsafe {
                 return reply(s, 403, &[], "").await;

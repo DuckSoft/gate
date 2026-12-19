@@ -44,6 +44,7 @@ pub static SITE: Site = Site {
         origin: "http://fixture.test:8080",
         aliases: &[],
         certificate: None,
+        acme_webroot: None,
         redirect_http: false,
         redirect_unsafe: false,
         redirect_status: 308,

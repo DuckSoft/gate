@@ -1678,7 +1678,7 @@ list of string
 
 ## services\.gate\.virtualHosts\.\<name>\.tls\.enableACME
 
-Declare a NixOS ACME certificate for this host and its aliases using DNS-01\. Set security\.acme\.defaults\.dnsProvider or configure the certificate directly\. Renewal reloads Gate\.
+Declare a NixOS ACME certificate for this host and its aliases using DNS-01 when a DNS provider is set, otherwise HTTP-01 on an existing HTTP port 80 listener\. Renewal reloads Gate\.
 
 *Type:*
 boolean

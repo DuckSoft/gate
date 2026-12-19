@@ -21,7 +21,7 @@ in
           307
           308
         ]) 308 "Status code for canonical host and HTTP-to-HTTPS redirects.";
-        tls.enableACME = flag "Declare a NixOS ACME certificate for this host and its aliases using DNS-01. Set security.acme.defaults.dnsProvider or configure the certificate directly. Renewal reloads Gate.";
+        tls.enableACME = flag "Declare a NixOS ACME certificate for this host and its aliases using DNS-01 when a DNS provider is set, otherwise HTTP-01 on an existing HTTP port 80 listener. Renewal reloads Gate.";
         tls.useACMEHost = optionalText "Use an existing security.acme.certs entry covering this host and aliases. Gate subscribes to renewals without changing the domains or challenge method.";
         tls.tailscale = flag "Fetch a certificate for this node’s MagicDNS name from tailscaled. Enable Tailscale HTTPS certificates first. Listener selection is independent.";
         tls.files = opt (types.nullOr (sub {
@@ -80,8 +80,15 @@ in
         builtins.length sources == (if tls then 1 else 0)
       ) "virtualHosts.${n}.tls needs one source for HTTPS")
       (rule (!h.tls.enableACME || (
-        (cert.dnsProvider or null) != null && cert.dnsProvider != ""
-      )) "virtualHosts.${n}.tls.enableACME requires security.acme.defaults.dnsProvider or security.acme.certs.${n}.dnsProvider")
+        (cert.listenHTTP or null) == null && (cert.s3Bucket or null) == null
+        && (if (cert.dnsProvider or null) != null then
+          cert.dnsProvider != "" && cert.webroot == null
+        else
+          (cert.webroot or null) != null && lib.hasPrefix "/" cert.webroot
+          && builtins.all (d: !(lib.hasPrefix "*." d)) cert.extraDomainNames
+          && builtins.any (l: (cfg.listeners.${l}.protocol or "") == "http"
+            && cfg.listeners.${l}.port == 80) h.listeners)
+      )) "virtualHosts.${n}.tls.enableACME requires an ACME dnsProvider or an HTTP listener on port 80 with a webroot for HTTP-01. Wildcards require DNS-01")
       (rule (!h.tls.enableACME || (
         (cert.domain or null) == n && (cert.csr or null) == null
         && builtins.all (alias: builtins.elem alias (cert.extraDomainNames or [ ])) h.serverAliases

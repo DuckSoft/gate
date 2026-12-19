@@ -116,8 +116,14 @@ in
   };
   config = mkIf cfg.enable {
     assertions = checks;
-    security.acme.certs = lib.mapAttrs (_: h: { extraDomainNames = h.serverAliases; })
-      (lib.filterAttrs (_: h: h.tls.enableACME) cfg.virtualHosts);
+    security.acme.certs =
+      let defaults = config.security.acme.defaults;
+      in lib.mapAttrs (name: h: { config, ... }: {
+        extraDomainNames = h.serverAliases;
+        webroot = mkIf (config.dnsProvider == null
+          && !(config.inheritDefaults && defaults.webroot != null))
+          (lib.mkDefault "/var/lib/acme/acme-challenge/${name}");
+      }) (lib.filterAttrs (_: h: h.tls.enableACME) cfg.virtualHosts);
     system.build.gate = package;
     system.build.gateSource = site;
     users.users.gate = {
@@ -129,6 +135,9 @@ in
     systemd.services.gate = {
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ];
+      # HTTP-01 needs the listener before lego starts validation.
+      before = lib.mapAttrsToList (name: _: "acme-order-renew-${name}.service")
+        (lib.filterAttrs (name: h: h.tls.enableACME && acme.${name}.webroot != null) cfg.virtualHosts);
       environment.SSL_CERT_FILE = config.security.pki.caBundle;
       serviceConfig = {
         Type = "notify";

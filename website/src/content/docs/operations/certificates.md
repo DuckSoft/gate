@@ -11,7 +11,10 @@ tooling.
 
 For DNS-01, set `tls.enableACME = true` after configuring the provider
 and credentials in `security.acme.defaults` or on the individual certificate.
-Gate declares the host and its aliases. Use `tls.useACMEHost` instead for
+Gate declares the host and its aliases. Without a DNS provider, the same
+switch uses HTTP-01. Attach a public HTTP listener on port 80 to the host,
+set `forceSSL = true`, and allow the CA to reach that listener. Gate answers
+the challenge before redirecting ordinary requests to HTTPS. Use `tls.useACMEHost` instead for
 an existing certificate, including shared wildcard certificates.
 
 Both options read `fullchain.pem` and `key.pem` from the certificate
