@@ -1,5 +1,7 @@
-//! Host-side compiler for Gate's positive OIDC predicates. Both output
-//! forms consume one resolved tree. Only native code runs in the proxy.
+//! Host-side compiler for Gate's positive OIDC predicates. Validation and
+//! the test tape can reject an input. Native generation reads the original
+//! declarations, never the resolver's intermediate representation.
+mod emitter;
 pub mod input;
 mod tape;
 use input::{Claim, ClaimSource, ClaimType, Condition, Expr, NativeV1};
@@ -7,12 +9,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 pub use tape::{run, validate, Atom, Edge, Test};
 
-pub struct Client {
-    pub group: Option<&'static str>,
-    pub name: &'static str,
-    pub fields: &'static [Claim],
-    pub scopes: &'static [&'static str],
-}
+pub use emitter::Client;
+
 pub struct Binding {
     pub name: &'static str,
     pub provider: Option<usize>,
@@ -59,54 +57,36 @@ impl Resolved {
             Self::Branch { leaves, .. } => *leaves,
         }
     }
-
-    fn native(&self, out: &mut String, parent: Option<bool>) {
-        match self {
-            Self::Atom(Atom::Subject(value)) => {
-                out.push_str("_claims.subject(");
-                literal_source(out, value);
-                out.push(')');
-            }
-            Self::Atom(Atom::Member(slot, value)) => {
-                write!(out, "_claims.contains({slot}, ").unwrap();
-                literal_source(out, value);
-                out.push(')');
-            }
-            Self::Branch { all, children, .. } => {
-                // Preserve order and group only at changes of operator. This
-                // gives the same spelling for lists and their binary folds.
-                let wrap = parent.is_some_and(|op| op != *all);
-                if wrap {
-                    out.push('(');
-                }
-                for (i, child) in children.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(if *all { " && " } else { " || " });
-                    }
-                    child.native(out, Some(*all));
-                }
-                if wrap {
-                    out.push(')');
-                }
-            }
-        }
-    }
 }
 
-// A stable ASCII representation, independent of Rust's Debug formatting.
-fn literal_source(out: &mut String, value: &str) {
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' | '\\' => {
-                out.push('\\');
-                out.push(ch);
-            }
-            ' '..='~' => out.push(ch),
-            _ => out.extend(ch.escape_unicode()),
-        }
+// The standard-library boundary for the extracted native generator.
+impl emitter::Writer for String {
+    type Chars = std::str::Chars<'static>;
+
+    fn same(a: &str, b: &str) -> bool {
+        a == b
     }
-    out.push('"');
+    fn code(ch: char) -> u32 {
+        ch as u32
+    }
+    fn chars(value: &'static str) -> Self::Chars {
+        value.chars()
+    }
+    fn next(iter: &mut Self::Chars) -> Option<char> {
+        iter.next()
+    }
+    fn text(&mut self, value: &str) {
+        self.push_str(value);
+    }
+    fn decimal(&mut self, index: usize) {
+        write!(self, "{index}").unwrap();
+    }
+    fn character(&mut self, ch: char) {
+        self.push(ch);
+    }
+    fn unicode(&mut self, ch: char) {
+        self.extend(ch.escape_unicode());
+    }
 }
 
 struct Resolver<'a> {
@@ -166,7 +146,6 @@ pub struct Compiled {
     pub id: usize,
     pub provider: usize,
     pub tests: Option<Vec<Test>>,
-    pub native: String,
 }
 
 // Walk the entire policy table, checking completeness even for unused policies.
@@ -219,12 +198,8 @@ pub fn compile(
                 return Err(format!("{path}: invalid groupsClaim"));
             }
         }
-        let mut native = String::new();
         let tests = match &input.condition {
-            Condition::LoginOnly => {
-                native.push_str("true");
-                None
-            }
+            Condition::LoginOnly => None,
             Condition::Require(expr) => {
                 let tree = Resolver {
                     slots,
@@ -232,7 +207,6 @@ pub fn compile(
                     remaining: 256,
                 }
                 .resolve(expr, 1, &format!("{path}.allow"))?;
-                tree.native(&mut native, None);
                 let code = tape::lower(&tree);
                 tape::validate(&code, client.fields.len()).map_err(|e| format!("{path}: {e}"))?;
                 Some(code)
@@ -242,7 +216,6 @@ pub fn compile(
             id,
             provider,
             tests,
-            native,
         });
     }
     if inputs.next().is_some() {
@@ -251,28 +224,16 @@ pub fn compile(
     Ok(result)
 }
 
-pub fn dispatch(rows: &[Compiled]) -> String {
-    let mut source = String::from(
-        "#[allow(dead_code)]\n\
-         pub trait Claims {\n\
-         fn subject(&self, value: &str) -> bool;\n\
-         fn contains(&self, slot: usize, value: &str) -> bool;\n\
-         }\n",
-    );
-    if rows.is_empty() {
-        source.push_str("pub fn decide<C: Claims>(_: usize, _: usize, _: &C) -> bool { false }\n");
-        return source;
-    }
-    source.push_str(
-        "#[allow(clippy::eq_op, clippy::nonminimal_bool, clippy::match_like_matches_macro)]\n\
-         pub fn decide<C: Claims>(id: usize, provider: usize, _claims: &C) -> bool {\n\
-         match (id, provider) {\n",
-    );
-    for row in rows {
-        writeln!(source, "({}, {}) => {},", row.id, row.provider, row.native).unwrap();
-    }
-    source.push_str("_ => false,\n}\n}\n");
-    source
+/// Validate all declarations before emitting any part of policies.rs.
+pub fn generate(
+    clients: &[Client],
+    bindings: &[Binding],
+    inputs: &[NativeV1],
+) -> Result<String, String> {
+    compile(clients, bindings, inputs)?;
+    let mut source = String::new();
+    emitter::module(&mut source, clients, inputs);
+    Ok(source)
 }
 
 #[cfg(test)]

@@ -1,5 +1,8 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
+use super::closure::{accepts_byte, closure, targets, Edge};
+use super::priority::{winner, Predicate};
+use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
 use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -10,38 +13,15 @@ pub(super) const NFA_EDGES: usize = 1_048_576;
 pub(super) const SUBSET_WORK: usize = 200_000_000;
 pub(super) const MINIMIZE_WORK: usize = 200_000_000;
 
-#[derive(Clone, Copy)]
-enum Edge {
-    Always,
-    Start,
-    End,
-    Bytes(u128),
-}
-
-// The part of a rule that created a node. Pruning uses it to discard nodes
-// of rules that can no longer win. Root 0 and shared literal trie nodes have
-// no owner and are never pruned.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Part {
-    Main,
-    Exclusion,
-}
-
-struct Predicate {
-    id: u32,
-    accept: Id,
-    exclusions: Vec<Id>,
-}
-
 pub(super) struct Nfa {
     remaining: usize,
     edges: Vec<Vec<(Edge, Id)>>,
-    owner: Vec<Option<(usize, Part)>>,
+    owner: Vec<Owner>,
     // Predicates in priority order. A lower index wins.
     tags: Vec<Predicate>,
     trie: Option<Id>,
     children: HashMap<(Id, u8), Id>,
-    current: Option<(usize, Part)>,
+    current: Owner,
     rule: usize,
     prune: bool,
 }
@@ -109,6 +89,7 @@ impl Nfa {
             }
             Kind::Exact | Kind::Prefix => self.literal(rule)?,
         };
+        self.owner[accept] = Some((tag, Part::Accept));
         self.current = Some((tag, Part::Exclusion));
         let exclusions = rule
             .exclude
@@ -116,6 +97,9 @@ impl Nfa {
             .map(|s| self.predicate(&format!(r"\A{}", regex_syntax::escape(&encode(s)))))
             .collect::<Result<_>>()?;
         self.current = None;
+        for &marker in &exclusions {
+            self.owner[marker] = Some((tag, Part::Marker));
+        }
         self.tags.push(Predicate {
             id,
             accept,
@@ -288,23 +272,9 @@ impl Nfa {
         Ok(end)
     }
 
-    fn closure(&self, marks: &mut Marks, mut nodes: Vec<Id>, start: bool, end: bool) -> Vec<Id> {
+    fn closure(&self, marks: &mut Marks, nodes: &[Id], start: bool, end: bool) -> Vec<Id> {
         let epoch = marks.next();
-        let mut out = vec![];
-        while let Some(i) = nodes.pop() {
-            if std::mem::replace(&mut marks.seen[i], epoch) == epoch {
-                continue;
-            }
-            out.push(i);
-            for &(edge, j) in &self.edges[i] {
-                match edge {
-                    Edge::Always => nodes.push(j),
-                    Edge::Start if start => nodes.push(j),
-                    Edge::End if end => nodes.push(j),
-                    _ => (),
-                }
-            }
-        }
+        let mut out = closure(&self.edges, &mut marks.seen, epoch, nodes, start, end);
         out.sort_unstable();
         out
     }
@@ -317,29 +287,11 @@ impl Nfa {
         if !self.prune {
             return set;
         }
-        let n = self.tags.len();
-        let mut accepted = vec![false; n];
-        let mut excluded = vec![false; n];
-        let mut pending = vec![false; n];
-        let is_marker = |t: usize, v: Id| self.tags[t].exclusions.contains(&v);
-        for &v in &set {
-            match self.owner[v] {
-                Some((t, Part::Main)) if v == self.tags[t].accept => accepted[t] = true,
-                Some((t, Part::Exclusion)) if is_marker(t, v) => excluded[t] = true,
-                Some((t, Part::Exclusion)) => pending[t] = true,
-                _ => (),
-            }
-        }
-        let dominator = (0..n).find(|&t| accepted[t] && !excluded[t] && !pending[t]);
+        let mut states = vec![Activity::default(); self.tags.len()];
+        summarize(&self.owner, &set, &mut states);
+        let cut = dominator(&states);
         set.into_iter()
-            .filter(|&v| match self.owner[v] {
-                None => true,
-                Some((t, _)) if dominator.is_some_and(|p| t > p) => false,
-                // Keep the exclusion marker: root 0 restarts the rule's main
-                // expression on every byte, and the marker keeps it excluded.
-                Some((t, part)) if excluded[t] => part == Part::Exclusion && is_marker(t, v),
-                Some(_) => true,
-            })
+            .filter(|&v| retain(self.owner[v], &states, cut))
             .collect()
     }
 
@@ -349,7 +301,7 @@ impl Nfa {
             epoch: 0,
         };
         // Root 0 loops on every byte, so unanchored searches restart at every boundary.
-        let init = self.prune(self.closure(&mut marks, vec![0], true, false));
+        let init = self.prune(self.closure(&mut marks, &[0], true, false));
         let mut intern = BTreeMap::from([((true, init.clone()), 0)]);
         let mut states = vec![init];
         let mut rows = vec![];
@@ -372,7 +324,7 @@ impl Nfa {
                     .entry(
                         tests
                             .iter()
-                            .map(|m| m & bit(b as u8) != 0)
+                            .map(|m| accepts_byte(*m, bit(b as u8)))
                             .collect::<Vec<_>>(),
                     )
                     .or_insert(b)
@@ -393,13 +345,8 @@ impl Nfa {
                     limit: SUBSET_WORK,
                 });
             }
-            let at_end = self.closure(&mut marks, active.clone(), i == 0, true);
-            let has = |v: &Id| at_end.binary_search(v).is_ok();
-            let winner = self
-                .tags
-                .iter()
-                .find(|p| has(&p.accept) && !p.exclusions.iter().any(has))
-                .map(|p| p.id);
+            let at_end = self.closure(&mut marks, &active, i == 0, true);
+            let winner = winner(&self.tags, &|v| at_end.binary_search(&v).is_ok());
             let mut next = [0; ALPHABET];
             for b in 0..ALPHABET {
                 let rep = repr[b];
@@ -407,17 +354,8 @@ impl Nfa {
                     next[b] = next[rep];
                     continue;
                 }
-                let mut dst = vec![];
-                for &a in &active {
-                    for &(e, j) in &self.edges[a] {
-                        if let Edge::Bytes(m) = e {
-                            if m & bit(b as u8) != 0 {
-                                dst.push(j)
-                            }
-                        }
-                    }
-                }
-                let dest = self.prune(self.closure(&mut marks, dst, false, false));
+                let dst = targets(&self.edges, &active, bit(b as u8));
+                let dest = self.prune(self.closure(&mut marks, &dst, false, false));
                 let key = (false, dest);
                 next[b] = if let Some(&id) = intern.get(&key) {
                     id
@@ -473,13 +411,75 @@ pub(super) fn minimize(rows: &[State]) -> Result<Vec<State>> {
     }
 }
 
-// A total output-preserving map that commutes with every transition
-// proves the two machines agree on all inputs, including empty suffixes.
+impl crate::simulation::MachineRow for State {
+    const WIDTH: usize = ALPHABET;
+
+    fn same_finish(&self, other: &Self) -> bool {
+        self.winner == other.winner
+    }
+
+    fn edge(&self, column: usize) -> (usize, usize) {
+        (self.next[column], 0)
+    }
+}
+
 pub(super) fn verify(source: &[State], target: &[State], map: &[usize]) {
-    assert_eq!(map[0], 0);
-    for (i, r) in source.iter().enumerate() {
-        let t = &target[map[i]];
-        assert_eq!(r.winner, t.winner);
-        assert_eq!(r.next.map(|s| map[s]), t.next);
+    assert!(
+        crate::simulation::check(source, target, map),
+        "invalid DFA state map"
+    );
+}
+
+#[test]
+fn closure_respects_anchors_cycles_and_epoch_wrap() {
+    let mut nfa = Nfa::new(false);
+    nfa.edges = vec![
+        vec![(Edge::Always, 2), (Edge::Bytes(!0), 4)],
+        vec![(Edge::End, 3)],
+        vec![(Edge::Always, 0), (Edge::Start, 1)],
+        vec![(Edge::Always, 1)],
+        vec![],
+    ];
+    let mut marks = Marks {
+        seen: vec![1; 5],
+        epoch: u32::MAX,
+    };
+    for (start, end, expected) in [
+        (true, true, vec![0, 1, 2, 3]),
+        (true, false, vec![0, 1, 2]),
+        (false, true, vec![0, 2]),
+        (false, false, vec![0, 2]),
+    ] {
+        assert_eq!(nfa.closure(&mut marks, &[2, 0, 2], start, end), expected);
+    }
+    assert!(nfa.closure(&mut marks, &[], true, true).is_empty());
+}
+
+#[test]
+fn node_roles_agree_with_priority_rows() {
+    let mut nfa = Nfa::new(true);
+    for (id, kind, path) in [
+        (2, Kind::Exact, "/a"),
+        (0, Kind::Prefix, "/a"),
+        (1, Kind::Regex, "a*"),
+    ] {
+        let rule = Rule {
+            kind,
+            path,
+            exclude: &["/abc", "/ab", "/abc"],
+        };
+        nfa.add(id, &rule).unwrap();
+    }
+    for (rank, tag) in nfa.tags.iter().enumerate() {
+        for (v, owner) in nfa.owner.iter().enumerate() {
+            assert_eq!(
+                matches!(owner, Some((r, Part::Accept)) if *r == rank),
+                tag.accept == v
+            );
+            assert_eq!(
+                matches!(owner, Some((r, Part::Marker)) if *r == rank),
+                tag.exclusions.contains(&v)
+            );
+        }
     }
 }

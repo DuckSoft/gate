@@ -1,6 +1,7 @@
 //! Table addresses below the cell count select a row. An address past
 //! the table selects a finish. The last column is the EOF destination.
 //! Every edge uses the same parallel assignment as a native branch.
+mod cells;
 use super::{answer, edge, parallel, Graph, Loc, Result, FIRST, WIDTH};
 use crate::{
     emit::TABLE_CELL_LIMIT,
@@ -37,7 +38,7 @@ impl Cells {
     }
 
     fn push(&mut self, low: usize, high: usize) {
-        let value = (low as u64) | ((high as u64) << self.shift);
+        let value = cells::pack(low, high, self.shift);
         self.bytes
             .extend_from_slice(&value.to_le_bytes()[..self.size]);
     }
@@ -46,10 +47,7 @@ impl Cells {
         let mut x = [0; 8];
         x[..self.size].copy_from_slice(&self.bytes[cell * self.size..(cell + 1) * self.size]);
         let value = u64::from_le_bytes(x);
-        (
-            (value & ((1 << self.shift) - 1)) as usize,
-            (value >> self.shift) as usize,
-        )
+        cells::unpack(value, self.shift)
     }
 
     fn emit(&self, src: &mut String) {

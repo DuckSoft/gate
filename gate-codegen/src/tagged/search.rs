@@ -87,12 +87,7 @@ impl Tracker {
             }
         };
         check_size(f.pending.len() + 2)?;
-        let old = |i: usize| {
-            let offset = base + i * width;
-            (offset..offset + width)
-                .map(Source::Old)
-                .collect::<Vec<_>>()
-        };
+        let old = |i| super::moves::old(base, i, width);
         let mut stack = Vec::new();
         budget.spend(self.cells(f) + width)?;
         // The anchored entry tries this position exactly once, after all

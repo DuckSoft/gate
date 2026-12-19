@@ -121,6 +121,25 @@ fn bindings_and_limits() {
 }
 
 #[test]
+fn native_source_uses_the_validated_input_and_rust_string_adapter() {
+    let emit = |expr| {
+        let row = NativeV1 {
+            condition: Condition::Require(expr),
+            ..INPUT
+        };
+        generate(&[CLIENT], &[POLICY], &[row])
+    };
+    // Unused alternatives must still pass validation before emission.
+    assert!(emit(Any(&[Group("ops"), Is("missing", "x")])).is_err());
+    let source = emit(Any(&[All(&[Is("sub", "\"\\é🦀~")])])).unwrap();
+    assert!(source.contains(r#"(0, 0) => _claims.subject("\"\\\u{e9}\u{1f980}~"),"#));
+    // The largest accepted sibling list goes through the real writer.
+    let wide = emit(All(&[Group("x"); 255])).unwrap();
+    assert_eq!(wide.matches("_claims.contains(1, \"x\")").count(), 255);
+    assert_eq!(wide.matches(" && ").count(), 254);
+}
+
+#[test]
 fn membership_uses_each_providers_extraction_order() {
     let other = Client {
         name: "second",

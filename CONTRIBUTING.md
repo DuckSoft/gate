@@ -120,6 +120,10 @@ for every three-step composition of two-cell register assignments, and
 exercise the work limit during partition refinement. A separate finite check pairs the reduced
 machine with each rule's independent search and checks precedence and
 endpoint equality for every input length on its fixtures.
+Run the optional `nix build --no-link -L .#tdfa-proof` to compare
+the pre-optimization machines with the decoded Rust bodies. If you change
+the emitted syntax, update the [decoder](verification/TDFA/tools/decode.py)
+and [mutation tests](verification/TDFA/tools/mutations.py) together.
 Use `cargo test --locked --workspace` for both Rust crates.
 
 The VM tests use local fixtures. No production certificates, DNS credentials or
@@ -145,7 +149,8 @@ Run `nix build --no-link -L .#checks.x86_64-linux.{render,spec,policy,policy-pro
   It also compares the Rust and Lean tape runners on every forward-only
   tape of up to four instructions and all per-instruction truth assignments.
   See [the proof boundaries](verification/README.md) for the optional
-  per-site build and the [Aeneas experiment](verification/aeneas/README.md).
+  per-site build. For changes to the native generator, also run the
+  [manual Aeneas proofs](verification/aeneas/README.md#replay-the-generator-proofs).
 - `login` uses a programmable issuer for complete sign-ins and renewals.
   It checks ID token and UserInfo fields, subject binding, narrowed scopes,
   removed values and recovery after a timeout during refresh token rotation.

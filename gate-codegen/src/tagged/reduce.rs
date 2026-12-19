@@ -53,32 +53,12 @@ struct Layout {
     keep: Vec<usize>,
 }
 
-impl Layout {
-    fn rename(&self, x: Source) -> Source {
-        match x {
-            Source::Old(i) => self.read[i].expect("live destination reads dead source"),
-            x => x,
-        }
-    }
-}
-
-// A layout is a certificate. Interpreting the new row through read[]
-// must recover every retained old cell, including non-representatives.
-// Pull each obligation back across the edge and compare symbolic operands
-// in the source bank. There is no dependency on the analysis that proposed
-// the layout. Simultaneous assignment makes this an induction on prefixes.
 fn check_edge(src: &Layout, dst: &Layout, old: &[Source], new: &[Source]) {
-    assert_eq!(old.len(), dst.read.len());
     assert_eq!(new.len(), dst.keep.len());
-    for (value, slot) in old.iter().zip(&dst.read) {
-        let actual = match *slot {
-            None => continue,
-            Some(Source::Unset) => Source::Unset,
-            Some(Source::Old(k)) => new[k],
-            Some(Source::Boundary) => unreachable!("a saved offset cannot be fresh"),
-        };
-        assert_eq!(src.rename(*value), actual, "invalid register projection");
-    }
+    assert!(
+        super::moves::projection(&src.read, &dst.read, old, new),
+        "invalid register projection"
+    );
 }
 
 fn project(graph: &Graph, layout: &[Layout], budget: &mut Budget) -> Result<Graph> {
@@ -88,14 +68,23 @@ fn project(graph: &Graph, layout: &[Layout], budget: &mut Budget) -> Result<Grap
         let src = &layout[i];
         let finish = Finish {
             winner: row.finish.winner,
-            values: row.finish.values.iter().map(|&x| src.rename(x)).collect(),
+            values: row
+                .finish
+                .values
+                .iter()
+                .map(|&x| super::moves::rename(&src.read, x))
+                .collect(),
         };
         let mut edges = row.edges;
         for e in &mut edges {
             let old = &graph.ops[e.op];
             let dst = &layout[e.to];
             budget.spend(old.len() + dst.keep.len())?;
-            let values = dst.keep.iter().map(|&k| src.rename(old[k])).collect();
+            let values = dst
+                .keep
+                .iter()
+                .map(|&k| super::moves::rename(&src.read, old[k]))
+                .collect();
             e.op = programs.intern(values, budget)?;
             check_edge(src, dst, old, &programs.data[e.op]);
         }

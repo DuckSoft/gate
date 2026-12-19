@@ -42,6 +42,15 @@
             inherit pkgs;
             module = self.nixosModules.gate;
           }).driver;
+          # Manual studies. Neither target belongs to the flake check set.
+          decision-contract = import ./verification/study.nix { inherit pkgs; };
+          tdfa-proof = import ./verification/TDFA {
+            inherit pkgs;
+            craneLib = crane.mkLib pkgs;
+            module = self.nixosModules.gate;
+            inherit (self.packages.${system}.gate) src;
+            spec = import ./verification/study.nix { inherit pkgs; tagged = true; };
+          };
           default = self.packages.${system}.gate;
         }
       );

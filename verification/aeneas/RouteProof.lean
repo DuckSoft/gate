@@ -1,0 +1,125 @@
+import EmitterProof
+import TableProof
+import TDFA.Selection
+open GateStudy.TableProof
+
+open Aeneas Aeneas.Std
+open GateStudy.Contract GateStudy.Spec GateStudy.Spec.IAP
+open GateStudy.PriorityProof GateStudy.PruningProof GateStudy.SubsetProof
+
+namespace GateStudy.RouteProof
+
+/-- Canonical paths contain only graphic ASCII. -/
+def columns (p : Path.Bytes) (h : Path.Canonical p) : List (Fin 128) :=
+  p.attach.map fun b => ⟨b.val.toNat, by
+    have graphic := List.all_eq_true.mp (Path.canonical_of_success h).2.2 b.val b.property
+    simp [Path.graphic,UInt8.le_iff_toNat_le] at graphic
+    omega⟩
+
+/-- One finite table per host, independent of the requested path. -/
+structure Boundary {n : Nat} (rules : Routing.Rules n) where
+  graph : ClosureProof.Graph
+  view : View Usize
+  edges : Edges graph view
+  size : Nat
+  table : Table size
+  init : Initial graph view table
+  cell : ∀ q b, Cell graph view table q b
+  terminal : Fin size → Nodes Usize
+  finish : ∀ q, CloseRun graph (table.start q) true (table.active q) (terminal q)
+  row : Fin n → priority.Predicate
+  slot : Fin n → Usize
+  raw : ∀ path (h : Path.Canonical path) i, Routing.eligible rules path i ↔
+      let bits := (columns path h).map mask
+      wins view (image (eps graph bits.isEmpty true) (full graph bits)) (slot i)
+  marks : Fin size → Marks
+  reads : ∀ q v, marks q v = true ↔ terminal q v
+  accepts : ∀ i q, q = (row i).accept ↔ view.owner q = some (slot i) ∧ view.accept q
+  excludes : ∀ i q, q ∈ (row i).exclusions.val ↔ view.owner q = some (slot i) ∧ view.marker q
+  rows : Slice priority.Predicate
+  ids : List (Fin n)
+  layout : rows.val = ids.map row
+  original : ∀ i, (row i).id.val = i.val
+  ordered : ids.Pairwise (earlier rules)
+  covers : ∀ i, i ∈ ids
+  indices : ids.map (fun i => (slot i).val) = List.range' 0 ids.length
+
+variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+
+private theorem visible_iff (input : Boundary rules) (stateId : Fin input.size) (i : Fin n) :
+    visible (input.marks stateId) (input.row i) ↔ wins input.view (input.terminal stateId) (input.slot i) := by
+  simp only [visible,Bool.and_eq_true,Bool.not_eq_true',Bool.eq_false_iff,Ne,
+    List.any_eq_true,input.reads,input.excludes,wins,blocked,has]
+  constructor
+  · rintro ⟨ok,absent⟩
+    refine ⟨⟨_,ok,(input.accepts i _).mp rfl⟩,?_⟩
+    rintro ⟨q,mem,owner,marker⟩
+    exact absent ⟨q,⟨owner,marker⟩,mem⟩
+  · rintro ⟨⟨q,mem,owner,accept⟩,absent⟩
+    refine ⟨(input.accepts i q).mpr ⟨owner,accept⟩ ▸ mem,?_⟩
+    rintro ⟨v,tag,active⟩
+    exact absent ⟨v,active,tag⟩
+
+/-- The extracted Rust priority scan composed with the implicit symbolic
+    machine. This is an intermediate decision, before Rust source emission. -/
+def choose (input : Boundary rules) (h : Path.Canonical p) (initial : TDFA.Bank) :
+    Result (Option (Routing.Selection n)) := do
+  let q := state input.table (columns p h)
+  let out ← priority.winner member input.rows (input.marks q)
+  Result.ok (TDFA.Ordered.decideWinner rules initial p (out.map (fun i => i.val)))
+
+theorem scan_winner (input : Boundary rules) (h : Path.Canonical p) :
+    ∃ out, priority.winner member input.rows (input.marks (state input.table (columns p h))) =
+      .ok out ∧ out.map (fun i => i.val) = (Routing.winner rules p).map Fin.val := by
+  let path := columns p h
+  let q := state input.table path
+  obtain ⟨start,run⟩ := walk input.init input.cell path
+  have finish : input.terminal q =
+      image (eps input.graph (path.map mask).isEmpty true) (input.table.active q) := by
+    rw [(input.finish q).exact_image, List.isEmpty_map, show input.table.start q = _ from start]
+  obtain ⟨out,scan,win⟩ := pruned_winner rules p (input.marks q) input.row input.slot
+    (reachable input.edges run) (SubsetProof.eof input.edges (path.map mask))
+    (input.raw p h) (by intro i; rw [visible_iff,finish]) input.rows input.ids input.layout
+    input.original input.ordered input.covers input.indices
+  unfold q path at scan
+  exact ⟨out,scan,win⟩
+
+theorem selection (input : Boundary rules) (h : Path.Canonical p) (initial : TDFA.Bank) :
+    choose input h initial = .ok (some (Routing.select rules p)) := by
+  obtain ⟨out,scan,win⟩ := scan_winner input h
+  simp only [choose,scan,bind_ok,TDFA.Ordered.decide_correct rules initial p _ win]
+
+variable {α Config Program : Type} {project : Config → Input α}
+  {env : EmitterProof.Environment Config Program} {config : Config} {files : Files} {program : Program}
+
+/-- Combine the routing intermediate result with the policy file of the
+    same accepted build. This does not assume that selectors.rs implements
+    the implicit machine, and makes no claim yet about that file. -/
+theorem request (accepted : RustAccepted project (EmitterProof.build project env) config files program)
+    {read : ReadPattern} (ok : PatternsDefined read (project config))
+    (j : HostId (project config))
+    (ctx : Context (routeCount (project config) j) (project config).policies.length)
+    (raw : Path.Bytes) (path : Path.canon raw = some p)
+    (input : Boundary (meaning accepted.nix ok j).rules) (initial : TDFA.Bank) :
+    files.policies = Predicate.file (Predicate.code accepted.nix) ∧
+    let site := meaning accepted.nix ok j
+    let native : NativeDecision (project config).policies.length :=
+      fun k => authorizeWith (fun _ s =>
+        (Predicate.run k.val (provider accepted.nix k) s.slots
+          (Predicate.code accepted.nix)).getD false)
+    (do
+      let choice ← choose input (Path.canonical_of_success path).1 initial
+      pure (choice.map (dispatch site ctx native))) =
+      Result.ok (some (decidePath site ctx raw)) := by
+  obtain ⟨file,decision⟩ := EmitterProof.request accepted ok j ctx raw p path
+  refine ⟨file,?_⟩
+  dsimp only
+  rw [selection]
+  simp only [bind_ok, Option.map_some]
+  rw [decision]
+  rfl
+
+end GateStudy.RouteProof
+
+#print axioms GateStudy.RouteProof.selection
+#print axioms GateStudy.RouteProof.request

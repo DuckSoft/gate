@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Use the tool versions in README.md. Only the standard Aeneas backend
+# and the Rust code used by gate-codegen are inputs to extraction.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+backend=${AENEAS_LEAN:?Set AENEAS_LEAN to the built Aeneas backends/lean directory}
+imports=$(cd "$backend" && lake env printenv LEAN_PATH)
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+cd "$scratch"
+cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
+printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
+cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
+cp "$root/gate-codegen/src/tagged/moves.rs" .
+cp "$root/gate-codegen/src/tagged/moves/render.rs" .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
+extract() {
+  local name=$1 entry
+  shift
+  local -a roots=()
+  for entry in "$@"; do roots+=(--start-from "crate::$entry"); done
+  charon rustc --preset aeneas --sysroot default "${roots[@]}" --dest-file "$name.llbc" \
+    -- --edition=2021 --crate-type=lib -Adead-code "$name.rs"
+  aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
+}
+extract generator emitter::module
+extract moves lower projection old identity render::assignment render::finish
+extract simulation check
+extract priority winner
+extract closure closure targets
+extract pruning dominator keep summarize retain
+extract ranges lower
+extract cells pack unpack
+if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
+    ./*.lean; then
+  echo 'Incomplete translation of an emitter' >&2
+  exit 1
+fi
+export LEAN_PATH="$scratch:$imports"
+mkdir Spec Proof Contract TDFA IAP
+cp "$root/verification/aeneas/IAP/"*.lean IAP/
+cp "$root/verification/aeneas/Loops.lean" .
+for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
+    Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
+    TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize \
+    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
+  cp "$root/verification/$module.lean" "$module.lean"
+  lean -DwarningAsError=true -o "$module.olean" "$module.lean"
+done
+for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+    Moves Simulation Priority Pruning Closure Ranges Cells; do
+  lean -DwarningAsError=true -o "$module.olean" "$module.lean"
+done
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof WidthProof PlainProof PlainEmitProof DecisionProof; do
+  cp "$root/verification/aeneas/$module.lean" .
+  lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
+done
+for name in literal_correct index_correct expression_correct module_correct policy_module \
+    accepted_source named_claims iap_correct request; do
+  grep -Fq "'GateStudy.EmitterProof.$name' " audit
+done
+for name in lower_correct every_path; do
+  grep -Fq "'GateStudy.MovesProof.$name' " audit
+done
+grep -Fq "'GateStudy.SlotsProof.old_correct' " audit
+for name in rename_correct projection_correct finish_correct; do
+  grep -Fq "'GateStudy.ProjectionProof.$name' " audit
+done
+for name in check_sound all_paths canonical; do
+  grep -Fq "'GateStudy.ControlProof.$name' " audit
+done
+for name in scan_correct winner_correct; do
+  grep -Fq "'GateStudy.PriorityProof.$name' " audit
+done
+grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
+grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
+grep -Fq "'GateStudy.TableProof.walk' " audit
+for name in summary_correct retain_correct; do
+  grep -Fq "'GateStudy.ActivityProof.$name' " audit
+done
+for name in class_move reachable eof CloseRun.exact_image; do
+  grep -Fq "'GateStudy.SubsetProof.$name' " audit
+done
+grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
+for name in dominator_correct invariant pruned_winner; do
+  grep -Fq "'GateStudy.PruningProof.$name' " audit
+done
+for name in selection request; do
+  grep -Fq "'GateStudy.RouteProof.$name' " audit
+done
+for name in raw_answers checked minimized projected selection request; do
+  grep -Fq "'GateStudy.DfaProof.$name' " audit
+done
+for name in materialized from_subset Build.select request; do
+  grep -Fq "'GateStudy.TaggedProof.$name' " audit
+done
+for name in Project.preserves quotient Reduces.preserves selection request; do
+  grep -Fq "'GateStudy.ReductionProof.$name' " audit
+done
+for name in identity_correct early enter; do
+  grep -Fq "'GateStudy.IdentityProof.$name' " audit
+done
+for name in assignment finish tuple_correct rendered_transfer; do
+  grep -Fq "'GateStudy.RenderProof.$name' " audit
+done
+for name in transfer_correct emitted follows selection; do
+  grep -Fq "'GateStudy.HandoffProof.$name' " audit
+done
+for name in roundtrip read_cell suffix table_selection; do
+  grep -Fq "'GateStudy.PackedProof.$name' " audit
+done
+for name in disjoint mixed selection; do
+  grep -Fq "'GateStudy.NativeProof.$name' " audit
+done
+for name in pack unpack roundtrip; do
+  grep -Fq "'GateStudy.CellsProof.$name' " audit
+done
+for name in stored index; do
+  grep -Fq "'GateStudy.CellArrayProof.$name' " audit
+done
+for name in fits read; do
+  grep -Fq "'GateStudy.WidthProof.$name' " audit
+done
+for name in needed selection partitioned; do
+  grep -Fq "'GateStudy.PlainProof.$name' " audit
+done
+for name in advance follow selection; do
+  grep -Fq "'GateStudy.PlainEmitProof.$name' " audit
+done
+for name in selection access dispatch_correct correct compiler; do
+  grep -Fq "'GateStudy.DecisionProof.$name' " audit
+done
+if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
+  exit 1
+fi

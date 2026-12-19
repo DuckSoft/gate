@@ -1,4 +1,371 @@
-# Proving one generated native predicate
+# Rust extraction with Aeneas
+
+## The production IAP generator
+
+[Gate's build script](../../build.rs) calls [`policy::generate`](../../gate-codegen/src/policy/mod.rs).
+It validates the declarations, including the comparison tape, then gives the
+original immutable `Client` and `NativeV1` slices to
+[`emitter::module`](../../gate-codegen/src/policy/emitter.rs).
+The validator can fail the build. It cannot supply the slot numbers, a
+simplified expression or any part of the generated Rust source.
+
+The [proof](EmitterProof.lean) quantifies over **all** Nix-valid inputs
+in the decision contract. For each successful build in the model it proves
+
+```text
+files.policies = UTF8(print(token program))
+run(token program, policy ID, provider ID, snapshot)
+    = some(reference decision)
+```
+
+The equality covers the complete file, including the empty module, the
+`Claims` trait and the final denial. The second line includes unknown
+IDs, a different provider, login-only rules and the gaps occupied by
+forward authentication. The program comes from the independent
+[token semantics](../Contract/Predicate.lean). No expected source file
+or per-configuration certificate is an input to the proof.
+
+| Part | What Lean checks |
+| --- | --- |
+| [Input conversion](IAP/Marshal.lean) | Construct typed Rust arguments in declaration order, counting all policies before omitting external ones. Check that Rust lengths and IDs fit. Preserve the original n-ary selectors. |
+| [Writer](IAP/Writer.lean) | Decode UTF-8 constants and prove the extracted character loop spells every quoted literal correctly. |
+| [Lookup](IAP/Lookup.lean) | Prove that both extracted name searches terminate at the first matching index and that every slice read and increment is in range. |
+| [Expressions](IAP/Expression.lean) | Resolve groups, subjects and named fields. Preserve order, singleton operators and grouping when `all` and `any` alternate. |
+| [Dispatch](IAP/Dispatch.lean) | Generate every arm under its original policy ID with the right provider, then prove equality of the whole module for any representation of the named input. |
+| [Composition](EmitterProof.lean) | Connect that module to the two-stage build contract, named claim evidence and the ordinary request decision with the specification's route selector. |
+
+### Reading the theorems
+
+- `policy_module` applies directly to the extracted Rust function. Its
+  premise `ABI` relates the raw declarations to the named source. It
+  contains no resolved slots or output. The proof establishes successful
+  emission even before asking whether rustc will accept the file.
+- `accepted_source` uses the typed input conversion, so the caller supplies
+  only [`RustAccepted`](../Contract/Rust.lean). The other build steps and
+  validation may reject the configuration but cannot substitute a different
+  policy file. `named_claims` specializes the result to any verified subject,
+  ID token and UserInfo document, and original and current scope grants.
+- `iap_correct` proves the predicate clause of
+  [`Correct`](../Contract/Compiler.lean) under `RustMatch`. This explicit
+  backend assumption says that compiling and including a file in this Rust
+  subset implements its token semantics with pure, total claim reads.
+  Boolean results are observable. The number and timing of reads are outside
+  the contract.
+
+The proof trusts Charon and Aeneas extraction, the correspondence between
+Nix evaluation and the typed input conversion, and the small `String`
+adapter for UTF-8 iteration, equality, scalar values, appends, decimal
+formatting and Unicode escapes. It assumes the build passes the original
+inputs and writes the returned source unchanged. The live snapshot reader,
+rustc and LLVM remain outside the proof. Resource exhaustion and OIDC
+protocol validation are outside this model.
+
+## Routing
+
+[`RouteProof.request`](RouteProof.lean) uses the extracted byte scan,
+worklist, pruning decisions, priority scan, the [implicit tagged machine](../TDFA/Bank.lean) and the IAP
+program emitted for the same input. Its `Boundary` premise includes per-rule
+recognition, local graph invariants, node layout and the local
+construction of each row of one path-independent subset table. The theorem determines the winning rule, captures and decision.
+It leaves the connection to `selectors.rs` open.
+
+### Priority and exclusions
+
+[`scan_correct`](PriorityProof.lean) interprets the
+[EOF scan](../../gate-codegen/src/priority.rs) on every slice of rules
+and every set of active NFA nodes. `winner_correct` connects its answer
+to the independent minimum-rank definition. The static sort uses the
+encoded prefix length. The specification uses the distance from that
+length to the length of the input. These orderings agree on eligible
+rules, with the original route ID breaking ties.
+
+The caller supplies the stable permutation, original IDs and `Frontier`.
+The latter requires the acceptance and exclusion marks to give the right
+eligibility bit through the first eligible rule. A pruned subset may have
+discarded the marks of lower-priority rules.
+
+### Anchored epsilon closure
+
+[`closure_correct`](ClosureProof.lean) proves that the extracted
+[worklist](../../gate-codegen/src/closure.rs) returns each reachable node
+exactly once. A path may follow unconditional edges, start edges at the
+start and end edges at EOF. It cannot consume a byte. The theorem includes
+arbitrary seeds, cycles, duplicate edges and simultaneous start and EOF.
+
+Marking a node before adding it keeps the queue duplicate-free. Each
+iteration preserves its processed prefix and adds only reachable nodes.
+At exit every node has been processed, so induction on a path proves
+completeness. The theorem assumes a fresh visit epoch and a successful
+Rust return. Epoch management and the caller's final sort remain outside
+the extraction.
+
+### Byte transitions and paths
+
+[`transition_correct`](ClosureProof.lean) combines the extracted nested
+byte scan with the worklist. For any mask the result consists of nodes
+reachable by a matching byte edge followed by zero or more unconditional
+edges. Two different edges can lead to the same destination.
+
+[`SubsetProof.Run`](SubsetProof.lean) records the calls on the retained
+subsets, from the initial closure through any number of pruning decisions.
+`reachable` relates those calls to the mathematical unpruned graph.
+`eof` handles the last closure separately, including the empty input.
+Exclusions start at the beginning and have no end assertions. Any
+exclusion marker reachable at EOF was therefore already reachable before
+the final closure. Main expressions can still become eligible at EOF.
+
+### Byte classes and the finite table
+
+`class_move` proves that two bytes with equal keys induce the same
+transition on every subset. Each key tests the byte against every distinct
+mask using [the same Rust function](../../gate-codegen/src/closure.rs)
+as the destination scan. This requires the list of tests to cover the
+graph. It allows any representative with the same key.
+
+[`walk`](TableProof.lean) derives the retained execution for every path
+from the initial subset and the local construction of each table cell.
+The state key includes a start flag. Even a transition back to the same
+set of nodes after reading one byte must clear that flag. The input to
+`RouteProof.selection` is one table for the host. Canonical paths consist
+of graphic ASCII bytes, so their indices fit the 128 columns.
+
+The builder still owes the local edge constraints, node layout,
+zeroed activity buffers, mask coverage, fresh epochs and the correspondence of sorted
+sets and interned IDs with those local calls. No per-path run or expected
+winner is an input to the theorem.
+
+### Pruning before subset interning
+
+The builder labels each owned node as a main node, an accept node,
+a pending exclusion or an exclusion marker. It does this once, avoiding
+repeated searches through each rule's exclusion list during determinization.
+[`summary_correct`](ActivityProof.lean) shows that scanning the active set
+from a zeroed buffer produces exactly the three activity flags per rank.
+`retain_correct` connects the Rust filter predicate to the mathematical
+cut, including unowned nodes and already excluded rules. These proofs
+assume the buffer covers every rank and the node labels agree with the
+rule layout. Sorting, collection and the builder's assignments to labels
+remain outside the extraction.
+
+[`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
+[Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction
+starts after the initial closure. Before a permanent winner, each rule
+either has the same nodes on both sides or is excluded on both sides.
+No constraint is needed on lower-priority rules after that winner.
+Shared nodes agree throughout. In particular an unanchored search that
+restarts later cannot undo an earlier exclusion.
+
+The raw
+unpruned NFA still has to recognize each rule's language. The proof does
+not extract the Thompson builder or subset interning.
+
+### Native byte patterns
+
+[`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
+intervals produced by [the Rust loop](../../gate-codegen/src/ranges.rs)
+recovers its exact input list, provided each key has a representable
+successor. It works even on empty and unsorted lists. Both the plain and
+tagged native emitters use it. The grouping of edges, the fallback arm
+and the formatting of the match expression are separate obligations.
+
+### Control states
+
+The plain DFA minimizer, prefix partition, projection of tagged rows to
+plain rows and tagged control quotient use the same
+[Rust check](../../gate-codegen/src/simulation.rs).
+It compares the initial state, the EOF action on every row and every
+transition under a supplied map. Projection observes only route winners,
+whereas the tagged quotient compares the whole EOF action and each edge's
+program ID. [`check_sound`](SimulationProof.lean) recovers the row and
+edge invariants from a successful return of that loop. `all_paths` proves
+that both machines produce the same sequence of edge labels and the same
+EOF output on every finite sequence of valid columns, including the empty
+sequence. `canonical` proves that every byte of a successfully normalized
+path fits the plain and tagged windows and round-trips through the column
+offset. The row accessors and shared program pool are the interface to the
+caller.
+
+### Winners after minimization
+
+[`DfaProof.minimized`](DfaProof.lean) links the subset table to the
+minimized DFA. The local `Layout` ties each source row to its interned
+state ID, outgoing destinations and extracted EOF scan. From this layout
+and a successful production map check, every canonical path through the
+minimized graph returns the specified winner. A failed lookup and a
+successful lookup with no matching route remain distinct.
+
+`projected` transfers that result back through the tagged graph's
+winner-only projection. It proves the offset from graphic columns 0–93
+to plain columns 33–126. `request` combines the minimized winner with
+the implicit capture semantics and the IAP token program emitted for the
+same input. The winner-only comparison cannot establish capture offsets.
+
+### Materialized captures and IAP
+
+[`TaggedProof.Build.select`](TaggedProof.lean) combines the two map
+checks with the [tracker theorem](../TDFA/Materialize.lean). A single
+`Build` describes the host before any request is supplied. It connects
+the projection's rows to the materialized graph by ID, destination and
+EOF winner. The proof derives the winner needed by the trackers, then
+decodes the actual bank output to recover the route and capture spans.
+
+`TaggedProof.request` combines that result with the IAP token program
+for the same accepted input. It does not consume a per-machine certificate
+or a per-request answer. It still requires the builder to establish the
+local subset layout, graph invariants, per-pattern tracker equations,
+empty operands where appropriate and the parser's capture discipline.
+This covers the materialized graph before register optimizations. The
+connection to the final emitted Rust selectors remains open.
+
+### Changes of register layout
+
+When removing dead cells or sharing equal cells, the old and new programs
+can have different labels. [`Related`](ProjectionProof.lean) requires
+each retained old cell to equal its image in the new bank. Several cells
+can have the same image. `projection_correct` proves that the extracted
+check preserves this relation across one parallel assignment. Starting
+from related banks, `finish_correct` transports it through any finite
+sequence of checked transfers and all successfully renamed EOF reads.
+The caller must establish the initial relation and supply the layouts
+and transfers of the actual path.
+
+### Parallel assignments
+
+[`old_correct`](SlotsProof.lean) proves the actual Rust loop that builds
+the sources for a pending thread or saved match. For any representable
+layout, entry `j` reads register `base + thread * width + j`. This is
+the same [`old`](../TDFA/Bank.lean) used by the symbolic compiler.
+
+Both the native and packed-table backends call [the same loop](../../gate-codegen/src/tagged/moves.rs)
+to omit unchanged registers and emit the other assignments in destination
+order. [`lower_correct`](MovesProof.lean) proves that the extracted loop
+terminates for every Rust operand slice. It emits distinct, in-range
+destinations. Reading every right-hand side from the old bank gives the
+specified result for every register, including swaps, clearing a cell
+and recording the current position.
+
+`every_path` applies this result to all machines with at most 256
+destinations per transfer and old-register indices below 256. All starting
+states, register contents, input positions and finite paths are quantified.
+The model retains the input graph's transitions and EOF actions. The generic loop
+theorem also applies to the [Rust operand writer](../../gate-codegen/src/tagged/moves/render.rs).
+[`rendered_transfer`](RenderProof.lean) relates both tuple fragments
+to the same ordered writes and their effect on the old bank. `finish`
+proves the exact EOF expression for every even-length operand list,
+including absent endpoints, the missing route and the full path length.
+The proof trusts string appends and unsigned decimal formatting. The
+callback adapter, surrounding tuple syntax, control flow, physical bounds
+and the implementation of `Spans::new` remain separate obligations.
+
+### Composing register optimizations
+
+[`ReductionProof.Reduces.preserves`](ReductionProof.lean) lifts the Rust
+checks to whole machines. Each projection uses successful edge checks
+and the renamed EOF operands, starting with related zero banks. For a
+control quotient, both layouts must refer to the same program pool and
+expose register counts, winners and ordered finish operands to the Rust
+check. The proof interprets the common program trace to show equality
+of every endpoint. Skipping an optional pass also preserves the result.
+
+`ReductionProof.request` combines those steps with the materialized
+graph, the extracted sparse move generator and the IAP module. It covers
+any finite sequence of the checked passes. The postcondition concerns
+the execution of the assignments passed to the writer. The builder must
+still establish the local layouts and connect those assignments to the
+source emitted by both backends.
+
+### Early returns
+
+[`IdentityProof`](IdentityProof.lean) checks the extracted predicate used
+for terminal rows and zero program IDs. A transfer that the predicate
+accepts leaves the register bank unchanged. If all 94 graphic transitions
+are such self-loops, returning immediately is valid for any graphic
+suffix. EOF operands must still use the full path length. An incoming
+transfer must still run before returning, even on the last byte.
+
+### Native and table handoffs
+
+[`HandoffProof.selection`](HandoffProof.lean) allows several dispatch
+locations to represent the same optimized state. A location can be an
+inlined native block, a loop, a dispatch arm or a decoded table address.
+Its outgoing command either passed the Rust identity check or came from
+the extracted sparse assignment loop. The transfer executes before the
+destination, including on an edge into a terminal block. `emitted` ties
+the ordered writes to the tuple fragments printed by the Rust callback.
+
+The proof quantifies over arbitrary partitions with local `Layout`
+evidence. It does not yet derive that evidence from the emitted branches
+or packed bytes. No assumption about the complete run is needed.
+
+[`PackedProof`](PackedProof.lean) models the suffix loop over a byte array.
+A little-endian cell recovers the address and operation when both fit.
+The proof permits shared terminal addresses and uses the full path length
+when the loop stops early. Local obligations cover the class lookup,
+the stored edge and program, EOF rows and closure of the table region.
+
+[`NativeProof.selection`](NativeProof.lean) joins the two backends. For
+disjoint arms, filling slots in order gives the same result as taking
+the first matching emitted range. The range expansion uses the extracted
+Rust grouping loop. The path proof covers entry into a packed suffix at
+any byte, including immediately before EOF.
+
+[`CellsProof`](CellsProof.lean) extracts the [bit-field operations](../../gate-codegen/src/tagged/emit/table/cells.rs)
+used by the Rust table builder. For any shift below 64 and fields fitting
+their allocated bits, packing succeeds and readback returns both original
+values. [`CellArrayProof.index`](CellArrayProof.lean) proves agreement with
+the decoded cell at any index of the concatenated low bytes, regardless
+of the surrounding words. The byte conversion and slice copies use their
+standard list semantics. [`WidthProof.read`](WidthProof.lean) derives
+the shift and capacity bounds from the target count, maximum operation ID
+and the eight-byte limit. It models leading zeros, ceiling division and
+rounding to a power of two mathematically. The standard library calls and
+the construction of the word list remain outside extraction.
+
+These are semantics of decoded instructions. Establishing the layout
+obligations from the Rust builders, machine integer bounds, and the actual
+printing of match arms and cell reads remains separate work.
+
+## Plain selectors and the request boundary
+
+[`PlainProof.partitioned`](PlainProof.lean) explains when a host can
+omit capture tracking. Seed every capture-using EOF winner and propagate
+membership backwards over graphic edges. If the root set is empty,
+every winner on a canonical path has an empty projection. This permits
+dead capture rules. The two extracted simulation checks relate the raw,
+minimized and prefix-partitioned states in their respective directions.
+
+[`PlainEmitProof`](PlainEmitProof.lean) models native blocks, direct
+returns and table rows. A tagged table destination can terminate before
+EOF. The extra one stored with each route ID keeps route zero distinct
+from a miss. The proof requires local output and edge correspondence for
+each represented location. The backward propagation loop, the layout
+builder and the field widths of plain tables still need verification.
+
+[`DecisionProof.compiler`](DecisionProof.lean) brings plain and tagged
+hosts under one execution contract. The decoder reads a selector,
+route bindings and predicates from a program. It has no access to the
+configuration. A missing observation propagates as failure. In particular,
+a predicate failure cannot satisfy the theorem by returning denial.
+The theorem derives the selector and whole request clauses of
+[`Correct`](../Contract/Compiler.lean) from the local builder obligations,
+binding correspondence and the Rust policy backend contract. Proving the
+remaining `lowering` premise for the production generator is still required.
+
+## Replay the generator proofs
+
+Use the environment below and run this command from the repository root.
+
+```sh
+CHARON_TOOLCHAIN_IS_IN_PATH=1 ./verification/aeneas/emitter.sh
+```
+
+The script extracts the production IAP generator and routing routines
+from the working tree into a fresh temporary directory. It needs no site
+fixture. It rejects incomplete translations, builds the Lean modules with
+warnings as errors and audits the named results for unexpected axioms.
+See the [decision contract](../Contract/README.md) for the remaining work.
+
+## One generated native predicate
 
 [The example site](site.nix) puts a forward-authentication policy at index 0,
 a finance policy at index 1 and login-only at index 2. For the finance policy,

@@ -3,7 +3,10 @@
 mod build;
 mod control;
 mod emit;
+mod moves;
 mod reduce;
+mod reference;
+pub use reference::TaggedReference;
 #[cfg(test)]
 mod relations;
 mod search;
@@ -14,6 +17,7 @@ mod tests;
 mod verify;
 
 use super::{Error, Result, Rule, State, Template, MAX_STATES};
+use moves::{identity, Source};
 use std::{collections::HashMap, sync::Arc};
 
 const FIRST: usize = b'!' as usize;
@@ -76,15 +80,6 @@ impl Budget {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum Source {
-    Unset,
-    Old(usize),
-    // On a consuming edge the boundary is before the byte. At EOF it
-    // denotes the full input length, including after an early return.
-    Boundary,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct Edge {
     to: usize,
@@ -130,12 +125,6 @@ struct Graph {
     ops: Vec<Arc<[Source]>>,
 }
 
-// Copying a prefix is also a no-op. The destination arity determines
-// which cells are readable, so a dropped tail is always unobservable.
-fn identity(op: &[Source]) -> bool {
-    op.iter().enumerate().all(|(j, &x)| x == Source::Old(j))
-}
-
 impl Graph {
     fn check(&self, plans: &[Option<Template>]) {
         assert_eq!(self.rows[0].count, 0);
@@ -169,6 +158,7 @@ pub(super) fn compile(
     rules: &[Rule<'_>],
     plans: &[Option<Template>],
     hints: &[&str],
+    inspect: impl FnOnce(TaggedReference<'_>),
 ) -> Result<Option<String>> {
     if !plans.iter().flatten().any(|t| !t.groups.is_empty()) {
         return Ok(None);
@@ -178,6 +168,10 @@ pub(super) fn compile(
         return Ok(None);
     };
     raw.graph.check(plans);
+    inspect(TaggedReference {
+        graph: &raw.graph,
+        plans,
+    });
     let graph = reduce::reduce(raw, &mut budget)?;
     graph.check(plans);
     emit::render(&graph, hints).map(Some)

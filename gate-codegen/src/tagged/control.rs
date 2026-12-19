@@ -71,19 +71,32 @@ fn refine(rows: &[Row], mut group: Vec<usize>, trial: &mut Budget) -> Result<Vec
     Ok(group)
 }
 
+impl crate::simulation::MachineRow for Row {
+    const WIDTH: usize = super::WIDTH;
+
+    fn same_finish(&self, other: &Self) -> bool {
+        self.count == other.count && self.finish == other.finish
+    }
+
+    fn edge(&self, column: usize) -> (usize, usize) {
+        let e = self.edges[column];
+        (e.to, e.op)
+    }
+}
+
 fn quotient(graph: Graph, group: &[usize]) -> Graph {
     let mut rows = Vec::with_capacity(1 + *group.iter().max().unwrap());
-    assert_eq!(group[0], 0);
-    // Recheck the complete simulation against every original row. This is
-    // also required for singletons whose outgoing targets were renumbered.
     for (row, &k) in graph.rows.iter().zip(group) {
-        let mapped = remap(row, group);
         if k == rows.len() {
-            rows.push(mapped);
-        } else {
-            assert_eq!(rows[k], mapped, "invalid TDFA quotient");
+            rows.push(remap(row, group));
         }
     }
+    // Both graphs use exactly the same program pool. Check every
+    // transition, including singletons whose targets were renumbered.
+    assert!(
+        crate::simulation::check(&graph.rows, &rows, group),
+        "invalid TDFA quotient"
+    );
     Graph {
         rows,
         ops: graph.ops,

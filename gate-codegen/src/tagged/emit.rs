@@ -2,7 +2,7 @@
 //! offset + 1 for a present one. After consuming a byte, i already encodes
 //! its starting boundary. An EOF operand always uses the full path length.
 mod table;
-use super::{Edge, Finish, Graph, Result, Source, FIRST, WIDTH};
+use super::{moves::render, Edge, Finish, Graph, Result, Source, FIRST, WIDTH};
 use crate::{
     emit::SOURCE_LIMIT,
     plan::{partition, Location},
@@ -15,30 +15,20 @@ use std::{
 
 type Loc = Location<WIDTH>;
 
-fn operand(x: Source, boundary: &str) -> String {
-    match x {
-        Source::Unset => "0".into(),
-        Source::Boundary => boundary.into(),
-        Source::Old(j) => format!("r[{j}]"),
+impl render::Writer for String {
+    fn text(&mut self, value: &str) {
+        self.push_str(value);
+    }
+
+    fn decimal(&mut self, value: usize) {
+        write!(self, "{value}").unwrap();
     }
 }
 
 fn answer(f: &Finish) -> String {
-    let Some(id) = f.winner else {
-        return "None".into();
-    };
-    let mut s = format!("Some((RouteId({id}), Spans::new(&[");
-    for pair in f.values.as_chunks::<2>().0 {
-        write!(
-            s,
-            "({},{}),",
-            operand(pair[0], "path.len()+1"),
-            operand(pair[1], "path.len()+1")
-        )
-        .unwrap();
-    }
-    s.push_str("])))");
-    s
+    let mut out = String::new();
+    render::finish(&mut out, f.winner, &f.values);
+    out
 }
 
 // Rust destructuring assignment evaluates the tuple before mutating the
@@ -49,11 +39,10 @@ fn parallel(src: &mut String, op: &[Source]) {
     // Distinct old symbols independently check the omitted assignments.
     // All right-hand sides still refer to the same pre-edge bank.
     let mut result: Vec<_> = (0..op.len()).map(Source::Old).collect();
-    for (j, &v) in op.iter().enumerate().filter(|&(j, v)| *v != Source::Old(j)) {
-        write!(lhs, "r[{j}],").unwrap();
-        write!(rhs, "{},", operand(v, "i")).unwrap();
+    super::moves::lower(op, &mut |j, v| {
+        render::assignment(&mut lhs, &mut rhs, j, v);
         result[j] = v;
-    }
+    });
     assert_eq!(result, op);
     if !lhs.is_empty() {
         writeln!(src, "({lhs})=({rhs});").unwrap();

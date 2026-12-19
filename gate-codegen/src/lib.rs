@@ -1,12 +1,18 @@
 //! Compile a host's path selector and any capture-dependent template plans.
 //! The daemon receives numeric route IDs and offsets into the canonical path.
 mod automaton;
+mod closure;
 mod emit;
 mod plan;
 pub mod policy;
+mod priority;
+mod pruning;
+mod ranges;
+mod simulation;
 mod tagged;
 mod template;
 
+pub use tagged::TaggedReference;
 pub use template::{Piece, Template};
 
 use std::borrow::Cow;
@@ -152,9 +158,20 @@ pub fn compile_host(
     templates: &[Option<&str>],
     prefixes: &[&str],
 ) -> Result<Compiled> {
+    compile_host_observed(rules, templates, prefixes, |_| {})
+}
+
+/// Observe the raw graph once if this host uses a tagged selector.
+/// The callback borrows the exact graph passed to the optimizer.
+pub fn compile_host_observed(
+    rules: &[Rule<'_>],
+    templates: &[Option<&str>],
+    prefixes: &[&str],
+    inspect: impl FnOnce(TaggedReference<'_>),
+) -> Result<Compiled> {
     let states = machine(rules)?;
     let plans = template::compile(rules, templates)?;
-    let generated = tagged::compile(&states, rules, &plans, prefixes)?;
+    let generated = tagged::compile(&states, rules, &plans, prefixes, inspect)?;
     let tagged = generated.is_some();
     let body = match generated {
         Some(body) => body,
