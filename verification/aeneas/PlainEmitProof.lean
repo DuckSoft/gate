@@ -97,8 +97,8 @@ structure Build (rules : Routing.Rules n) where
   locations : Slice state.State
   merge : Slice Usize
   project : Slice Usize
-  input : RouteProof.Boundary rules
-  layout : DfaProof.Layout input view raw
+  construction : RouteProof.Construction rules
+  layout : DfaProof.Layout construction.input view raw
   minimize : simulation.check (reader 128#usize view view) raw graph merge = .ok true
   mode : LiveSetProof.Plain rules view graph
   partition : simulation.check (reader 128#usize view view) locations graph project = .ok true

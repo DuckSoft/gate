@@ -93,7 +93,7 @@ for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof TerminalProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink ReaderIds ReaderDecision SessionInput Producer; do
@@ -335,6 +335,9 @@ for name in regular trie terminal; do
 done
 grep -Fq "'GateStudy.HostProof.host' " audit
 grep -Fq "'GateStudy.RoleProof.edges' " audit
+grep -Fq "'GateStudy.TerminalProof.rows' " audit
+grep -Fq "'GateStudy.TerminalProof.terminal' " audit
+grep -Fq "'GateStudy.RouteProof.Construction.input' " audit
 grep -Fq "'GateStudy.RouteProof.Frontend.assemble' " audit
 grep -Fq "'GateStudy.PrefixProof.Exclusion.finish' " audit
 grep -Fq "'GateStudy.PrefixProof.exclusion' " audit

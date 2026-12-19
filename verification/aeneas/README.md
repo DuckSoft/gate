@@ -1027,6 +1027,18 @@ order in [RankProof](RankProof.lean). `RouteProof.Frontend` uses this
 derivation for predicate rows. The surrounding iterator and standard
 library sort implementation are outside extraction.
 
+## Recognition evidence shared by both backends
+
+Both `PlainEmitProof.Build` and `TaggedProof.Build` now consume
+[RouteProof.Construction](RouteProof.lean). It reconstructs the language
+and owner layout from graph construction and label writes, and interprets
+the standard library binary search as membership in the sorted EOF queue.
+[TerminalProof](TerminalProof.lean) proves that every accept and marker
+label has a full byte self-loop. The proof follows the graph extensions
+for literal, pattern and exclusion predicates and the recorded label
+writes. The remaining role constraints are edge ownership and the shapes
+of edges entering exclusions.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

@@ -75,7 +75,7 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
   Raw : Type
   Plain : Type
   Tagged : Type
-  input : RouteProof.Boundary rules
+  construction : RouteProof.Construction rules
   raw : View Raw (Option U32)
   plain : View Plain (Option U32)
   tagged : View Tagged (Option U32)
@@ -84,7 +84,7 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
   tracked : Slice Tagged
   reduction : Slice Usize
   projection : Slice Usize
-  layout : DfaProof.Layout input raw rows
+  layout : DfaProof.Layout construction.input raw rows
   minimize : simulation.check (reader 128#usize raw plain) rows reduced reduction = .ok true
   project : simulation.check (reader 94#usize tagged (graphicView plain))
     tracked reduced projection = .ok true
