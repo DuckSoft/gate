@@ -950,6 +950,16 @@ the number of slots, the complete plan syntax and the end of input.
 any host count, byte ranges or declaration as input. This theorem checks
 plan framing. It does not assert that a replacement uses the right groups.
 
+[FilesProof](FilesProof.lean) instantiates the decision interpreter with
+the UTF-8 readers for both generated modules. Only the site data reader
+remains a parameter. `domain` proves that retaining the source files
+preserves exactly the successful Rust builds. `source` proves the three
+observations of `CodegenCorrect` for those files under `Lowering`, which
+still requires pattern definitions, metadata agreement and producer
+traces for all successful builds. No request result appears in that premise.
+`compiler` additionally needs `Implements` to transfer defined source
+observations to a running binary. Neither rustc nor the runtime is verified.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
