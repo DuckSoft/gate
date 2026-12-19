@@ -867,6 +867,13 @@ proves agreement with the mixed machine for arbitrary paths and banks.
 The bank here is a function. The theorem alone does not establish safe
 indexing of the finite Rust array.
 
+[TagHead](TagHead.lean), [TagTree](TagTree.lean) and
+[TagText](TagText.lean) recover complete tagged bodies, including
+nested tests, jumps, table entry and local loops. The parser checks
+that the table function and entry agree on bank size. Its round trip
+assumes the printed grammar, valid answer pairs and byte patterns.
+Proving that the Rust emitter supplies these derivations remains work.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
