@@ -91,3 +91,32 @@ pub fn targets(edges: &[Vec<(Edge, usize)>], active: &[usize], bit: u128) -> Vec
 pub fn accepts_byte(mask: u128, bit: u128) -> bool {
     mask & bit != 0
 }
+
+/// Visit marks are reused across all closures for the same graph.
+/// Start again at one after erasing the preceding epoch cycle.
+pub fn next_epoch(seen: &mut [u32], epoch: u32) -> u32 {
+    if epoch == u32::MAX {
+        seen.fill(0);
+        1
+    } else {
+        epoch + 1
+    }
+}
+
+pub fn bit(b: u8) -> u128 {
+    if b >= 128 {
+        0
+    } else {
+        1u128 << b
+    }
+}
+
+/// Finish an anchored trie path. A prefix ending in a slash already
+/// includes the segment boundary. Other prefixes must test for it.
+pub fn literal_edges(prefix: bool, trailing_slash: bool) -> (Edge, Option<Edge>) {
+    match (prefix, trailing_slash) {
+        (false, _) => (Edge::End, None),
+        (true, true) => (Edge::Always, None),
+        (true, false) => (Edge::End, Some(Edge::Bytes(bit(b'/')))),
+    }
+}

@@ -1,5 +1,8 @@
+import RankProof
+import OwnerProof
+import LanguageProof
 import EmitterProof
-import TableProof
+import InternProof
 import TDFA.Selection
 open GateStudy.TableProof
 
@@ -23,28 +26,53 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   edges : Edges graph view
   size : Nat
   table : Table size
-  init : Initial graph view table
-  cell : ∀ q b, Cell graph view table q b
+  build : InternProof.Construction graph view table
   terminal : Fin size → Nodes Usize
   finish : ∀ q, CloseRun graph (table.start q) true (table.active q) (terminal q)
   row : Fin n → priority.Predicate
-  slot : Fin n → Usize
-  raw : ∀ path (h : Path.Canonical path) i, Routing.eligible rules path i ↔
-      let bits := (columns path h).map mask
-      wins view (image (eps graph bits.isEmpty true) (full graph bits)) (slot i)
+  language : ∀ i, LanguageProof.RuleLayout graph (row i) (rules i)
   marks : Fin size → Marks
   reads : ∀ q v, marks q v = true ↔ terminal q v
-  accepts : ∀ i q, q = (row i).accept ↔ view.owner q = some (slot i) ∧ view.accept q
-  excludes : ∀ i q, q ∈ (row i).exclusions.val ↔ view.owner q = some (slot i) ∧ view.marker q
   rows : Slice priority.Predicate
-  ids : List (Fin n)
-  layout : rows.val = ids.map row
+  layout : rows.val = (RankProof.ranked rules).map row
   original : ∀ i, (row i).id.val = i.val
-  ordered : ids.Pairwise (earlier rules)
-  covers : ∀ i, i ∈ ids
-  indices : ids.map (fun i => (slot i).val) = List.range' 0 ids.length
+  labels : OwnerProof.Layout view (RankProof.ranked rules) (RankProof.slot rules rows layout) row
 
 variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+
+def Boundary.slot (b : Boundary rules) := RankProof.slot rules b.rows b.layout
+
+theorem Boundary.accepts (input : Boundary rules) (i : Fin n) (q : Usize) :
+    q = (input.row i).accept ↔ input.view.owner q = some (input.slot i) ∧ input.view.accept q :=
+  (input.labels.endpoints (RankProof.covers rules) (RankProof.indices rules input.rows input.layout) i q).1
+
+theorem Boundary.excludes (input : Boundary rules) (i : Fin n) (q : Usize) :
+    q ∈ (input.row i).exclusions.val ↔ input.view.owner q = some (input.slot i) ∧ input.view.marker q :=
+  (input.labels.endpoints (RankProof.covers rules) (RankProof.indices rules input.rows input.layout) i q).2
+
+theorem bytes_columns (h : Path.Canonical p) : TrieProof.bytes (columns p h) = p := by
+  simp [TrieProof.bytes,columns,Function.comp_def,TrieProof.char]
+
+theorem Boundary.raw (input : Boundary rules) (path : Path.Bytes)
+    (h : Path.Canonical path) (i : Fin n) :
+    Routing.eligible rules path i ↔
+      let bits := (columns path h).map mask
+      wins input.view (image (eps input.graph bits.isEmpty true) (full input.graph bits)) (input.slot i) := by
+  have eq := bytes_columns h
+  have main := LanguageProof.eligible_iff (input.language i) (p := columns path h) (eq.symm ▸ h)
+  rw [eq] at main
+  unfold Routing.eligible
+  rw [main]
+  simp only [wins,blocked,has,List.isEmpty_map,TrieProof.finalAt,input.excludes]
+  constructor
+  · rintro ⟨yes,no⟩
+    refine ⟨⟨_,yes,(input.accepts i _).mp rfl⟩,?_⟩
+    rintro ⟨v,mem,owner,tag⟩
+    exact no ⟨v,⟨owner,tag⟩,mem⟩
+  · rintro ⟨⟨v,mem,owner,tag⟩,no⟩
+    refine ⟨(input.accepts i v).mpr ⟨owner,tag⟩ ▸ mem,?_⟩
+    rintro ⟨q,label,mem⟩
+    exact no ⟨q,mem,label⟩
 
 private theorem visible_iff (input : Boundary rules) (stateId : Fin input.size) (i : Fin n) :
     visible (input.marks stateId) (input.row i) ↔ wins input.view (input.terminal stateId) (input.slot i) := by
@@ -73,14 +101,14 @@ theorem scan_winner (input : Boundary rules) (h : Path.Canonical p) :
       .ok out ∧ out.map (fun i => i.val) = (Routing.winner rules p).map Fin.val := by
   let path := columns p h
   let q := state input.table path
-  obtain ⟨start,run⟩ := walk input.init input.cell path
+  obtain ⟨start,run⟩ := input.build.walk path
   have finish : input.terminal q =
       image (eps input.graph (path.map mask).isEmpty true) (input.table.active q) := by
     rw [(input.finish q).exact_image, List.isEmpty_map, show input.table.start q = _ from start]
   obtain ⟨out,scan,win⟩ := pruned_winner rules p (input.marks q) input.row input.slot
     (reachable input.edges run) (SubsetProof.eof input.edges (path.map mask))
-    (input.raw p h) (by intro i; rw [visible_iff,finish]) input.rows input.ids input.layout
-    input.original input.ordered input.covers input.indices
+    (input.raw p h) (by intro i; rw [visible_iff,finish]) input.rows (RankProof.ranked rules) input.layout
+    input.original (RankProof.ordered rules) (RankProof.covers rules) (RankProof.indices rules input.rows input.layout)
   unfold q path at scan
   exact ⟨out,scan,win⟩
 
@@ -121,5 +149,6 @@ theorem request (accepted : RustAccepted project (EmitterProof.build project env
 
 end GateStudy.RouteProof
 
+#print axioms GateStudy.RouteProof.Boundary.raw
 #print axioms GateStudy.RouteProof.selection
 #print axioms GateStudy.RouteProof.request

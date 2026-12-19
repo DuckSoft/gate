@@ -131,8 +131,22 @@ comparison tape may reject inputs but cannot rewrite them. The
 slices from the named configuration, checking Rust representation sizes.
 Nothing in this process asks whether a generated answer is correct.
 
-The token semantics uses pure total claim reads. It proves the Boolean
-value and leaves the number and timing of reads outside the contract.
+[Parse.roundtrip](Parse.lean) reads the complete UTF-8 file back into
+tokenized match arms, including the empty module. Its [literal reader](Literal.lean)
+consumes decimal indices and escaped strings without consuming any following
+delimiter. [accepted_bytes](../aeneas/EmitterProof.lean) starts with the bytes
+produced by the extracted emitter and evaluates them using only the policy ID,
+provider ID and snapshot. The reader is defined for the emitted fragment.
+Its behavior on other Rust source is unspecified. The proof needs no
+comparison against the file from a particular build.
+
+[Predicate.trace_emit](Predicate.lean) proves the order and multiplicity of
+claim reads in the short-circuit token semantics. The reader consumes a
+skipped group to balance parentheses without consulting its claims.
+[accepted_calls](../aeneas/EmitterProof.lean) extends this to the whole
+policy file. A wrong provider, an external policy, an unknown index and a
+login-only arm all read zero claims. The result concerns source evaluation.
+It makes no prediction about timing or memory accesses after optimization.
 [The extraction notes](../aeneas/README.md) describe the trusted
 standard-library operations and build glue.
 
@@ -155,6 +169,13 @@ successful build. For each host, the builder must supply the following.
 - The access index and action for each route, and the provider and schema
   for each native policy, in the original declaration order.
 
+[Metadata.decode_render](Metadata.lean) proves that reading the generated
+indices gives the specified bindings for every valid input. It includes
+inherited access, public routes, external policies interleaved with native
+ones, and provider schema lookup. The remaining table obligation concerns
+the ordered lists emitted by Nix and read from the program. It does not
+assume the result of resolving any request.
+
 The conclusion quantifies over all paths and contexts. It includes
 the selector even when access is denied, as well as the final decision
 on raw input. No example configuration or expected decision is supplied.
@@ -174,7 +195,9 @@ The decoder also needs a link to execution of the emitted Rust.
    local edge constraints, node layout and blank activity buffers required by
    `RouteProof.Boundary`. Show that the collected masks cover the graph
    and that subset interning implements the local cell construction.
-   Relate the Rust priority stack, live-pattern sets, interval grouping
+   Supply predecessor and seed coverage for the [extracted backward
+   propagation](../aeneas/LiveSetProof.lean). Relate the Rust priority stack,
+   interval grouping
    and row interning to the implicit tagged machine. Link the optimization
    checks and native, packed and mixed emitters to that machine. The
    [per-machine checker](../TDFA/README.md) is a separate diagnostic.

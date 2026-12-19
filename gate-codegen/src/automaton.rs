@@ -1,6 +1,6 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
-use super::closure::{accepts_byte, closure, targets, Edge};
+use super::closure::{accepts_byte, bit, closure, literal_edges, next_epoch, targets, Edge};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
@@ -26,30 +26,11 @@ pub(super) struct Nfa {
     prune: bool,
 }
 
-fn bit(b: u8) -> u128 {
-    if b >= 128 {
-        0
-    } else {
-        1u128 << b
-    }
-}
-
 // Reusable visit marks keep closures proportional to the active set rather
 // than to the whole NFA.
 struct Marks {
     seen: Vec<u32>,
     epoch: u32,
-}
-
-impl Marks {
-    fn next(&mut self) -> u32 {
-        if self.epoch == u32::MAX {
-            self.seen.fill(0);
-            self.epoch = 0;
-        }
-        self.epoch += 1;
-        self.epoch
-    }
 }
 
 impl Nfa {
@@ -143,13 +124,10 @@ impl Nfa {
         self.current = owner;
         let accept = self.node()?;
         self.edge(accept, Edge::Bytes(!0), accept)?;
-        match rule.kind {
-            Kind::Exact => self.edge(at, Edge::End, accept)?,
-            Kind::Prefix if path.ends_with('/') => self.edge(at, Edge::Always, accept)?,
-            _ => {
-                self.edge(at, Edge::End, accept)?;
-                self.edge(at, Edge::Bytes(bit(b'/')), accept)?;
-            }
+        let (end, separator) = literal_edges(rule.kind == Kind::Prefix, path.ends_with('/'));
+        self.edge(at, end, accept)?;
+        if let Some(edge) = separator {
+            self.edge(at, edge, accept)?;
         }
         Ok(accept)
     }
@@ -273,8 +251,8 @@ impl Nfa {
     }
 
     fn closure(&self, marks: &mut Marks, nodes: &[Id], start: bool, end: bool) -> Vec<Id> {
-        let epoch = marks.next();
-        let mut out = closure(&self.edges, &mut marks.seen, epoch, nodes, start, end);
+        marks.epoch = next_epoch(&mut marks.seen, marks.epoch);
+        let mut out = closure(&self.edges, &mut marks.seen, marks.epoch, nodes, start, end);
         out.sort_unstable();
         out
     }

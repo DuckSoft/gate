@@ -1,4 +1,4 @@
-import PlainProof
+import LiveSetProof
 import NativeProof
 
 open Aeneas Aeneas.Std GateStudy.Spec GateStudy.ControlProof GateStudy.TDFA
@@ -99,18 +99,18 @@ structure Build (rules : Routing.Rules n) (a : Program) where
   input : RouteProof.Boundary rules
   layout : DfaProof.Layout input original raw
   minimize : simulation.check (reader 128#usize original minimized) raw graph merge = .ok true
-  info : PlainProof.NoTags rules minimized graph
+  mode : LiveSetProof.Plain rules minimized graph
   partition : simulation.check (reader 128#usize plan minimized) locations graph project = .ok true
-  emitted : Layout plan locations a
 
-theorem selection (build : Build rules a) {p : Path.Bytes} (valid : Path.Canonical p) :
+theorem selection (build : Build rules a)
+    (emitted : Layout build.plan build.locations a) {p : Path.Bytes} (valid : Path.Canonical p) :
     select n a p = some (Routing.select rules p) := by
-  have h := PlainProof.partitioned build.layout build.minimize build.info build.partition valid
+  have h := PlainProof.partitioned build.layout build.minimize build.mode.info build.partition valid
   have answers := (DfaProof.checked (base := 0) (by decide) build.partition).mpr
     (DfaProof.minimized build.layout build.minimize)
   obtain ⟨ops,out,path,_⟩ := answers p valid
-  have same := follow build.emitted p (Path.canonical_of_success valid).2.2
-    _ _ build.emitted.entry path
+  have same := follow emitted p (Path.canonical_of_success valid).2.2
+    _ _ emitted.entry path
   simp only [select,PlainProof.select,path,same,Option.bind_some] at h ⊢
   exact h
 

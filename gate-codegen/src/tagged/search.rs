@@ -17,13 +17,7 @@ fn follow(bytes: Option<&mut Range<u8>>, ranges: &[Transition]) -> Option<StateI
     let bytes = bytes?;
     let i = ranges.partition_point(|t| t.end < bytes.start);
     let t = ranges.get(i)?;
-    if bytes.start < t.start {
-        bytes.end = bytes.end.min(t.start);
-        None
-    } else {
-        bytes.end = bytes.end.min(t.end.saturating_add(1));
-        Some(t.next)
-    }
+    super::interval::restrict(bytes, t.start, t.end).then_some(t.next)
 }
 
 pub(super) struct Tracker {
@@ -161,13 +155,10 @@ impl Tracker {
                         continue;
                     };
                     let first = ts.matches_byte(range.start);
-                    for b in range.start + 1..range.end {
+                    super::interval::dense(range, |b| -> Result<bool> {
                         budget.spend(1)?;
-                        if ts.matches_byte(b) != first {
-                            range.end = b;
-                            break;
-                        }
-                    }
+                        Ok(ts.matches_byte(b) == first)
+                    })?;
                     consume(first);
                 }
             }

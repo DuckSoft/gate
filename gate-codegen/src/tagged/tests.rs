@@ -5,6 +5,74 @@ use regex::Regex as Re;
 use std::{fmt::Write, fs, process::Command};
 
 #[test]
+fn shared_byte_runs_stop_at_gaps_and_route_changes() {
+    let mut bytes = 33..127;
+    assert!(!interval::restrict(&mut bytes, 64, 80));
+    assert_eq!(bytes, 33..64);
+    assert!(interval::restrict(&mut bytes, 0, u8::MAX));
+    assert_eq!(bytes, 33..64);
+    let mut next = [3; crate::ALPHABET];
+    assert_eq!(interval::route_end(&bytes, &next), 64);
+    next[38] = 4;
+    assert_eq!(interval::route_end(&bytes, &next), 38);
+    assert!(interval::restrict(&mut bytes, 33, 33));
+    assert_eq!(interval::route_end(&bytes, &next), 34);
+}
+
+#[test]
+fn dense_scan_charges_through_the_first_change_and_propagates_errors() {
+    let mut bytes = 33..127;
+    let mut budget = Budget::new();
+    interval::dense(&mut bytes, |b| -> Result<bool> {
+        budget.spend(1)?;
+        Ok(b != 38)
+    })
+    .unwrap();
+    assert_eq!(bytes, 33..38);
+    assert_eq!(budget.work, WORK - 5);
+
+    budget.work = 1;
+    assert!(interval::dense(&mut bytes, |_| budget.spend(1).map(|()| true)).is_err());
+    assert_eq!(bytes, 33..38);
+    assert_eq!(budget.work, 0);
+    let mut singleton = 254..255;
+    interval::dense::<()>(&mut singleton, |_| unreachable!()).unwrap();
+    assert_eq!(singleton, 254..255);
+}
+
+#[test]
+fn live_cursor_finds_every_subsequence_in_order() {
+    let source = [1, 3, 5, 7, 11, 13];
+    for mask in 0..1 << source.len() {
+        let mut cursor = 0;
+        for (index, &id) in source.iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                cursor = live::seek(&source, cursor, id);
+                assert_eq!(cursor, index);
+            }
+        }
+    }
+}
+
+#[test]
+fn live_winners_survive_cycles_and_duplicate_predecessors() {
+    let pred = vec![vec![1, 2, 2], vec![0], vec![1], vec![3]];
+    let mut sets = vec![vec![]; pred.len()];
+    let mut budget = Budget::new();
+    live::propagate(&pred, &mut sets, 0, &[0, 0], &mut budget).unwrap();
+    assert_eq!(sets, [vec![0], vec![0], vec![0], vec![]]);
+    assert_eq!(budget.bytes, MEMORY - 3 * size_of::<usize>());
+    assert_eq!(budget.work, WORK - 8);
+    live::propagate(&pred, &mut sets, 2, &[2, 3], &mut budget).unwrap();
+    assert_eq!(sets, [vec![0, 2], vec![0, 2], vec![0, 2], vec![2]]);
+    for (bytes, work) in [(0, WORK), (MEMORY, 0)] {
+        let mut budget = Budget { bytes, work };
+        assert!(live::propagate(&pred, &mut sets, 3, &[0], &mut budget).is_err());
+        assert_eq!(sets[0], [0, 2]);
+    }
+}
+
+#[test]
 fn route_projection_observes_only_winners_and_canonical_bytes() {
     let mut tagged = Row {
         count: 1,

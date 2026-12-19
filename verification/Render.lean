@@ -31,16 +31,24 @@ def armSource (a : Arm) : String :=
     | .require p => predicate none p
   s!"({a.id}, {a.provider}) => {body},\n"
 
-def moduleSource (lines : List String) : String :=
-  let reader := "#[allow(dead_code)]\npub trait Claims {\n" ++
+def interface : String := "#[allow(dead_code)]\npub trait Claims {\n" ++
     "fn subject(&self, value: &str) -> bool;\n" ++
     "fn contains(&self, slot: usize, value: &str) -> bool;\n}\n"
-  if lines.isEmpty then
-    reader ++ "pub fn decide<C: Claims>(_: usize, _: usize, _: &C) -> bool { false }\n"
-  else reader ++
+
+def emptyModule : String :=
+  interface ++ "pub fn decide<C: Claims>(_: usize, _: usize, _: &C) -> bool { false }\n"
+
+def matchHeader : String :=
+  interface ++
     "#[allow(clippy::eq_op, clippy::nonminimal_bool, clippy::match_like_matches_macro)]\n" ++
     "pub fn decide<C: Claims>(id: usize, provider: usize, _claims: &C) -> bool {\n" ++
-    "match (id, provider) {\n" ++ String.join lines ++ "_ => false,\n}\n}\n"
+    "match (id, provider) {\n"
+
+def matchFooter : String := "_ => false,\n}\n}\n"
+
+def moduleSource (lines : List String) : String :=
+  if lines.isEmpty then emptyModule
+  else matchHeader ++ String.join lines ++ matchFooter
 
 def render (program : List Arm) : String :=
   moduleSource (program.map armSource)

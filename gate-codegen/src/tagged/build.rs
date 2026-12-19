@@ -1,10 +1,19 @@
 use super::{
-    limit,
+    limit, live as propagation,
     search::{Frontier, Tracker},
     Budget, Edge, Error, Finish, Graph, Programs, Result, Row, Rule, State, Template, FIRST,
     MAX_STATES, WIDTH,
 };
 use std::{collections::HashMap, sync::Arc};
+
+impl propagation::Budget for Budget {
+    type Error = Error;
+
+    fn visit(&mut self, degree: usize) -> Result<()> {
+        self.reserve(size_of::<usize>())?;
+        self.spend(1 + degree)
+    }
+}
 
 // Reverse reachability computes the least fixed point of the set of
 // capture-using winners over all suffixes. On a forward edge it only shrinks.
@@ -24,19 +33,11 @@ fn live(dfa: &[State], plans: &[Option<Template>], budget: &mut Budget) -> Resul
         }
     }
     let mut sets = vec![Vec::new(); dfa.len()];
-    for (id, mut todo) in ends.into_iter().enumerate() {
+    for (id, seeds) in ends.into_iter().enumerate() {
         if plans[id].as_ref().is_none_or(|t| t.groups.is_empty()) {
             continue;
         }
-        while let Some(q) = todo.pop() {
-            if sets[q].last() == Some(&id) {
-                continue;
-            }
-            budget.reserve(size_of::<usize>())?;
-            budget.spend(1 + pred[q].len())?;
-            sets[q].push(id);
-            todo.extend_from_slice(&pred[q]);
-        }
+        propagation::propagate(&pred, &mut sets, id, &seeds, budget)?;
     }
     Ok(sets)
 }
@@ -140,10 +141,7 @@ pub(super) fn machine(
             let mut i = 0;
             budget.spend(1 + live[key.q].len())?;
             for &r in &live[next] {
-                // Both lists are sorted in declaration order.
-                while live[key.q][i] != r {
-                    i += 1;
-                }
+                i = propagation::seek(&live[key.q], i, r);
                 let (f, values) = trackers[&r].advance(
                     &key.searches[i],
                     bases[i],
@@ -184,10 +182,7 @@ pub(super) fn machine(
                 ids.insert(dst, id);
                 id
             };
-            let mut end = byte + 1;
-            while end < bytes.end as usize && q.next[end] == next {
-                end += 1;
-            }
+            let end = super::interval::route_end(&bytes, &q.next);
             edges[byte - FIRST..end - FIRST].fill(Edge { to, op });
             byte = end;
         }

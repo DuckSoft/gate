@@ -1,40 +1,43 @@
-import PlainEmitProof
+import Contract.Metadata
+import PlacementProof
 
 open GateStudy.Spec GateStudy.Spec.IAP GateStudy.Contract
 namespace GateStudy.DecisionProof
 
 inductive Selector where
-  | plain (program : PlainEmitProof.Program)
+  | plain (program : PlainEmitProof.Program) (schedule : DispatchProof.Schedule PlainEmitProof.Instruction)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
-      (program : NativeProof.Mixed code t)
+      (program : NativeProof.Mixed code t) (schedule : DispatchProof.Schedule L)
 
 variable {n m : Nat} {α : Type} {rules : Routing.Rules n}
 
 def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selection n)
-  | .plain a => PlainEmitProof.select n a p
-  | .tagged (code := code) a =>
-    (NativeProof.run a code.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
+  | .plain a s =>
+    (DispatchProof.run (PlacementProof.plain a) s () p).bind fun y => TDFA.decode n p.length (y,[])
+  | .tagged a s =>
+    (DispatchProof.run (PlacementProof.tagged a) s ((fun _ => 0),0) p).bind (TDFA.decode n p.length)
 
 inductive Built (rules : Routing.Rules n) : Selector → Prop where
-  | plain {a} (build : PlainEmitProof.Build rules a) : Built rules (.plain a)
+  | plain {a s} (build : PlainEmitProof.Build rules a)
+      (emission : PlainArrayProof.Emission build.plan build.locations a)
+      (compiled : DispatchProof.Complete (PlacementProof.plain a) s) : Built rules (.plain a s)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
-      {a : NativeProof.Mixed code t} {g h : TDFA.Machine}
+      {a : NativeProof.Mixed code t} {s} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
-      (layout : HandoffProof.Layout code h) : Built rules (.tagged a)
+      (layout : HandoffProof.Layout code h)
+      (compiled : DispatchProof.Complete (PlacementProof.tagged a) s) : Built rules (.tagged a s)
 
 theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
     (valid : Path.Canonical p) : a.run p n = some (Routing.select rules p) := by
   cases build with
-  | plain build => exact PlainEmitProof.selection build valid
-  | tagged build reduce layout => exact NativeProof.selection build reduce layout _ valid
+  | plain build emission compiled =>
+    rw [Selector.run,PlacementProof.plain_entry _ compiled]
+    exact PlainEmitProof.selection build (PlainLayoutProof.layout emission.compiled) valid
+  | tagged build reduce layout compiled =>
+    rw [Selector.run,PlacementProof.tagged_entry _ compiled]
+    exact NativeProof.selection build reduce layout _ valid
 
-inductive Kind where
-  | external
-  | oidc (provider : Nat) (schema : Schema)
-
-structure Bindings (n m : Nat) (α : Type) where
-  routes : Fin n → Access m × α
-  policies : Fin m → Kind
+open GateStudy.Contract.Metadata
 
 abbrev PredicateFn := Nat → Nat → Policy.Snapshot → Option Bool
 
@@ -64,12 +67,6 @@ def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Contex
     let (access,action) := b.routes i
     let d ← check f ctx b access
     return if d = .allowed then .permit i action spans else .refused i d
-
-def erase (site : Site n m α) (provider : Fin m → Nat) : Bindings n m α where
-  routes i := ((site.routes i).access,(site.routes i).action)
-  policies k := match site.policies k with
-    | .forwardAuth => .external
-    | .oidc b => .oidc (provider k) b.client.schema
 
 variable {f : PredicateFn} {arms : List Native.Arm}
 
@@ -112,9 +109,12 @@ theorem dispatch_correct {site : Site n m α} {a : Selector}
 structure Decoder (α Program : Type) where
   predicate : Program → PredicateFn
   selector : Program → Nat → Option Selector
-  bindings : Program → Nat → (n m : Nat) → Option (Bindings n m α)
+  tables : Program → Option (Metadata.Tables α)
 
 variable {Program Config : Type} {d : Input α} {read : ReadPattern}
+
+def Decoder.bindings (r : Decoder α Program) (p : Program) (j n m : Nat) :=
+  (r.tables p).bind fun t => Metadata.decode t j n m
 
 def execution (r : Decoder α Program) : Execution α Program where
   predicate := r.predicate
@@ -128,9 +128,8 @@ def execution (r : Decoder α Program) : Execution α Program where
     snapshot, route result or access decision occurs in the premises. -/
 def Linked (r : Decoder α Program) (wf : NixValid d) (ok : PatternsDefined read d)
     (program : Program) : Prop :=
+  r.tables program = some (Metadata.render d) ∧
   ∀ j : HostId d, let site := meaning wf ok j
-    r.bindings program j.val (routeCount d j) d.policies.length =
-      some (erase site (provider wf)) ∧
     ∃ a, r.selector program j.val = some a ∧ Built site.rules a
 
 theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined read d}
@@ -138,7 +137,11 @@ theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined
     (policy : PredicateCorrect (execution r) wf program) : Correct (execution r) wf ok program := by
   refine ⟨policy,?_⟩
   intro j
-  obtain ⟨bindings,a,entry,built⟩ := link j
+  obtain ⟨a,entry,built⟩ := link.2 j
+  have bindings : r.bindings program j.val (routeCount d j) d.policies.length =
+      some (erase (meaning wf ok j) (provider wf)) := by
+    rw [Decoder.bindings,link.1,Option.bind_some]
+    exact Metadata.decode_render wf ok j
   constructor
   · intro p valid
     simp only [execution,entry,Option.bind_some]
@@ -165,6 +168,7 @@ theorem compiler (project : Config → Input α) (read : ReadPattern)
   exact ⟨ok,correct link
     (EmitterProof.iap_correct project env (execution r) backend config files program accepted)⟩
 
+#print axioms GateStudy.Contract.Metadata.decode_render
 #print axioms selection
 #print axioms access
 #print axioms dispatch_correct

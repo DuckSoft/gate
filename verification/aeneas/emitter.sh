@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Use the tool versions in README.md. Only the standard Aeneas backend
-# and the Rust code used by gate-codegen are inputs to extraction.
+# and production Rust from gate-codegen and src/policy.rs enter extraction.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 backend=${AENEAS_LEAN:?Set AENEAS_LEAN to the built Aeneas backends/lean directory}
@@ -11,7 +11,7 @@ cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
-cp "$root/gate-codegen/src/tagged/moves.rs" .
+cp "$root/gate-codegen/src/tagged/"{moves,live,interval}.rs .
 cp "$root/gate-codegen/src/tagged/moves/render.rs" .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
 extract() {
@@ -27,12 +27,29 @@ extract generator emitter::module
 extract moves lower projection old identity render::assignment render::finish
 extract simulation check
 extract priority winner
-extract closure closure targets
+extract closure closure targets next_epoch bit literal_edges
 extract pruning dominator keep summarize retain
 extract ranges lower
 extract cells pack unpack
+extract live propagate seek
+extract interval restrict route_end dense
+# Supply the real Claims trait to include! for type checking. Only the
+# Snapshot methods, independent of the arms, are used by ReaderProof.
+cp -r "$root/gate-codegen/src/policy" policy
+rustc --edition=2021 -Adead-code -Aunused-imports -o interface - <<'RS'
+mod policy;
+fn main() {
+    print!("{}", policy::generate(&[], &[], &[]).unwrap());
+}
+RS
+./interface > policies.rs
+cp "$root/src/policy.rs" reader.rs
+OUT_DIR="$scratch" charon rustc --preset aeneas --sysroot default --dest-file reader.llbc   -- --edition=2021 --crate-type=lib -Adead-code reader.rs
+mkdir Reader
+aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files   -no-progress-bar -dest Reader reader.llbc
+cp "$root/verification/aeneas/Reader/FunsExternal.lean" Reader/
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
-    ./*.lean; then
+    ./*.lean Reader/{Types,Funs,FunsExternal}.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
@@ -42,23 +59,31 @@ cp "$root/verification/aeneas/IAP/"*.lean IAP/
 cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
-    TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
-    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize \
-    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
+    TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect TDFA/Layout \
+    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
+    Contract/Literal Contract/Parse; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Moves Simulation Priority Pruning Closure Ranges Cells; do
+    Reader/Types Reader/FunsExternal Reader/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof WidthProof PlainProof PlainEmitProof DecisionProof; do
+for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof RankProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
+    PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
+    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
 for name in literal_correct index_correct expression_correct module_correct policy_module \
-    accepted_source named_claims iap_correct request; do
+    accepted_source accepted_bytes accepted_calls named_claims iap_correct request; do
   grep -Fq "'GateStudy.EmitterProof.$name' " audit
+done
+for name in subject contains invoke_all; do
+  grep -Fq "'GateStudy.ReaderProof.$name' " audit
 done
 for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit
@@ -70,12 +95,33 @@ done
 for name in check_sound all_paths canonical; do
   grep -Fq "'GateStudy.ControlProof.$name' " audit
 done
+for name in finish_iff step_eq accepts; do
+  grep -Fq "'GateStudy.BasisProof.$name' " audit
+done
+for name in stable has count unique; do
+  grep -Fq "'GateStudy.ColumnsProof.$name' " audit
+done
+for name in represented ArrayData.inside ArrayData.eof ArrayData.stored Emission.compiled; do
+  grep -Fq "'GateStudy.PlainArrayProof.$name' " audit
+done
+for name in covers indices ordered; do
+  grep -Fq "'GateStudy.RankProof.$name' " audit
+done
 for name in scan_correct winner_correct; do
   grep -Fq "'GateStudy.PriorityProof.$name' " audit
 done
 grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
 grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
+for name in advance bounded Prepared.fresh; do
+  grep -Fq "'GateStudy.EpochProof.$name' " audit
+done
 grep -Fq "'GateStudy.TableProof.walk' " audit
+for name in covered extracted bound same fixed; do
+  grep -Fq "'GateStudy.ClassesProof.$name' " audit
+done
+for name in valid resolve Construction.walk; do
+  grep -Fq "'GateStudy.InternProof.$name' " audit
+done
 for name in summary_correct retain_correct; do
   grep -Fq "'GateStudy.ActivityProof.$name' " audit
 done
@@ -86,7 +132,21 @@ grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
 done
-for name in selection request; do
+for name in recorded Layout.endpoints; do
+  grep -Fq "'GateStudy.OwnerProof.$name' " audit
+done
+for name in bit select singleton all; do
+  grep -Fq "'GateStudy.BitProof.$name' " audit
+done
+for name in Built.trie Terminal.literal; do
+  grep -Fq "'GateStudy.LiteralProof.$name' " audit
+done
+for name in Trie.present Literal.finish segment Marker.finish; do
+  grep -Fq "'GateStudy.TrieProof.$name' " audit
+done
+grep -Fq "'GateStudy.PatternProof.accepts' " audit
+grep -Fq "'GateStudy.LanguageProof.eligible_iff' " audit
+for name in Boundary.raw selection request; do
   grep -Fq "'GateStudy.RouteProof.$name' " audit
 done
 for name in raw_answers checked minimized projected selection request; do
@@ -110,7 +170,16 @@ done
 for name in roundtrip read_cell suffix table_selection; do
   grep -Fq "'GateStudy.PackedProof.$name' " audit
 done
-for name in disjoint mixed selection; do
+for name in cover advance preserves entry; do
+  grep -Fq "'GateStudy.DispatchProof.$name' " audit
+done
+for name in plain_entry tagged_entry; do
+  grep -Fq "'GateStudy.PlacementProof.$name' " audit
+done
+for name in push Grouped.correct Grouped.choose_correct; do
+  grep -Fq "'GateStudy.GroupProof.$name' " audit
+done
+for name in disjoint Mixed.choice mixed selection; do
   grep -Fq "'GateStudy.NativeProof.$name' " audit
 done
 for name in pack unpack roundtrip; do
@@ -131,6 +200,29 @@ done
 for name in selection access dispatch_correct correct compiler; do
   grep -Fq "'GateStudy.DecisionProof.$name' " audit
 done
+for name in capacity layout; do
+  grep -Fq "'GateStudy.PlainLayoutProof.$name' " audit
+done
+grep -Fq "'GateStudy.LiveProof.propagate' " audit
+for name in order ordered seek align; do
+  grep -Fq "'GateStudy.LiveOrderProof.$name' " audit
+done
+for name in at_finish before_step cursor tracker Analysis.labelled; do
+  grep -Fq "'GateStudy.LiveTrackProof.$name' " audit
+done
+for name in members noTags Plain.info; do
+  grep -Fq "'GateStudy.LiveSetProof.$name' " audit
+done
+for name in restrict sparse route_end; do
+  grep -Fq "'GateStudy.IntervalProof.$name' " audit
+done
+for name in longest abort; do
+  grep -Fq "'GateStudy.DenseProof.$name' " audit
+done
+for name in partition constant reuse Shared.same; do
+  grep -Fq "'GateStudy.ReuseProof.$name' " audit
+done
+grep -Fq "'GateStudy.Contract.Metadata.decode_render' " audit
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1
 fi

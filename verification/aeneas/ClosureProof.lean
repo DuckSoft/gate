@@ -12,6 +12,7 @@ abbrev Graph := Slice (alloc.vec.Vec Arc)
 structure Valid (e : U32) (s : Marks) (q : Queue) : Prop where
   marked : ∀ x : Usize, s.val[x.val]? = some e ↔ x ∈ q.val
   unique : q.val.Nodup
+  bounded : ∀ v ∈ s.val, v.val ≤ e.val
 
 structure Adds (e : U32) (q : Queue) (xs : List Usize) (s : Marks) (r : Queue) : Prop where
   final : Valid e s r
@@ -57,7 +58,7 @@ private theorem enqueue (ok : Valid e s q) (x : Usize)
       simp at ne ⊢
       scalar_tac
     have ext := push app
-    refine ⟨⟨?_,?_⟩,by rw [ext]; exact List.prefix_append _ _,by simp [ext]⟩
+    refine ⟨⟨?_,?_,?_⟩,by rw [ext]; exact List.prefix_append _ _,by simp [ext]⟩
     · intro y
       rw [update,List.getElem?_set,ext]
       by_cases eq : x.val = y.val
@@ -71,6 +72,11 @@ private theorem enqueue (ok : Valid e s q) (x : Usize)
       intro a ha b hb eq
       obtain rfl := List.mem_singleton.mp hb
       exact fresh (eq ▸ ha)
+    · intro v mem
+      rw [update] at mem
+      rcases List.mem_or_eq_of_mem_set mem with prev|rfl
+      · exact ok.bounded v prev
+      · exact le_rfl
   · rename_i same
     simp at h same
     obtain ⟨rfl,rfl⟩ := h
@@ -204,13 +210,16 @@ decreasing_by scalar_tac
 
 /-- Partial correctness for every graph, seed slice and anchor context.
     The caller supplies a fresh epoch and the extracted Rust return value. -/
-theorem closure_correct (items : Slice Usize) (fresh : ∀ x : Usize, s.val[x.val]? ≠ some e)
+theorem closure_correct (items : Slice Usize) (fresh : ∀ v ∈ s.val, v.val < e.val)
     (run : closure.closure g s e items a b = .ok (r,t)) :
     Valid e t r ∧ ∀ v, v ∈ r.val ↔ Reach g a b items.val v := by
   unfold closure.closure at run
   obtain ⟨⟨u,m⟩,init,go⟩ := bind_inv run
   have empty : Valid e s (alloc.vec.Vec.new Usize) :=
-    ⟨fun x => by simp [fresh x],by simp⟩
+    ⟨fun x => by
+      have absent : s.val[x.val]? ≠ some e := fun equal =>
+        Nat.lt_irrefl _ (fresh e (List.mem_of_getElem? equal))
+      simp [absent],by simp,fun v mem => (fresh v mem).le⟩
   have add := seeds empty items 0#usize items.val (by simp) init
   refine loop 0#usize add.final ⟨?_,?_,?_⟩ go
   · intro x h
@@ -296,7 +305,7 @@ private theorem extendReach {ys : List Usize} {v : Usize}
   | step _ edge ih => exact .step ih edge
 
 theorem transition_correct (active : Slice Usize) (bit : U128) (dst : Queue)
-    (fresh : ∀ x : Usize, s.val[x.val]? ≠ some e)
+    (fresh : ∀ v ∈ s.val, v.val < e.val)
     (scan : closure.targets g active bit = .ok dst)
     (run : closure.closure g s e dst.deref false false = .ok (r,t)) :
     Valid e t r ∧ ∀ v, v ∈ r.val ↔ Transition g bit active.val v := by

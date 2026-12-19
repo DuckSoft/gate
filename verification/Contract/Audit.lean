@@ -1,7 +1,10 @@
+import Contract.Parse
+import Contract.Metadata
 import Contract.Predicate
 import Contract.Budget
 open GateStudy.Contract
 
+#print axioms Metadata.decode_render
 #print axioms resolve_total
 #print axioms lower_total
 #print axioms provider_name
@@ -21,6 +24,11 @@ open GateStudy.Contract
 #print axioms generate_dispatch
 #print axioms Predicate.print_expr
 #print axioms Predicate.execute_emit
+#print axioms Literal.literal
+#print axioms Literal.decimal
+#print axioms Parse.roundtrip
+#print axioms Predicate.trace_emit
+#print axioms Predicate.calls_correct
 #print axioms Predicate.generate_total
 #print axioms Predicate.named_oidc
 #print axioms GateStudy.Contract.combine
