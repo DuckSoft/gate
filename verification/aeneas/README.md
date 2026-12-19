@@ -883,6 +883,19 @@ frontend obligation includes producing the traces for every accepted
 build, including the tagged label correspondence. Metadata, plan
 syntax and Rust backend interpretation remain explicit interfaces.
 
+[RegisterProof](RegisterProof.lean) discharges register bounds on
+every executed native branch and packed suffix. It derives sorted,
+distinct destinations, in-range writes and safe reads from extracted
+move lowering, graph well-formedness and a bank large enough for
+each row. The proof checks even writes whose values are never used.
+
+[FiniteProof](FiniteProof.lean) runs the tagged selector with exactly
+the parsed number of cells. Each read and write can fail. The proof
+relates simultaneous updates and final answers to the functional bank.
+The combined compiler theorem now uses this finite execution, with
+graph validity and the successful maximum of row counts as explicit
+premises. Offsets are mathematical naturals.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

@@ -1,4 +1,4 @@
-import BranchProof
+import FiniteProof
 import SourceProof
 import Contract.Metadata
 import PlacementProof
@@ -17,7 +17,7 @@ variable {n m : Nat} {α : Type} {rules : Routing.Rules n}
 
 def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selection n)
   | .captured program =>
-    (BranchProof.eval program program.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
+    (FiniteProof.run program program.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
   | .native code =>
     (SourceProof.execute code code.entry p).bind fun y => TDFA.decode n p.length (y,[])
   | .plain a s =>
@@ -30,6 +30,8 @@ inductive Built (rules : Routing.Rules n) : Selector → Prop where
       {a : NativeProof.Mixed code t} {program link} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
       (layout : HandoffProof.Layout code h)
+      {groups : Array Nat} (valid : TDFA.wellFormed groups h)
+      (cap : RegisterProof.Capacity h program.size)
       (labels : BranchProof.Labels a program link)
       (entry : BranchProof.Ready a program link code.entry program.entry) :
       Built rules (.captured program)
@@ -49,9 +51,8 @@ inductive Built (rules : Routing.Rules n) : Selector → Prop where
 theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
     (valid : Path.Canonical p) : a.run p n = some (Routing.select rules p) := by
   cases build with
-  | captured build reduce layout labels entry =>
-    rw [Selector.run,BranchProof.simulate labels entry]
-    exact NativeProof.selection build reduce layout _ valid
+  | captured build reduce layout wf cap labels entry =>
+    exact FiniteProof.selection build reduce layout wf cap labels entry valid
   | native build emission labels shape =>
     rw [Selector.run,SourceProof.simulate labels shape]
     exact PlainEmitProof.selection build (PlainLayoutProof.layout emission.compiled) valid

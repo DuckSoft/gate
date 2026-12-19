@@ -12,6 +12,15 @@ variable {n : Nat} {rules : Routing.Rules n} {host : ModuleProof.Host}
 def read (text : String) : Option Selector :=
   if text.toList.head? = some 'f' then PlainText.read text else TagText.read text
 
+/-- The successful max() on graph.rows.map(count) fixes the printed size. -/
+def Maximum (graph : TDFA.Machine) (size : Nat) :=
+  (graph.toList.map TDFA.Row.count).max? = some size
+
+theorem capacity {graph : TDFA.Machine} {size : Nat} (m : Maximum graph size) :
+    RegisterProof.Capacity graph size := by
+  intro r mem
+  exact (List.max?_eq_some_iff.mp m).2 _ (List.mem_map.mpr ⟨r,by simpa using mem,rfl⟩)
+
 inductive Emitted (rules : Routing.Rules n) : ModuleProof.Host → Prop where
   | plain {flags text} (build : PlainEmitProof.Build rules)
       (render : OuterProof.Render build.locations flags text) (plans : String) :
@@ -20,7 +29,8 @@ inductive Emitted (rules : Routing.Rules n) : ModuleProof.Host → Prop where
       {a : NativeProof.Mixed code t} {program link text} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
       (layout : HandoffProof.Layout code h)
-      (printed : TagText.Output program text)
+      {groups : Array Nat} (valid : TDFA.wellFormed groups h)
+      (printed : TagText.Output program text) (bank : Maximum h program.size)
       (labels : BranchProof.Labels a program link)
       (entry : BranchProof.Ready a program link code.entry program.entry)
       (plans : String) : Emitted rules ⟨true,text,plans⟩
@@ -34,8 +44,8 @@ theorem built (emit : Emitted rules host) :
       rfl
     simp only [read,hd,↓reduceIte]
     exact OuterProof.built build render plans
-  | @captured L code t a program link text g h build reduce layout printed labels entry plans =>
-    refine ⟨.captured program,?_,.captured build reduce layout labels entry⟩
+  | @captured L code t a program link text g h build reduce layout groups wf printed bank labels entry plans =>
+    refine ⟨.captured program,?_,.captured build reduce layout wf (capacity bank) labels entry⟩
     have hd : text.toList.head? ≠ some 'f' := by
       cases printed with
       | native e =>
@@ -83,6 +93,7 @@ theorem compiler (project : Config → Input α) (patterns : ReadPattern)
   exact ⟨(g.lower j).1,built (g.lower j).2⟩
 
 end GateStudy.SelectorText
+#print axioms GateStudy.SelectorText.capacity
 #print axioms GateStudy.SelectorText.built
 #print axioms GateStudy.SelectorText.selection
 #print axioms GateStudy.SelectorText.compiler

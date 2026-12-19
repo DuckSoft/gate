@@ -89,7 +89,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText SelectorText; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText SelectorText; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -207,8 +207,16 @@ grep -Fq "'GateStudy.TagHead.roundtrip' " audit
 grep -Fq "'GateStudy.TagTree.parsed' " audit
 grep -Fq "'GateStudy.TagText.roundtrip' " audit
 grep -Fq "'GateStudy.SelectorText.built' " audit
+grep -Fq "'GateStudy.SelectorText.capacity' " audit
 grep -Fq "'GateStudy.SelectorText.selection' " audit
 grep -Fq "'GateStudy.SelectorText.compiler' " audit
+grep -Fq "'GateStudy.RegisterProof.command' " audit
+grep -Fq "'GateStudy.RegisterProof.packed' " audit
+grep -Fq "'GateStudy.RegisterProof.branch' " audit
+grep -Fq "'GateStudy.FiniteProof.assign_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.table_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.run_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.selection' " audit
 grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
