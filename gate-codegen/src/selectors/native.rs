@@ -66,3 +66,33 @@ pub(crate) fn write(out: &mut impl Writer, fragment: Fragment<'_>) {
         Finish => out.text("_ => unreachable!(),\n} }\n"),
     }
 }
+
+/// A transfer either finishes the request, schedules a dispatcher label
+/// or continues with a nested block. Only the caller owns the worklist.
+pub(crate) enum Continuation {
+    Done,
+    Schedule,
+    Inline,
+}
+
+pub(crate) fn transition(
+    out: &mut impl Writer,
+    states: &[crate::state::State],
+    table: &[bool],
+    offsets: &[usize],
+    shared: &[bool],
+    target: usize,
+    depth: usize,
+) -> Continuation {
+    if table[target] {
+        write(out, Fragment::Delegate(offsets[target]));
+    } else if crate::state::terminal(&states[target], target) {
+        write(out, Fragment::Return(states[target].winner));
+    } else if shared[target] || depth >= 12 {
+        write(out, Fragment::Jump(target));
+        return Continuation::Schedule;
+    } else {
+        return Continuation::Inline;
+    }
+    Continuation::Done
+}

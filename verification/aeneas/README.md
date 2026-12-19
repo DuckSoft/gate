@@ -785,6 +785,13 @@ unobservable table fields to the logical program. No table text is emitted.
 `built` needs the native grouping and worklist trace, alongside the graph
 and the successful table preparation.
 
+[TransferProof](TransferProof.lean) extracts the plain native transition
+function. Given the prepared rows and a successful call, it proves
+that a finished transfer writes either a table handoff or an early
+return, a scheduled transfer writes a jump to the pending target and
+an inline continuation still has the original buffer. This holds for
+every sharing decision and nesting depth.
+
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including
 those nested inside inlined blocks. The proof allows repeated insertion

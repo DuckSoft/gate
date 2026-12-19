@@ -1,6 +1,6 @@
 //! Both backends consume the same verified plan. All transitions use safe Rust.
 use super::{plan::Plan, state, Error, Result};
-use crate::selectors::native::{write, Fragment};
+use crate::selectors::native::{transition, write, Continuation, Fragment};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Generated Rust for the native part of one host's selector.
@@ -30,15 +30,20 @@ impl Native<'_> {
     // A transition to a shared state rejoins the dispatcher. Inline only
     // single-predecessor chains, with bounded nesting for rustc.
     fn transition(&mut self, src: &mut String, target: usize, depth: usize) -> Result<()> {
-        if self.plan.table[target] {
-            write(src, Fragment::Delegate(self.offsets[target]));
-        } else if state::terminal(&self.plan.states[target], target) {
-            write(src, Fragment::Return(self.plan.states[target].winner));
-        } else if self.shared[target] || depth >= 12 {
-            self.pending.insert(target);
-            write(src, Fragment::Jump(target));
-        } else {
-            self.block(src, target, depth + 1)?;
+        match transition(
+            src,
+            &self.plan.states,
+            &self.plan.table,
+            &self.offsets,
+            &self.shared,
+            target,
+            depth,
+        ) {
+            Continuation::Done => {}
+            Continuation::Schedule => {
+                self.pending.insert(target);
+            }
+            Continuation::Inline => self.block(src, target, depth + 1)?,
         }
         Ok(())
     }
