@@ -30,10 +30,11 @@ Misdirected Request`.
 
 ## Certificate sources
 
-Gate supports three mutually exclusive ways to supply PEM files for a host:
+Gate supports four mutually exclusive ways to supply PEM files for a host:
 
 | Source | Option | How certificates reach disk |
 | --- | --- | --- |
+| Automatic DNS-01 | `tls.enableACME = true` | Declare a NixOS ACME certificate covering the host and its aliases. Both ACME options subscribe to renewal reloads. |
 | NixOS ACME | `tls.useACMEHost` | References an entry in `security.acme.certs`. Gate reads `fullchain.pem` and `key.pem` from that directory and adds the cert's group to `gate.service`'s `SupplementaryGroups`. |
 | Tailscale | `tls.tailscale = true` | Nix generates `gate-tailscale-certs@<host>.{service,timer}` running `tailscale cert` into `/var/lib/gate-tailscale/<host>/` and sets `services.tailscale.permitCertUid = "gate"`. Requires a `.ts.net` hostname and no `serverAliases`. |
 | Manual files | `tls.files` | Explicit `fullchainFile` and `keyFile` paths (plus optional `rootsFile` and `readGroup` added to `SupplementaryGroups`). |

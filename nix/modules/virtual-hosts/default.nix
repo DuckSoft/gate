@@ -21,7 +21,8 @@ in
           307
           308
         ]) 308 "Status code for canonical host and HTTP-to-HTTPS redirects.";
-        tls.useACMEHost = optionalText "Name of a certificate in security.acme.certs. Choose one of tls.useACMEHost, tls.files or tls.tailscale for HTTPS.";
+        tls.enableACME = flag "Declare a NixOS ACME certificate for this host and its aliases using DNS-01. Set security.acme.defaults.dnsProvider or configure the certificate directly. Renewal reloads Gate.";
+        tls.useACMEHost = optionalText "Use an existing security.acme.certs entry covering this host and aliases. Gate subscribes to renewals without changing the domains or challenge method.";
         tls.tailscale = flag "Fetch a certificate for this node’s MagicDNS name from tailscaled. Enable Tailscale HTTPS certificates first. Listener selection is independent.";
         tls.files = opt (types.nullOr (sub {
           fullchainFile = req types.str "PEM file containing the leaf certificate followed by its intermediate certificates.";
@@ -42,7 +43,8 @@ in
     let
       tls = builtins.any (l: (cfg.listeners.${l}.protocol or "") == "https") h.listeners;
       http = builtins.any (l: (cfg.listeners.${l}.protocol or "") == "http") h.listeners;
-      sources = lib.optional h.tls.tailscale "tailscale" ++ builtins.filter (x: x != null) [
+      cert = acme.${n} or { };
+      sources = lib.optional h.tls.enableACME "acme" ++ lib.optional h.tls.tailscale "tailscale" ++ builtins.filter (x: x != null) [
         h.tls.files
         h.tls.useACMEHost
       ];
@@ -77,6 +79,13 @@ in
       (rule (
         builtins.length sources == (if tls then 1 else 0)
       ) "virtualHosts.${n}.tls needs one source for HTTPS")
+      (rule (!h.tls.enableACME || (
+        (cert.dnsProvider or null) != null && cert.dnsProvider != ""
+      )) "virtualHosts.${n}.tls.enableACME requires security.acme.defaults.dnsProvider or security.acme.certs.${n}.dnsProvider")
+      (rule (!h.tls.enableACME || (
+        (cert.domain or null) == n && (cert.csr or null) == null
+        && builtins.all (alias: builtins.elem alias (cert.extraDomainNames or [ ])) h.serverAliases
+      )) "virtualHosts.${n}.tls.enableACME requires the host domain and aliases. Use tls.useACMEHost for a custom certificate")
       (rule (
         h.tls.useACMEHost == null || builtins.hasAttr h.tls.useACMEHost acme
       ) "virtualHosts.${n}.tls.useACMEHost references unknown certificate")

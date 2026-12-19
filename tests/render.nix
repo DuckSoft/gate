@@ -322,6 +322,33 @@ let
   ]
   ++ map (name: { services.gate.transports.${name} = binding; }) [ "ip" "yggdrasil" "nebula" "tailscale" ]
   ++ map (name: lib.recursiveUpdate ygg { services.yggdrasil.settings.IfName = name; }) [ null "" "none" "auto" ];
+  managed = {
+    services.gate.virtualHosts."render.test".tls = {
+      files = lib.mkForce null;
+      enableACME = true;
+    };
+  };
+  acmeSite = lib.recursiveUpdate managed {
+    security.acme = {
+      defaults.dnsProvider = "exec";
+      defaults.reloadServices = [ "existing.service" ];
+      certs."render.test" = {
+        group = "private-tls";
+        extraDomainNames = [ "extra.test" ];
+      };
+      certs."unrelated.test" = { };
+      certs."shared.test".reloadServices = [ "other.service" "gate.service" ];
+    };
+    services.gate.virtualHosts."client.test" = {
+      publicOrigin = "https://client.test:8443";
+      listeners = [ "edge" ];
+      access = "public";
+      tls.useACMEHost = "shared.test";
+      locations."/".returnStatus = 204;
+    };
+  };
+  acmeCfg = (evaluate acmeSite).config;
+  certs = acmeCfg.security.acme.certs;
   fixture = (evaluate { }).config;
   generated = fixture.system.build.gateSource;
   service = fixture.systemd.services.gate.serviceConfig;
@@ -393,6 +420,22 @@ let
     }
   '';
 in
+assert valid acmeSite;
+assert certs."render.test".reloadServices == [ "existing.service" "gate.service" ];
+assert lib.sort builtins.lessThan certs."render.test".extraDomainNames == [ "alias.test" "extra.test" "z.test" ];
+assert certs."shared.test".reloadServices == [ "other.service" "gate.service" ];
+assert certs."unrelated.test".reloadServices == [ "existing.service" ];
+assert builtins.elem "private-tls" acmeCfg.systemd.services.gate.serviceConfig.SupplementaryGroups;
+assert rejectsAt "virtualHosts.render.test.tls.enableACME" managed "dnsProvider";
+assert rejectsAt "virtualHosts.render.test.tls" {
+  services.gate.virtualHosts."render.test".tls.enableACME = true;
+} "one source";
+assert rejectsAt "virtualHosts.render.test.tls.useACMEHost" {
+  services.gate.virtualHosts."render.test".tls = {
+    files = lib.mkForce null;
+    useACMEHost = "typo.test";
+  };
+} "unknown certificate";
 assert (evaluate {
   services.gate = {
     defaults.listener.http2IdleTimeout = "60s";

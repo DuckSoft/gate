@@ -128,6 +128,7 @@ attribute key. An asterisk denotes a list element.
 [`files.readGroup`](options.md#servicesgatevirtualhostsnametlsfilesreadgroup) ·
 [`tailscale`](options.md#servicesgatevirtualhostsnametlstailscale) ·
 [`trustBundleFile`](options.md#servicesgatevirtualhostsnametlstrustbundlefile) ·
+[`enableACME`](options.md#servicesgatevirtualhostsnametlsenableacme) ·
 [`useACMEHost`](options.md#servicesgatevirtualhostsnametlsuseacmehost)
 
 **`virtualHosts.<host>.locations.<path>`**

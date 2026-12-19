@@ -14,6 +14,12 @@ let
   claimsPolicy = import ./claims.nix { inherit lib; };
   timeouts = import ./timeouts.nix { inherit lib cfg rule removedOption; };
   acme = config.security.acme.certs;
+  # Resolve both forms once, independently of the final ACME attrset.
+  virtualHosts = lib.mapAttrs (name: h:
+    if h.tls.enableACME then h // { tls = h.tls // { useACMEHost = name; }; } else h
+  ) cfg.virtualHosts;
+  subscribers = builtins.groupBy (h: h.tls.useACMEHost)
+    (lib.filter (h: h.tls.useACMEHost != null) hosts);
   tailscaleCertDirectory = name: "/var/lib/gate-tailscale/${name}";
   allowedPolicy = p: p == "public" || builtins.hasAttr p cfg.accessPolicies;
   routes = import ./routes.nix {
@@ -63,12 +69,12 @@ let
       import ./render.nix {
         inherit lib pkgs routes claimsPolicy tailscaleCertDirectory;
         inherit (timeouts) seconds;
-        cfg = cfg // { inherit listeners; };
+        cfg = cfg // { inherit listeners virtualHosts; };
         certs = acme;
       };
   package = pkgs.callPackage ./package.nix { inherit site gateCrane; };
   inherit (ingress) lowPorts;
-  hosts = builtins.attrValues cfg.virtualHosts;
+  hosts = builtins.attrValues virtualHosts;
   groups = lib.unique (
     cfg.supplementaryGroups
     ++ lib.filter (g: g != null) (
@@ -89,6 +95,19 @@ in
     (import ./tailscale-certs.nix tailscaleCertDirectory)
   ];
 
+  # Extend the merged list. Defining a cert just to add a reload hook would
+  # silently create missing references and shadow defaults.reloadServices.
+  options.security.acme.certs = lib.mkOption {
+    type = types.attrsOf (types.submodule ({ name, ... }: {
+      options.reloadServices = lib.mkOption {
+        apply = services:
+          if cfg.enable && subscribers ? ${name} then
+            lib.unique (services ++ [ "gate.service" ])
+          else services;
+      };
+    }));
+  };
+
   options.services.gate = {
     enable = lib.mkEnableOption "Gate compiled reverse proxy";
     accessLog = opt types.bool true
@@ -97,6 +116,8 @@ in
   };
   config = mkIf cfg.enable {
     assertions = checks;
+    security.acme.certs = lib.mapAttrs (_: h: { extraDomainNames = h.serverAliases; })
+      (lib.filterAttrs (_: h: h.tls.enableACME) cfg.virtualHosts);
     system.build.gate = package;
     system.build.gateSource = site;
     users.users.gate = {

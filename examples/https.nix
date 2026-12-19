@@ -4,11 +4,10 @@
 {
   security.acme = {
     acceptTerms = true;
-    defaults.email = "ops@example.net";
-    certs."app.example.net" = {
+    defaults = {
+      email = "ops@example.net";
       dnsProvider = "cloudflare";
       credentialFiles.CF_DNS_API_TOKEN_FILE = "/run/secrets/cloudflare-dns";
-      reloadServices = [ "gate.service" ];
     };
   };
 
@@ -38,7 +37,7 @@
       publicOrigin = "https://app.example.net";
       listeners = [ "http" "https" ];
       forceSSL = true;
-      tls.useACMEHost = "app.example.net";
+      tls.enableACME = true;
       access = "public";
 
       locations."/" = {

@@ -1676,6 +1676,19 @@ list of string
 [ ]
 ```
 
+## services\.gate\.virtualHosts\.\<name>\.tls\.enableACME
+
+Declare a NixOS ACME certificate for this host and its aliases using DNS-01\. Set security\.acme\.defaults\.dnsProvider or configure the certificate directly\. Renewal reloads Gate\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
+```
+
 ## services\.gate\.virtualHosts\.\<name>\.tls\.files
 
 Explicit certificate and key files for HTTPS when using an external certificate manager\.
@@ -1744,7 +1757,7 @@ string
 
 ## services\.gate\.virtualHosts\.\<name>\.tls\.useACMEHost
 
-Name of a certificate in security\.acme\.certs\. Choose one of tls\.useACMEHost, tls\.files or tls\.tailscale for HTTPS\.
+Use an existing security\.acme\.certs entry covering this host and aliases\. Gate subscribes to renewals without changing the domains or challenge method\.
 
 *Type:*
 null or string
