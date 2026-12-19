@@ -1,35 +1,41 @@
 import Contract.Metadata
-import PlainArrayProof
+import PlacementProof
 
 open GateStudy.Spec GateStudy.Spec.IAP GateStudy.Contract
 namespace GateStudy.DecisionProof
 
 inductive Selector where
-  | plain (program : PlainEmitProof.Program)
+  | plain (program : PlainEmitProof.Program) (schedule : DispatchProof.Schedule PlainEmitProof.Instruction)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
-      (program : NativeProof.Mixed code t)
+      (program : NativeProof.Mixed code t) (schedule : DispatchProof.Schedule L)
 
 variable {n m : Nat} {α : Type} {rules : Routing.Rules n}
 
 def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selection n)
-  | .plain a => PlainEmitProof.select n a p
-  | .tagged (code := code) a =>
-    (NativeProof.run a code.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
+  | .plain a s =>
+    (DispatchProof.run (PlacementProof.plain a) s () p).bind fun y => TDFA.decode n p.length (y,[])
+  | .tagged a s =>
+    (DispatchProof.run (PlacementProof.tagged a) s ((fun _ => 0),0) p).bind (TDFA.decode n p.length)
 
 inductive Built (rules : Routing.Rules n) : Selector → Prop where
-  | plain {a} (build : PlainEmitProof.Build rules a)
-      (emission : PlainArrayProof.Emission build.plan build.locations a) : Built rules (.plain a)
+  | plain {a s} (build : PlainEmitProof.Build rules a)
+      (emission : PlainArrayProof.Emission build.plan build.locations a)
+      (compiled : DispatchProof.Complete (PlacementProof.plain a) s) : Built rules (.plain a s)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
-      {a : NativeProof.Mixed code t} {g h : TDFA.Machine}
+      {a : NativeProof.Mixed code t} {s} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
-      (layout : HandoffProof.Layout code h) : Built rules (.tagged a)
+      (layout : HandoffProof.Layout code h)
+      (compiled : DispatchProof.Complete (PlacementProof.tagged a) s) : Built rules (.tagged a s)
 
 theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
     (valid : Path.Canonical p) : a.run p n = some (Routing.select rules p) := by
   cases build with
-  | plain build emission =>
+  | plain build emission compiled =>
+    rw [Selector.run,PlacementProof.plain_entry _ compiled]
     exact PlainEmitProof.selection build (PlainLayoutProof.layout emission.compiled) valid
-  | tagged build reduce layout => exact NativeProof.selection build reduce layout _ valid
+  | tagged build reduce layout compiled =>
+    rw [Selector.run,PlacementProof.tagged_entry _ compiled]
+    exact NativeProof.selection build reduce layout _ valid
 
 open GateStudy.Contract.Metadata
 

@@ -74,7 +74,7 @@ for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof Sim
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DecisionProof; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -169,6 +169,12 @@ for name in transfer_correct emitted follows selection; do
 done
 for name in roundtrip read_cell suffix table_selection; do
   grep -Fq "'GateStudy.PackedProof.$name' " audit
+done
+for name in cover advance preserves entry; do
+  grep -Fq "'GateStudy.DispatchProof.$name' " audit
+done
+for name in plain_entry tagged_entry; do
+  grep -Fq "'GateStudy.PlacementProof.$name' " audit
 done
 for name in push Grouped.correct Grouped.choose_correct; do
   grep -Fq "'GateStudy.GroupProof.$name' " audit

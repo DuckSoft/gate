@@ -525,6 +525,22 @@ stable when new keys arrive. Connecting these map operations to Rust,
 placement of native blocks and
 printing of the final Rust text still need a production correspondence.
 
+## Native dispatch and inlining
+
+[DispatchProof](DispatchProof.lean) describes the worklist of outer
+dispatcher arms. Each new arm schedules all jumps from its body, including
+those nested inside inlined blocks. The proof allows repeated insertion
+and arbitrary pop order. Once the queue is empty, every reachable jump
+has a destination. Missing dispatcher arms explicitly fail execution.
+
+[PlacementProof](PlacementProof.lean) applies the result to both emitters.
+A block can consume a byte and inline, jump back into the dispatcher,
+repeat locally, or delegate a suffix to a table. The 12-level inline
+budget resets on a dispatcher jump. A local loop preserves its depth and
+applies the register transfer on every iteration. The proof still needs
+a link from Rust's actual worklist to the history and from rendered blocks
+to these instructions.
+
 [`DecisionProof.compiler`](DecisionProof.lean) brings plain and tagged
 hosts under one execution contract. The decoder reads a selector,
 raw metadata tables and predicates from a program. It has no access to the
