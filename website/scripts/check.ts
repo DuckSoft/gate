@@ -4,13 +4,20 @@ import { existsSync, globSync, readFileSync } from 'node:fs';
 
 const base = new URL('https://peigongdsd.github.io/gate/');
 const html = (path: string) => readFileSync(path, 'utf8');
+// Escaped HTML in a displayed Nix example can contain literal href="...".
+function* links(page: string) {
+  for (const [tag] of page.matchAll(/<[A-Za-z][^<>]*>/g)) {
+    for (const [, href] of tag.matchAll(/\s(?:href|src)="([^"]+)"/g)) yield href;
+  }
+}
+
 assert(existsSync('dist/pagefind/pagefind.js'), 'Missing Pagefind search index');
 for (const path of globSync('**/index.html', { cwd: 'dist' })) {
   const page = html('dist/' + path);
   assert(!page.includes('class="katex-error"'), path + ' has invalid math');
   const here = new URL(path.replace(/index\.html$/, ''), base);
   assert(!page.includes('/nix/store/'), path);
-  for (const [, href] of page.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
+  for (const href of links(page)) {
     const target = new URL(href, here);
     if (target.origin !== base.origin) continue;
     assert(target.pathname.startsWith(base.pathname), path + ' links outside /gate/ to ' + href);
