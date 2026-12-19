@@ -3,8 +3,9 @@ title: Troubleshooting
 description: Practical diagnostic tables for HTTP error codes, startup readiness failures, TLS reloads, OIDC issues, HTTP/3, and build-time errors.
 ---
 
-Start every investigation by checking `systemctl status gate.service`,
-`journalctl -u gate.service -n 100`, and `sudo -u gate gate status`.
+Start with `systemctl status gate.service` and `journalctl -u gate.service -n 100`.
+If the daemon is running, [check its live status](/gate/operations/cli/) for
+loaded certificates and device-bound listeners.
 
 ## HTTP status codes returned by Gate
 
@@ -13,8 +14,8 @@ Start every investigation by checking `systemctl status gate.service`,
 | `400` Bad Request | Malformed/duplicate `Host` or `:authority` mismatch, `@` in authority, invalid canonical path (`//`, `..`, `%2F`, `%25`, `\`), invalid `Upgrade` header, missing OIDC callback parameters or `__Host-gate-browser` cookie, or `Connection` nominating `host`/`content-length`/`transfer-encoding`. | Inspect the client request path and headers; for OIDC callbacks verify cookies are allowed on HTTPS and no intermediary stripped `__Host-gate-browser`. |
 | `401` Unauthorized | Unauthenticated request on an API/WebSocket/non-HTML route (`Accept` lacks `text/html` for OIDC), expired/invalid OIDC callback or shared-callback handoff, or forward-auth returned `401`. | Check `gate::auth` logs; verify `unauthenticated` setting and client `Accept` header. |
 | `403` Forbidden | Unsafe method on HTTP→HTTPS or alias redirect (`redirectUnsafeMethods = false`), peer IP outside `clientNetworks`, `Sec-Fetch-Site: cross-site`, `Origin` mismatch (including native OIDC implicit guard on POST/WS), invalid signed link signature, OIDC `allow` predicate returned `false`, or forward-auth returned `403` / omitted `X-Auth-Request-User`. | Enable `RUST_LOG=info,gate::auth=debug` to inspect claim extraction; verify `Origin` header matches `publicOrigin` exactly. |
-| `404` Not Found | No route matched the canonical path, unknown `/_gate/*` path, or static `file` target missing / not a regular file / escapes `root`. | Run `gate describe` to verify route order and `excludePrefix`; check `file.root` permissions for user `gate`. |
-| `405` Method Not Allowed | Non-`GET` on a `sharedCallback` path, or non-`GET`/`HEAD` on a `file` route. | Verify HTTP method. |
+| `404` Not Found | No route matched the canonical path, unknown `/_gate/*` path, or static `file` target missing / not a regular file / escapes `root`. | [Inspect the compiled routes](/gate/operations/cli/) and `excludePrefix`. Check `file.root` permissions for user `gate`. |
+| `405` Method Not Allowed | Non-`GET` on a `sharedCallback` path, or non-`GET`/`HEAD` on a `file` or `metrics` route. | Verify HTTP method. |
 | `410` Gone | Signed link signature is valid, but `expires` is in the past. | Check clock sync (NTP) between the minting app and Gate host, and check link TTL. |
 | `413` Payload Too Large | Request `Content-Length` or streamed body exceeded `maxBodyBytes`, or `POST /_gate/oidc/logout` body exceeded 1,024 bytes. | Increase `maxBodyBytes` on the route if larger uploads are expected. |
 | `416` Range Not Satisfiable | `Range` header on a `file` route is outside the file size. | Check client range request against file size. |
@@ -34,7 +35,7 @@ Start every investigation by checking `systemctl status gate.service`,
 
 | Symptom | Cause | Resolution |
 | --- | --- | --- |
-| TLS handshake fails for a host | Certificate not loaded, expired (`now >= valid_until`), SAN mismatch, untrusted CA, or key mismatch. | Run `sudo -u gate gate status` to see loaded hosts and check `journalctl -u gate.service` for `Certificates::refresh` warnings. |
+| TLS handshake fails for a host | Certificate not loaded, expired (`now >= valid_until`), SAN mismatch, untrusted CA, or key mismatch. | [Check the loaded hosts](/gate/operations/cli/) and check `journalctl -u gate.service` for `Certificates::refresh` warnings. |
 | Permission denied reading ACME or manual certs | `gate` user lacks group read permission on the directory or `key.pem`. | Verify `tls.useACMEHost` (adds ACME group automatically) or set `tls.files.readGroup` / `services.gate.supplementaryGroups`. |
 | Tailscale cert not renewing | `tailscaled` unreachable or `permitCertUid` overridden. | Check `systemctl status gate-tailscale-certs@<host>.service` and `journalctl -u 'gate-tailscale-certs@*'`. |
 
@@ -45,6 +46,15 @@ Start every investigation by checking `systemctl status gate.service`,
 | User signs in successfully but immediately gets `403` | Claim missing, wrong JSON type (`string` vs `stringList`), missing scope in `scopes`, or `groupsClaim` / `claims.<name>.source` points to the wrong source (`idToken` vs `userInfo`). | Set `RUST_LOG=info,gate::auth=debug`, sign in again, and check `gate::auth` logs for claim extraction diagnostics. |
 | Login loop or `401` on callback | Wrong `signingAlgorithm` (`RS256` vs `ES256`), `redirect_uri` mismatch at IdP, or `azp != clientId`. | Check `gate::auth` logs and compare `oidc.providers.<name>` against the IdP client registration. |
 | Group removal at IdP not taking effect immediately | Gate evaluates cached claims until the next on-demand session renewal (`valid_until - beforeExpiry`). | Wait for renewal, shorten token lifetime at the IdP, or have the user visit `/_gate/oidc/logout`. |
+
+## Static files, socket activation and metrics
+
+| Symptom | First check |
+| --- | --- |
+| A store-backed file appeared after an upgrade | Inspect the source tree for symlinks. [Preprocessing](/gate/reference/virtual-hosts/actions/#serving-files) follows links within its closure. Review any linked directories before making the site public. |
+| A browser repeatedly receives `304` | Compare the ETag and `Content-Encoding` for the same request. The default public cache policy allows reuse after [revalidation](/gate/guides/static-site/#check-compression-and-caching). |
+| First request to a socket-activated app times out | Check the socket and service journals. If the socket is already listening, compare startup time with `ioTimeout`. [Test a second activation](/gate/guides/socket-activation/). |
+| Scrapes return `421` or `404` | Match the target host and port to the monitoring host's `publicOrigin`. Request the exact metrics path, including any trailing slash. [Verify both ends](/gate/guides/prometheus/#verify-both-ends). |
 
 ## HTTP/3 issues
 

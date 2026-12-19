@@ -15,19 +15,29 @@ flags**. If no subcommand is given, it defaults to `serve`.
 | `gate status` | Queries the running daemon over `$RUNTIME_DIRECTORY/control.sock` and prints loaded TLS host names and device-bound listener states. | `0` on valid status; `1` on socket error or error reply. |
 | `gate reload-certificates` | Triggers an immediate synchronous certificate reload in the running daemon over `$RUNTIME_DIRECTORY/control.sock`. | `0` if `ok`; `1` on error. |
 
-Any unrecognized argument exits with code `1` and prints:
+An unknown subcommand exits with code `1` and prints
 `expected serve, describe, status or reload-certificates`.
 
 ### Inspecting a compiled binary (`gate describe`)
 
-`gate describe` works offline against any built binary (including the
-unconfigured default package):
+The module points the systemd unit at the configured executable in the
+store. It does not automatically add `gate` to your shell's `PATH`.
+To inspect a build before activation, run `./result/bin/gate describe`
+after [building the configured package](/gate/overview/installation/#3-inspect-the-build).
 
-```bash
-/run/current-system/sw/bin/gate describe
+For a running service, use the executable of the current main process.
+
+```sh
+pid=$(systemctl show gate.service -p MainPID --value)
+sudo /proc/"$pid"/exe describe
+sudo /proc/"$pid"/exe status
 ```
 
-Output includes:
+`describe` reads the site compiled into that file, even when invoked
+offline. `status` asks the daemon about its current state. It makes no
+requests to upstreams.
+
+Read the output from top to bottom.
 
 - `site sha256 <hex>`: SHA-256 digest of the compiled `src/site.rs`.
 - Each listener's name, bind addresses, and scope (`any` or bound devices).
@@ -49,9 +59,9 @@ immediately with `build a configured Gate with the NixOS module`.
 - Every device-bound listener interface and its current supervisor state:
   `waiting` (`ENODEV`), `active (ifindex <n>)`, or `retrying (<reason>)`.
 
-Because `/run/gate` has mode `0700` owned by `gate:gate`, run `gate status` and
-`gate reload-certificates` as `root` or the `gate` user (or via `systemctl
-reload gate.service`).
+The control directory `/run/gate` has mode `0700` and belongs to `gate:gate`.
+Run control commands as root or the `gate` user. To request a certificate
+reload through systemd, run `sudo systemctl reload gate.service`.
 
 ## Environment variables
 

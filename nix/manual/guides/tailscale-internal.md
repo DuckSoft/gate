@@ -41,8 +41,9 @@ details.
 ## Verify
 
 ```bash
-sudo nixos-rebuild switch --flake .#<host>
-sudo -u gate /run/current-system/sw/bin/gate status
+sudo nixos-rebuild switch --flake .#web  # Replace web with your host name
+pid=$(systemctl show gate.service -p MainPID --value)
+sudo /proc/"$pid"/exe status
 ```
 
 `gate status` should list `web.example-tailnet.ts.net` as loaded and the

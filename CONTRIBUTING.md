@@ -14,9 +14,10 @@ checks that the guide links to every published option.
 
 ### Preview the generated manual
 
-The [manual preview](https://peigongdsd.github.io/gate/) includes an overview, a
-[configuration reference](https://peigongdsd.github.io/gate/configuration/)
-and a dashboard guide. The [flat reference](docs/options.md) remains available.
+The [manual](https://peigongdsd.github.io/gate/) combines hand-written pages
+with [guides](nix/manual/guides.nix) and a generated
+[configuration reference](https://peigongdsd.github.io/gate/configuration/).
+The [flat reference](docs/options.md) remains available.
 
 From the repository root, build the static site and serve it under the
 same path as GitHub Pages.
@@ -30,6 +31,15 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
 Open <http://127.0.0.1:8080/gate/>. To review a pull request without Nix,
 extract its `gate-manual` artifact and serve the directory containing
 `gate/` with the same Python command.
+
+### Add a guide
+
+Register the article in [`nix/manual/guides.nix`](nix/manual/guides.nix)
+in reading order. Keep its prose and module in `nix/manual/guides/`.
+The `localSite` fixture checks a fragment alongside the same
+[localhost module](examples/localhost.nix) that readers start with. Use
+`complete` when the guide supplies the entire configuration. Insert
+`<!-- gate:main -->` where the checked example should appear.
 
 ### Document a configuration component
 

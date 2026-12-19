@@ -9,21 +9,56 @@ NixOS generation lifecycle.
 
 ## Building and inspecting before activation
 
-Before switching a production host, you can evaluate and inspect the generated
-site source or compiled binary:
+Run these in your NixOS flake. Substitute your configuration name for
+`web`. Each command builds an artifact without switching the host.
 
-```bash
-# Build only the generated Rust site source (validates all Nix assertions)
-nixos-rebuild build --flake .#<host> -A config.system.build.gateSource
-
-# Build the compiled Gate executable and inspect its compiled routes
-nix build .#nixosConfigurations.<host>.config.system.build.gate
-./result/bin/gate describe
+```sh
+nix build .#nixosConfigurations.web.config.system.build.gateSource -o gate-source
+nix build .#nixosConfigurations.web.config.system.build.gate -o gate-bin
+./gate-bin/bin/gate describe
 ```
 
-Both `system.build.gateSource` and `system.build.gate` enforce all Nix module
-assertions eagerly—invalid listener bindings, missing upstreams, or bad route
-rules fail the build before activation.
+`gate-source` is the Rust site description. Building it checks Gate's
+Nix assertions. The binary build also compiles routes and native policies
+and runs the package tests. For an independent comparison of the generated
+OIDC code, see [Check a configured site](/gate/internals/verification/#check-a-configured-site).
+
+## Upgrading from v0.5.0
+
+The [v0.5.0 release](https://github.com/peigongdsd/gate/releases/tag/v0.5.0)
+predates the examples below. Check the Gate revision in your flake lock.
+If you follow `main`, run `nix flake update gate` to update that input,
+then inspect the changes before switching.
+
+**Review existing file routes first.** Store-backed roots now default to
+`file.preprocess = true`. Nix follows links within the input's dependency
+closure. A URL that used to return 404 for a symlink can now serve its
+target. Check linked directories as well as individual files. Choose a
+smaller public tree if necessary.
+
+- To retain direct reads from a store directory, set `file.preprocess = false`
+  and keep an explicit `file.relative`. The directory path must be free of
+  symlinks. Runtime directories already use direct reads.
+- To disable compression alone, set `file.encodings = [ ];` and keep the
+  manifest. Check a known file and a missing one using the
+  [static site guide](/gate/guides/static-site/).
+
+**Check certificate ownership.** Keep `tls.useACMEHost` for a certificate
+already declared in `security.acme.certs`. Gate now adds itself to the
+reload list. Remove duplicate manual entries for Gate and retain other
+consumers. To let Gate declare a new certificate instead, see
+[ACME](/gate/operations/certificates/#acme).
+
+**Choose integrations independently.** Existing TCP and Unix endpoints
+can stay as they are. Use [socket activation](/gate/guides/socket-activation/)
+only for a service that accepts a listener from systemd. Metrics stay off
+until you declare a [metrics route](/gate/guides/prometheus/).
+Existing native OIDC policies keep their Nix syntax.
+
+After switching, compare the first line of `./gate-bin/bin/gate describe`
+with the [running executable](/gate/operations/cli/). The site digest
+identifies the generated configuration. Different Gate revisions can
+share the same digest.
 
 ## Systemd service architecture
 

@@ -63,7 +63,8 @@ Use `gate status` to verify live certificate loading and device-bound listener
 states without restarting the daemon:
 
 ```bash
-sudo -u gate /run/current-system/sw/bin/gate status
+pid=$(systemctl show gate.service -p MainPID --value)
+sudo /proc/"$pid"/exe status
 ```
 
 To verify that `gate.service` is ready and listening on its expected sockets:
@@ -74,6 +75,9 @@ ss -tulpn | grep gate
 ```
 
 ## Prometheus queries
+
+For a complete scrape job and a way to test it, follow
+[Scrape Gate with Prometheus](/gate/guides/prometheus/).
 
 Add a [metrics location](/gate/reference/virtual-hosts/locations/#prometheus-metrics)
 to a loopback or access-controlled host. The default `metrics = { };` includes
@@ -96,11 +100,11 @@ connection can carry many requests, then stay open after all finish.
 An idle connection alone does not indicate a leak. Use a separate listener
 for the scrape to keep it out of the listener under observation.
 
-```promql
+```text
 sum by (listener) (gate_downstream_connections_active)
 ```
 
-```promql
+```text
 sum by (listener) (gate_requests_in_flight)
 ```
 
@@ -109,7 +113,7 @@ sum by (listener) (gate_requests_in_flight)
 including failures. A real upstream 503 contributes a header sample.
 A locally generated error before headers contributes none.
 
-```promql
+```text
 histogram_quantile(0.95,
   sum by (le, pool) (rate(gate_upstream_response_header_duration_seconds_bucket[5m]))
 )
@@ -119,7 +123,7 @@ histogram_quantile(0.95,
 when there were no successful checkouts. It cannot tell you the number of
 live upstream sockets.
 
-```promql
+```text
 sum by (pool) (rate(gate_upstream_checkouts_total{kind="reused"}[5m]))
 /
 sum by (pool) (rate(gate_upstream_checkouts_total[5m]))
@@ -128,7 +132,7 @@ sum by (pool) (rate(gate_upstream_checkouts_total[5m]))
 **Which phase is timing out?** A retry can succeed after a timeout, so
 compare this rate with final outcomes in `gate_upstream_requests_total`.
 
-```promql
+```text
 sum by (pool, phase) (rate(gate_upstream_timeouts_total[5m]))
 ```
 

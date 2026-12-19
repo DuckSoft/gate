@@ -9,6 +9,9 @@ location. See [Routing](/gate/reference/virtual-hosts/routing/) for precedence.
 
 ## Prometheus metrics
 
+See [Scrape Gate with Prometheus](/gate/guides/prometheus/) to configure
+the collector and verify a scrape on a separate listener.
+
 On the example's loopback host, scrape `http://localhost:8080/metrics`.
 The empty set selects the inherited view and defaults to an exact match.
 No separate exporter process, port or global enable switch is needed.

@@ -3,9 +3,9 @@ title: Testing
 description: Running Cargo unit and TDFA verification tests, Nix static checks, KVM NixOS VM integration tests, and understanding Gate CI.
 ---
 
-Gate verifies changes across three layers: Cargo workspace tests (including
-all-length TDFA equivalence checks), static Nix evaluation/render checks, and
-full KVM NixOS virtual machine integration tests.
+Start with the workspace tests for Rust changes. Use the Nix checks for
+generated sites, documentation and the [Lean specification](/gate/internals/verification/).
+The NixOS VM tests exercise live services and network traffic.
 
 ## 1. Cargo workspace tests
 
@@ -50,7 +50,10 @@ Or run an individual check with `nix build .#checks.<system>.<name>`:
 | `docs` | Static | Builds the Starlight website and runs `website/scripts/check.ts` |
 | `examples` | Eval | Evaluates `examples/{localhost,https,tailscale}.nix` and `example-proxy.nix` into `gateSource` |
 | `claims-example` | Eval | Evaluates `tests/claims-example.nix` into `gateSource` |
-| `render` | Eval | Tests option descriptions, invalid config rejections, systemd hardening, Rust literal escaping, and compiled claim predicates vs. a Nix interpreter |
+| `render` | Eval | Checks option paths, invalid configurations, systemd hardening, Rust literal escaping and provider references |
+| `policy` | Build | Compares generated native Rust and indexed instructions with reference evaluators |
+| `spec` | Lean | Checks the decision specification, replays the proofs and audits their axioms |
+| `policy-proof` | Lean + Rust | Compares generated modules with the Lean reference and tests rejection of altered output |
 | `assets` | Build | Compares plain and symlinked web trees, compression, alias names and single-file mounts |
 | `build-failure` | Build | Checks diagnostics for invalid patterns, asset links, direct roots and fallbacks |
 | `service` | KVM VM | End-to-end HTTP/1.1, HTTP/2, HTTP/3, WebSockets, metrics, precompressed files, signed links, redirects, timeouts, reloads, concurrent socket activation and recovery after idle exit |

@@ -9,14 +9,12 @@ The routes, backend pools and access rules travel with the system generation.
 
 ## What makes Gate different
 
-- **Compiled, not parsed.** Nix validates every listener, host, upstream and
-  access policy at build time, then compiles routes and regex captures into a
-  single-pass tagged DFA (TDFA). There is no runtime config file and no regex
-  backtracking.
-- **Familiar NixOS modules.** Declarative `virtualHosts`, `locations`,
-  `forceSSL` and `security.acme` integration compose across modules just like
-  `services.nginx` or `services.caddy`, and roll back atomically with
-  `nixos-rebuild`.
+- **Compiled routing.** Gate turns each host’s rules into a deterministic
+  automaton. When a winning rule needs regex captures, a tagged automaton
+  records the byte ranges during the same pass over the path.
+- **NixOS integration.** Use NixOS ACME for HTTPS, point an upstream at a
+  systemd socket or serve a Nix-built directory with precompressed files.
+  The resulting site rolls back with the system generation.
 - **Network-boundary listeners.** Bind sockets directly to Tailscale, Nebula,
   Yggdrasil or any Linux interface with `SO_BINDTODEVICE`, interface-scoped
   firewall rules and automatic `tailscale cert` renewal.
@@ -29,11 +27,15 @@ The routes, backend pools and access rules travel with the system generation.
 | Goal | Start here |
 | --- | --- |
 | Build your first site (or migrate from nginx / Caddy) | [Your first local site](/gate/guides/first-site/) |
+| Publish a directory and check browser caching | [Serve a Nix-built site](/gate/guides/static-site/) |
+| Wake a service on its first request | [Start a backend on demand](/gate/guides/socket-activation/) |
+| Check traffic, connection reuse and timeouts | [Scrape Gate with Prometheus](/gate/guides/prometheus/) |
 | Understand what Nix compiles vs. what changes at runtime | [Architecture](/gate/overview/architecture/) |
 | Check supported protocols, transports and platforms | [Compatibility](/gate/overview/compatibility/) |
 | Browse the NixOS options with checked examples | [Configuration structure](/gate/configuration/) |
 | Learn how routing, TLS, OIDC and sessions work | [Request lifecycle](/gate/concepts/request-lifecycle/) |
 | Operate, inspect and troubleshoot `gate.service` | [Deployment and upgrades](/gate/operations/deployment/) |
+| Review a configuration pinned to v0.5.0 | [Upgrade checklist](/gate/operations/deployment/#upgrading-from-v050) |
 | Dive into the TDFA compiler, HTTP/3 and concurrency | [Internals](/gate/internals/architecture/) |
 
 :::caution[Experimental features]

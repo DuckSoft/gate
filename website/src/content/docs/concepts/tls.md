@@ -37,7 +37,7 @@ Gate supports four mutually exclusive ways to supply PEM files for a host:
 | Automatic DNS-01 or HTTP-01 | `tls.enableACME = true` | Declare a NixOS ACME certificate covering the host and its aliases. Both ACME options subscribe to renewal reloads. |
 | NixOS ACME | `tls.useACMEHost` | References an entry in `security.acme.certs`. Gate reads `fullchain.pem` and `key.pem` from that directory and adds the cert's group to `gate.service`'s `SupplementaryGroups`. |
 | Tailscale | `tls.tailscale = true` | Nix generates `gate-tailscale-certs@<host>.{service,timer}` running `tailscale cert` into `/var/lib/gate-tailscale/<host>/` and sets `services.tailscale.permitCertUid = "gate"`. Requires a `.ts.net` hostname and no `serverAliases`. |
-| Manual files | `tls.files` | Explicit `fullchainFile` and `keyFile` paths (plus optional `rootsFile` and `readGroup` added to `SupplementaryGroups`). |
+| Manual files | `tls.files` | Explicit `fullchainFile` and `keyFile` paths with an optional `readGroup` for service access. Set `tls.trustBundleFile` separately for a private CA. |
 
 Gate itself contains no ACME or Tailscale protocol client.
 
@@ -47,7 +47,7 @@ Whenever Gate loads or reloads a certificate pair, it performs strict checks
 before activating it:
 
 1. **Chain and trust anchor.** The leaf certificate is verified against
-   `rootsFile` (if configured) or the host's native trust store
+   `tls.trustBundleFile` (if configured) or the host's native trust store
    (`SSL_CERT_FILE`, set by the NixOS module to `config.security.pki.caBundle`).
 2. **Hostname coverage.** The leaf SANs must cover the virtual host's canonical
    name and every entry in `serverAliases`.

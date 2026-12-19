@@ -25,6 +25,9 @@ separate check.
 
 ## Serving files
 
+For a complete example with two files and a browser cache check, see
+[Serve a Nix-built site](/gate/guides/static-site/).
+
 Pass a Nix package, a store subdirectory or a single file to `file.root`.
 With the default `preprocess = true` for store inputs, Nix builds one
 asset package per source and encoding list. It contains ordinary files,

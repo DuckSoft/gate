@@ -54,6 +54,7 @@ let
 in
 rec {
   complete = [ ];
+  localSite = [ ../../examples/localhost.nix ];
   basic = [ listener (local "local") ];
   reports = basic ++ [ { services.gate.upstreams.reports.endpoints = [ { unix = "/run/reports.sock"; } ]; } ];
   host = [ (local "local") ];

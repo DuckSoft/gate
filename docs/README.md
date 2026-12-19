@@ -293,7 +293,10 @@ certificate or a backend. Nix writes a small text file into the store. Gate
 serves it on `127.0.0.1:8080` without opening the firewall.
 
 [Check the three responses](getting-started.md#4-switch-and-check-the-site)
-after switching.
+after switching. Three optional modules extend that same local site.
+[Serve a directory](https://peigongdsd.github.io/gate/guides/static-site/),
+[start a backend on demand](https://peigongdsd.github.io/gate/guides/socket-activation/)
+or [add a Prometheus scrape job](https://peigongdsd.github.io/gate/guides/prometheus/).
 
 ### 2. Publish a dashboard with HTTPS
 

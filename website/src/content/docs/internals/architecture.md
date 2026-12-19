@@ -5,29 +5,30 @@ description: System boundaries, responsibilities of Pingora vs. Gate, and the mo
 
 Gate is split into three compilation and execution layers: a NixOS module
 frontend that validates and renders a static Rust site model, a build-time
-routing compiler (`gate-codegen`) invoked by `build.rs`, and a Linux runtime
+routing and policy compiler (`gate-codegen`) invoked by `build.rs`, and a Linux runtime
 built on Cloudflare Pingora `0.9.1`.
 
 ```text wrap=false
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ Nix evaluation (nix/)                                                   │
 │  modules/* → assertions + claims.nix + routes.nix + timeouts.nix        │
-│            → render.nix + rust.nix → gate-site.rs (pub static SITE)     │
+│            → render.nix + rust.nix → gate-site.rs (SITE, POLICY_INPUTS) │
 └──────────────────────────────────┬──────────────────────────────────────┘
                                    │ postPatch: cp gate-site.rs src/site.rs
 ┌──────────────────────────────────▼──────────────────────────────────────┐
 │ Cargo build (build.rs + gate-codegen/)                                  │
 │  Reads src/model.rs + src/site.rs → compile_host() per virtual host     │
 │  Emits $OUT_DIR/selectors.rs (plain DFA or TDFA, native/table/mixed)    │
+│  Emits $OUT_DIR/policies.rs (native OIDC policy dispatch)               │
 └──────────────────────────────────┬──────────────────────────────────────┘
-                                   │ include!() in src/routing.rs
+                                   │ include!() in routing.rs and policy.rs
 ┌──────────────────────────────────▼──────────────────────────────────────┐
 │ Runtime binary (src/)                                                   │
 │  Pingora 0.9.1 Server + Ingress service                                 │
 │   ├─ TCP/TLS listeners (Pingora + rustls aws-lc-rs + plain::Redirect)   │
 │   ├─ HTTP/3 listeners (quinn + h3 → custom::server::Session → Pingora)  │
 │   ├─ Device supervisors (SO_BINDTODEVICE + 1s if_nametoindex poll)      │
-│   ├─ ProxyHttp Gateway (routing, checks, auth, static files, proxy)     │
+│   ├─ ProxyHttp Gateway (routing, auth, files, metrics, proxy)           │
 │   └─ Local state (redb sessions, control.sock, 60s cert refresh)        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -55,13 +56,15 @@ built on Cloudflare Pingora `0.9.1`.
   (`assets/default.nix`, `assets/prepare.py`),
   Tailscale cert units (`tailscale-certs.nix`), Crane packaging
   (`package.nix`), and documentation generators (`options.nix`, `manual.nix`).
-- **`gate-codegen/`**: Build-time route compiler crate (`automaton.rs`,
-  `plan.rs`, `emit.rs`, `template.rs`, and the TDFA compiler/verifier under
-  `tagged/`).
-- **`build.rs`**: Includes `src/model.rs`, `src/site.rs`, and `src/fixture.rs`
-  directly and invokes `gate-codegen` to emit `$OUT_DIR/selectors.rs` and
-  `$OUT_DIR/fixture_selectors.rs`.
+- **`gate-codegen/`** holds the route compiler, the TDFA compiler and
+  verifier under `tagged/`, and the native OIDC compiler under `policy/`.
+- **`build.rs`** invokes both compilers for the configured site and the test
+  fixture. The site produces `selectors.rs` and `policies.rs`.
+- **`verification/`** contains the [Lean specification and policy
+  checks](/gate/internals/verification/).
 - **`src/`**:
+  - `policy.rs` connects generated predicates to session data. `metrics.rs`
+    and `metrics/` record and serve the configured Prometheus views.
   - `main.rs`, `model.rs`, `site.rs`, `fixture.rs`: CLI entry, static site
     types, generated site data, and test fixture.
   - `ingress.rs`, `device.rs`, `plain.rs`, `ready.rs`, `tls.rs`: listeners,

@@ -3,9 +3,8 @@ title: Certificate renewal
 description: Operating ACME, Tailscale, and manual TLS certificate renewals with zero-restart reloads in Gate.
 ---
 
-Gate never issues or renews certificates itself; instead it validates and
-hot-reloads PEM files managed by NixOS ACME, `tailscale cert`, or external
-tooling.
+NixOS ACME, `tailscale cert` or an external tool issues and renews your
+certificates. Gate validates the PEM files and reloads them without a restart.
 
 ## ACME
 
@@ -13,14 +12,19 @@ For DNS-01, set `tls.enableACME = true` after configuring the provider
 and credentials in `security.acme.defaults` or on the individual certificate.
 Gate declares the host and its aliases. Without a DNS provider, the same
 switch uses HTTP-01. Attach a public HTTP listener on port 80 to the host,
-set `forceSSL = true`, and allow the CA to reach that listener. Gate answers
-the challenge before redirecting ordinary requests to HTTPS. Use `tls.useACMEHost` instead for
-an existing certificate, including shared wildcard certificates.
+set `forceSSL = true`, and allow the CA to reach that listener for every
+name on the certificate. Gate answers the challenge before redirecting
+ordinary requests to HTTPS. The [HTTPS guide](/gate/guides/https-reverse-proxy/)
+shows how to choose the challenge method.
+
+Use `tls.useACMEHost` for an existing certificate, including a shared
+wildcard certificate.
 
 Both options read `fullchain.pem` and `key.pem` from the certificate
 directory, grant the Gate service its read group and add `gate.service`
-to the effective reload list. You can remove manual reload entries.
-The 60-second polling loop remains active.
+to the effective reload list. Remove any duplicate `gate.service`
+entries and keep other consumers on the list. Gate also checks for changes
+every 60 seconds.
 
 ## Tailscale (`tls.tailscale = true`)
 
@@ -48,9 +52,9 @@ For internally issued or externally synced certificates, set
 
 - Set `readGroup` if the files are owned by another group; Nix adds it to
   `gate.service`'s `SupplementaryGroups`.
-- Set `rootsFile` when the certificate chains to a private CA not present in
-  `config.security.pki.caBundle` (Gate verifies the leaf against `rootsFile` or
-  the system CA bundle on every load).
+- Set `tls.trustBundleFile` on the virtual host when the certificate chains to
+  a private CA outside `config.security.pki.caBundle`. It sits alongside
+  `tls.files` and supplies the trust roots for certificate validation.
 - Write renewed files atomically (write to a temporary file on the same
   filesystem and `rename(2)`) so Gate never reads a half-written key or chain.
 
@@ -60,11 +64,9 @@ For internally issued or externally synced certificates, set
 # Trigger an immediate reload via systemd
 sudo systemctl reload gate.service
 
-# Or invoke the control socket directly
-sudo -u gate /run/current-system/sw/bin/gate reload-certificates
-
 # Confirm which hosts currently have valid certificates loaded
-sudo -u gate /run/current-system/sw/bin/gate status
+pid=$(systemctl show gate.service -p MainPID --value)
+sudo /proc/"$pid"/exe status
 ```
 
 If a renewed file fails validation (mismatched key, missing SAN, untrusted

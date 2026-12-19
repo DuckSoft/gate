@@ -10,6 +10,9 @@ accept a listening socket from systemd.
 
 ## Socket activation
 
+Try [Start a backend on demand](/gate/guides/socket-activation/) for
+a working pair of units and a way to check the service lifecycle.
+
 If the application module already declares `systemd.sockets.reports`, just
 reference `"reports"` in the endpoint. Omit the `.socket` suffix. Gate reads
 the path at build time from `listenStreams` or `socketConfig.ListenStream`.

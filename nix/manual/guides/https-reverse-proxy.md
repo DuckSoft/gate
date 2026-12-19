@@ -5,37 +5,41 @@ support.
 
 ## Complete NixOS module
 
-Replace `app.example.net`, the ACME email, and the DNS provider/credential path
-with your own values. Provision `/run/secrets/cloudflare-dns` outside the Nix
-store before switching.
+Use this module in place of the localhost example. Replace the host,
+contact email and backend port. The example uses DNS-01 with Cloudflare.
+Provision the token at `/run/secrets/cloudflare-dns` outside the Nix store.
 
 <!-- gate:main -->
 
-### What this module configures
+## Choose the certificate source
 
-- **Listeners & firewall:** `openFirewall = true` opens TCP ports `80` and
-  `443` in `networking.firewall`. Gate grants `CAP_NET_BIND_SERVICE`
-  automatically because the ports are below 1024.
-- **ACME integration:** `tls.enableACME` requests the host and its aliases
-  using DNS-01 here. Remove the DNS provider and its credentials to use
-  HTTP-01 on the public port 80 listener. For an existing certificate use `tls.useACMEHost` instead.
-  Both grant Gate group access and reload the certificate on renewal.
-  DNS credentials remain with NixOS ACME.
-- **HTTP→HTTPS redirect:** attaching both `http` and `https` listeners with
-  `forceSSL = true` redirects plain HTTP `GET`/`HEAD` requests to
-  `https://app.example.net`.
-- **Modular splitting:** in larger NixOS configs, declare `listeners` once in a
-  shared proxy module and declare each app's `upstreams` and `virtualHosts`
-  next to its service module.
+| Deployment | Configuration |
+| --- | --- |
+| Your DNS provider can answer challenges | Keep `tls.enableACME = true` and set the DNS provider and credential files in `security.acme.defaults` or on the certificate. Only NixOS ACME needs the DNS token. |
+| The CA can reach the host on TCP port 80 | Remove `dnsProvider` and `credentialFiles` from this example. Keep the account email, HTTP listener and `forceSSL`. Gate serves HTTP-01 challenges before redirecting ordinary requests. |
+| You already manage a certificate | Replace `tls.enableACME` with `tls.useACMEHost = "example.net";` using the name of your existing certificate. Check coverage for the host and every alias. |
+
+Both ACME options grant Gate access to the certificate group and subscribe
+`gate.service` to [renewal reloads](/gate/operations/certificates/).
+The example opens TCP ports 80 and 443 through `openFirewall`. DNS-01 does
+not need port 80, but this site also uses it to redirect HTTP visitors.
 
 ## Verify
 
-```bash
-sudo nixos-rebuild switch --flake .#<host>
-sudo -u gate /run/current-system/sw/bin/gate status
-curl -I http://app.example.net/          # 301/308 redirect to https://
-curl -I https://app.example.net/healthz  # 204 No Content
+Use your own NixOS configuration name in place of `web`.
+
+```sh
+sudo nixos-rebuild switch --flake .#web
+pid=$(systemctl show gate.service -p MainPID --value)
+sudo /proc/"$pid"/exe status
+curl -I http://app.example.net/          # 308 to HTTPS
+curl -I https://app.example.net/healthz  # 204 from Gate
+curl -i https://app.example.net/         # Application response
 ```
+
+The health check still works if the application on port 3000 stops.
+Requesting `/` checks the upstream as well. On a larger host, declare
+the listeners once and keep each pool and virtual host next to its app.
 
 ## Next step
 

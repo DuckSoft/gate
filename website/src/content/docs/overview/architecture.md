@@ -13,7 +13,8 @@ among them.
    references between components, listener bindings and route actions.
 2. The renderer produces Rust source for the site. The routing compiler turns
    literal and regex matches into a deterministic automaton. Tags record the
-   capture boundaries used by rewrites.
+   capture boundaries used by rewrites. The policy compiler resolves claim
+   names for each OIDC client. No issuer needs to be reachable during a build.
 3. Nix builds the executable and defines `gate.service`. Run `gate describe`
    on the built binary to inspect the site before activation.
 
@@ -34,6 +35,9 @@ route after a denial.
 | Change | How Gate picks it up |
 | --- | --- |
 | Routes, listeners, upstreams or policies | Rebuild and activate the new system generation. The service restarts with the new executable. |
+| A store-backed site changes | Rebuild and switch. Nix prepares the files and Gate embeds their manifest. |
+| A file changes in a runtime directory | Gate reads the file on request. See [Direct file reads](/gate/reference/virtual-hosts/actions/#direct-file-reads). |
+| A socket-activated backend exits | The next connection can [wake it again](/gate/guides/socket-activation/). |
 | Renewed certificates at the configured paths | Reload `gate.service` to read the new files. |
 | A client secret loaded by systemd | Replace the file and restart the service to load the credential. |
 | A user’s team membership | Native OIDC reads claims at login and successful renewal. Existing sessions can retain older values. |

@@ -5,7 +5,6 @@
   security.acme.certs."files.example.net" = {
     dnsProvider = "cloudflare";
     credentialFiles.CF_DNS_API_TOKEN_FILE = "/run/secrets/cloudflare-dns";
-    reloadServices = [ "gate.service" ];
   };
 
   services.gate = {

@@ -83,7 +83,7 @@ full compilation pipeline, concurrency model, and formal TDFA specification.
 
 | Section | What it covers |
 | --- | --- |
-| [Guides](https://peigongdsd.github.io/gate/guides/first-site/) | Progressive tutorials from localhost to HTTPS/ACME, Tailscale, OIDC, and `forwardAuth` |
+| [Guides](https://peigongdsd.github.io/gate/guides/first-site/) | Local files, socket activation, Prometheus, HTTPS, Tailscale, OIDC and `forwardAuth` |
 | [Configuration](https://peigongdsd.github.io/gate/configuration/) | Complete NixOS option reference with Nix-evaluated examples |
 | [Concepts](https://peigongdsd.github.io/gate/concepts/request-lifecycle/) | Request lifecycle, routing precedence, transports, TLS, IAP, and signed links |
 | [Operations](https://peigongdsd.github.io/gate/operations/deployment/) | Deployment, CLI, logging, timeouts, certificate renewal, secrets, and troubleshooting |

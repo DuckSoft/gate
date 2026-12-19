@@ -3,9 +3,10 @@ title: Secrets and persistent state
 description: Runtime credentials, filesystem paths, permissions, session database lifecycle, and secret rotation behavior in Gate.
 ---
 
-Gate keeps all secret material out of the Nix store. The compiled binary
-contains only configuration structure, public URLs, and credential names—never
-OIDC client secrets, signed link secrets, or TLS private keys.
+Gate reads OIDC client secrets, signed link secrets and TLS private keys
+at runtime. Pass file paths to the module and keep the contents outside
+the Nix store. A file created with `pkgs.writeText` is a store artifact,
+even if you only reference it from a protected route.
 
 ## Runtime directories and files
 

@@ -16,6 +16,7 @@ on port 80 and set `forceSSL = true`. The CA must be able to reach every
 name. Gate serves GET and HEAD for single challenge tokens under
 `/.well-known/acme-challenge/` before redirecting to HTTPS. No port or
 firewall rule is added automatically.
- Both ACME sources grant Gate group access and subscribe to immediate
+
+Both ACME sources grant Gate group access and subscribe to immediate
 reloads on renewal. Reload `gate.service` after replacing external certificate files.
 For certificates presented by a backend see [Upstream TLS](/gate/reference/upstreams/tls/).

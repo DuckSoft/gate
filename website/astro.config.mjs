@@ -53,6 +53,7 @@ export default defineConfig({
       { label: 'Internals', items: [
         'internals/architecture',
         'internals/compilation',
+        'internals/verification',
         { label: 'Routing compiler', items: [
           'internals/routing-compiler/route-selection',
           'internals/routing-compiler/tdfa-specification',

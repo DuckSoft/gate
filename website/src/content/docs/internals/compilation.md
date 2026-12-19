@@ -20,8 +20,9 @@ Every validation rule (`checks`) is wired in **two** places:
    `config.system.build.gateSource` or `config.system.build.gate` throws
    immediately.
 
-This guarantees that standalone builds of `gateSource` or `gate` enforce the
-exact same invariants as full NixOS system activation.
+This also catches Gate option errors when building only the generated source.
+Building the full system checks additional NixOS assertions. Rust compilation
+and checks on the resulting executable happen later.
 
 ## Stage 2: Safe Rust code generation (`nix/render.nix`, `nix/rust.nix`)
 
@@ -74,8 +75,8 @@ builds with `CARGO_PROFILE = "release"` (`opt-level = 3`, `lto = "thin"`,
 
 Because the workspace test suite runs during `buildPackage`, every configured
 NixOS build automatically executes `configured_routing_tables_compile`, verifying
-the generated selectors against the linear reference oracle before producing the
-binary.
+the generated selectors against a linear reference on sample paths for each
+host.
 
 ## Stage 4: Build-time route and policy compilation (`build.rs`)
 
@@ -106,13 +107,15 @@ on the pair of policy and provider IDs and uses short-circuiting `&&` and
 after authenticating the selected client, including for login-only access.
 It re-evaluates the policy on each request without storing decisions.
 
-The same resolved tree produces a forward-only instruction list for
-comparison. Each atom has two exits, either a decision or a skip relative
-to the next instruction. Only the native function runs in the proxy.
-The `policy` flake check compiles and runs the generated Rust. A separate
-`policy-proof` check rebuilds fixture instructions in Lean from named Nix
-inputs. The proofs cover the mathematical instruction model. They do not
-verify the Rust printer, token verification or the entire executable.
+The runtime adapter in `src/policy.rs` reads the verified subject and
+claim slots from the session. The compiler also emits a forward-only
+instruction list for comparison in tests. Only the generated Rust
+predicate runs on requests.
+
+To check the full generated `policies.rs` against an independent Lean
+reference for your configuration, build
+[`gateWithPolicyCheck`](/gate/internals/verification/#check-a-configured-site).
+The ordinary package build has no Lean dependency.
 
 ## See also
 

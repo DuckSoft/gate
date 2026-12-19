@@ -94,7 +94,7 @@ Look for the listener, the hostname and both exact routes.
 listener local ["127.0.0.1:8080"] Any
 host localhost http://localhost:8080
   routing native
-  exact / -> file <store-path>-hello.txt [public]
+  exact / -> file <asset-package> [public]
   exact /healthz -> return 204 [public]
 ```
 
@@ -112,4 +112,5 @@ curl -4 -I http://localhost:8080/missing   # 404
 ```
 
 Use `localhost` in the URL so the request matches the configured hostname.
-Next, connect a backend with the [complete proxy example](/gate/configuration/).
+Next, [extend the local site](/gate/guides/first-site/#where-to-go-next)
+or connect a backend with the [complete proxy example](/gate/configuration/).

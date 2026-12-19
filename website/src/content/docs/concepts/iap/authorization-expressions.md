@@ -5,8 +5,8 @@ description: How Gate's OIDC allow selector grammar is validated in Nix, compile
 
 Native OIDC access policies authorize requests using an optional `allow`
 expression under `services.gate.accessPolicies.<name>.oidc.allow`. Nix validates
-every expression at evaluation time and compiles it into a short-circuiting Rust
-function pointer (`fn(&str, &[Vec<String>]) -> bool`).
+the expression and passes named conditions to the Rust compiler on the build
+host. At request time Gate checks the authenticated session locally.
 
 ## Selector grammar
 
@@ -59,16 +59,21 @@ Nix enforces the following constraints eagerly during evaluation:
 
 ## Compilation and evaluation semantics
 
-At Nix render time, every declared claim on a provider is assigned a fixed slot
-index in sorted claim-name order:
+For the example above, the `corp` client must declare a group claim
+and a `role` field. The compiler resolves both names against that client's
+claim schema. The subject comes directly from the verified session.
 
-- `{ claim.sub = "alice"; }` compiles to `_subject == "alice"`.
-- A declared claim compiles to a slot lookup checking whether any string in that
-  slot equals the literal (`_claims.get(slot).is_some_and(|xs| xs.iter().any(|x| x == "..."))`).
-- `all` compiles to `&&` and `any` compiles to `||`, with short-circuit
-  evaluation.
-- Both `string` and `stringList` claims use exact, **case-sensitive** string
-  equality.
+| Session | Decision | Reason |
+| --- | --- | --- |
+| `finance` member with role `approver` | Allow | The first branch of `any` succeeds. |
+| `finance` member with subject `svc-audit` and no role | Allow | The subject matches the second branch. |
+| Subject `svc-audit` outside `finance` | Deny | The outer `all` fails before Gate checks the subject. |
+| `finance` member with role `Approver` and a different subject | Deny | String comparisons are case-sensitive. |
+
+The generated code dispatches on both policy and provider. An unexpected
+pair denies access, even for login-only policies. See
+[Verifying routing and access policies](/gate/internals/verification/)
+to check the generated code for your own site.
 
 ## Monotonicity and missing claims
 

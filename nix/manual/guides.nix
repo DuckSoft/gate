@@ -7,6 +7,27 @@
     examples.main = { file = ../../examples/localhost.nix; fixture = "complete"; };
   }
   {
+    slug = "static-site";
+    title = "Serve a Nix-built site";
+    summary = "Mount a directory and check redirects, compressed responses and ETags with curl.";
+    description = builtins.readFile ./guides/static-site.md;
+    examples.main = { file = ./guides/static-site.nix; fixture = "localSite"; };
+  }
+  {
+    slug = "socket-activation";
+    title = "Start a backend on demand";
+    summary = "Connect to a systemd socket and watch an idle reports service wake up on the first request.";
+    description = builtins.readFile ./guides/socket-activation.md;
+    examples.main = { file = ./guides/socket-activation.nix; fixture = "localSite"; };
+  }
+  {
+    slug = "prometheus";
+    title = "Scrape Gate with Prometheus";
+    summary = "Add a loopback metrics view, verify the scrape job and count application requests.";
+    description = builtins.readFile ./guides/prometheus.md;
+    examples.main = { file = ./guides/prometheus.nix; fixture = "localSite"; };
+  }
+  {
     slug = "https-reverse-proxy";
     title = "Public HTTPS reverse proxy";
     summary = "Expose a local web application over HTTPS with ACME certificates, HTTP-to-HTTPS redirects, WebSockets, and firewall rules.";

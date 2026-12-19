@@ -9,15 +9,14 @@ automatically.
 
 ## Pre-release checklist
 
-1. **Verify version and metadata:** check `version` in `Cargo.toml` and confirm
-   `Cargo.lock` is up to date.
+1. **Verify version and metadata:** check `Cargo.toml`, `gate-codegen/Cargo.toml`,
+   both workspace entries in `Cargo.lock` and `nix/package.nix`.
 2. **Run the full check suite:**
    ```bash
    nix flake check -L --no-update-lock-file --no-write-lock-file
    ```
-   Confirm all static checks (`fmt`, `clippy`, `options`, `docs`, `examples`,
-   `claims-example`, `render`, `build-failure`) and all KVM VM tests
-   (`service`, `login`, `kanidm`, `keycloak`, `tailscale`, `dns01`, `http01`) pass.
+   Confirm the [full list of checks](/gate/contributing/testing/), including
+   the Lean specification, policy comparison and KVM VM tests, passes.
 3. **Run benchmarks:** execute `bash tests/benchmark.sh` and compare against
    the previous release baseline to rule out unexpected CPU, latency, or memory
    regressions.

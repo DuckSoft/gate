@@ -1,4 +1,4 @@
-# Native OIDC for the dashboard in the README. Use this module in place of proxy.nix.
+# Native OIDC for the HTTPS dashboard. Use this module in place of proxy.nix.
 # Replace the domain, email, issuer and client ID. Register this callback with
 # your provider, substituting your own hostname:
 # https://app.example.net/_gate/oidc/callback
@@ -14,7 +14,6 @@
     certs."app.example.net" = {
       dnsProvider = "cloudflare";
       credentialFiles.CF_DNS_API_TOKEN_FILE = "/run/secrets/cloudflare-dns";
-      reloadServices = [ "gate.service" ];
     };
   };
 
