@@ -3,7 +3,7 @@
 //! its starting boundary. An EOF operand always uses the full path length.
 mod table;
 use super::moves::native::{write, TaggedFragment::*};
-use super::{moves::render, Edge, Finish, Graph, Result, Source, FIRST, WIDTH};
+use super::{moves::render, Edge, Graph, Result, Source, FIRST, WIDTH};
 use crate::{
     emit::SOURCE_LIMIT,
     plan::{partition, Location},
@@ -24,12 +24,6 @@ impl render::Writer for String {
     fn decimal(&mut self, value: usize) {
         write!(self, "{value}").unwrap();
     }
-}
-
-fn answer(f: &Finish) -> String {
-    let mut out = String::new();
-    render::finish(&mut out, f.winner, &f.values);
-    out
 }
 
 // Rust destructuring assignment evaluates the tuple before mutating the

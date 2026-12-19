@@ -1,4 +1,4 @@
-import TagCalls
+import PackedWriter
 
 open Aeneas Aeneas.Std GateStudy.HandoffProof GateStudy.BranchProof
 open GateStudy.FrameProof GateStudy.TagCalls GateStudy.DispatchText
@@ -69,9 +69,8 @@ theorem start (calls : Start a table src out) (size : Nat) :
 
 inductive Prefix : Option PackedProof.Table → Nat → String → Prop where
   | empty (size : Nat) : Prefix none size ""
-  | packed (parts : PackedText.Parts) (length : parts.classes.length = 128)
-      (valid : ∀ r ∈ parts.exits, Valid r) :
-      Prefix (some (PackedText.install parts)) parts.bank (PackedText.source parts)
+  | packed {parts text} (calls : PackedWriter.Render parts text) :
+      Prefix (some (PackedText.install parts)) parts.bank text
 
 inductive Render (a : NativeProof.Mixed code t) : Nat → String → Prop where
   | calls {size : Usize} {table src u out} (packed : Prefix table size.val src)
@@ -85,7 +84,8 @@ private theorem prefixed {size : Nat} {p : Program} {text : String}
   | empty =>
     rw [String.empty_append]
     exact .native entry
-  | packed parts len valid =>
+  | @packed parts text calls =>
+    obtain ⟨rfl,len,valid⟩ := PackedWriter.emitted calls
     simp only [← String.append_assoc]
     exact .packed parts len valid entry
 

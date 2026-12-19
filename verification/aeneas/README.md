@@ -853,9 +853,8 @@ by kernel reduction. The encoder models Rust's `ascii::escape_default`.
 [DispatchText](DispatchText.lean) reads operation IDs and numbered exits.
 [PackedText](PackedText.lean) composes these with the class map reader.
 For 128 classes and well-formed exit values, it recovers the entire
-table function and leaves an arbitrary suffix untouched. The surrounding
-Rust template and its connection to the packed data still require a
-production linkage proof.
+table function and leaves an arbitrary suffix untouched. The extracted
+writer is covered below.
 
 [BranchProof](BranchProof.lean) interprets tagged native branches.
 An unlabelled continue repeats the local loop. A dispatch continue
@@ -917,6 +916,13 @@ and its parsed bank size. The combined theorem takes these calls
 instead of assuming an externally supplied syntax tree and label proof.
 The trace still has to account for target choice, label availability
 and the order of calls. The packed prefix is modeled separately.
+
+[PackedWriter](PackedWriter.lean) now supplies the table prefix
+from the extracted cell, class-array, exit and dispatch writers.
+The parsed operations and results are determined by the calls in
+emission order. Byte escaping, the low-bit mask calculation and
+the outer calls connecting these inputs to the packed graph remain
+explicit boundaries.
 
 ## Replay the generator proofs
 

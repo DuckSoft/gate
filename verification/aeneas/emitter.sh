@@ -16,7 +16,7 @@ printf '%s\n' 'pub mod state;' 'pub mod selectors;' >router.rs
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
-cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native}.rs .
+cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson}.rs .
 extract() {
   local name=$1 entry
@@ -35,7 +35,7 @@ charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
 aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
   -split-files -no-progress-bar -dest Router router.llbc
 cp "$root/verification/aeneas/Router/"{TypesExternal,FunsExternal}.lean Router/
-extract moves lower projection old seed::prepare identity render::assignment render::finish graph::check native::write
+extract moves lower projection old seed::prepare identity render::assignment render::finish graph::check native::write packed::cell packed::result packed::dispatch
 extract simulation check
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
@@ -89,7 +89,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls TagDriver SelectorText; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -218,6 +218,13 @@ grep -Fq "'GateStudy.TagCalls.block' " audit
 grep -Fq "'GateStudy.TagDriver.sequence' " audit
 grep -Fq "'GateStudy.TagDriver.start' " audit
 grep -Fq "'GateStudy.TagDriver.emitted' " audit
+grep -Fq "'GateStudy.PackedWriter.cell' " audit
+grep -Fq "'GateStudy.PackedWriter.result' " audit
+grep -Fq "'GateStudy.PackedWriter.dispatch' " audit
+grep -Fq "'GateStudy.PackedWriter.operations' " audit
+grep -Fq "'GateStudy.PackedWriter.exits' " audit
+grep -Fq "'GateStudy.PackedWriter.classes' " audit
+grep -Fq "'GateStudy.PackedWriter.emitted' " audit
 grep -Fq "'GateStudy.SelectorText.selection' " audit
 grep -Fq "'GateStudy.SelectorText.compiler' " audit
 grep -Fq "'GateStudy.RegisterProof.command' " audit

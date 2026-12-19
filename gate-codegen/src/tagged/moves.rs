@@ -3,6 +3,7 @@
 
 pub mod graph;
 pub mod native;
+pub mod packed;
 pub mod render;
 pub mod seed;
 
