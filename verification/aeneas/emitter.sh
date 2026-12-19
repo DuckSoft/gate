@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Use the tool versions in README.md. Only the standard Aeneas backend
-# and the Rust code used by gate-codegen are inputs to extraction.
+# and production Rust from gate-codegen and src/policy.rs enter extraction.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 backend=${AENEAS_LEAN:?Set AENEAS_LEAN to the built Aeneas backends/lean directory}
@@ -33,8 +33,23 @@ extract ranges lower
 extract cells pack unpack
 extract live propagate seek
 extract interval restrict route_end dense
+# Supply the real Claims trait to include! for type checking. Only the
+# Snapshot methods, independent of the arms, are used by ReaderProof.
+cp -r "$root/gate-codegen/src/policy" policy
+rustc --edition=2021 -Adead-code -Aunused-imports -o interface - <<'RS'
+mod policy;
+fn main() {
+    print!("{}", policy::generate(&[], &[], &[]).unwrap());
+}
+RS
+./interface > policies.rs
+cp "$root/src/policy.rs" reader.rs
+OUT_DIR="$scratch" charon rustc --preset aeneas --sysroot default --dest-file reader.llbc   -- --edition=2021 --crate-type=lib -Adead-code reader.rs
+mkdir Reader
+aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files   -no-progress-bar -dest Reader reader.llbc
+cp "$root/verification/aeneas/Reader/FunsExternal.lean" Reader/
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
-    ./*.lean; then
+    ./*.lean Reader/{Types,Funs,FunsExternal}.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
@@ -51,10 +66,10 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
+    Reader/Types Reader/FunsExternal Reader/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
+for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
@@ -65,6 +80,9 @@ done
 for name in literal_correct index_correct expression_correct module_correct policy_module \
     accepted_source accepted_calls named_claims iap_correct request; do
   grep -Fq "'GateStudy.EmitterProof.$name' " audit
+done
+for name in subject contains invoke_all; do
+  grep -Fq "'GateStudy.ReaderProof.$name' " audit
 done
 for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit

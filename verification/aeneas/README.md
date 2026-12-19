@@ -54,7 +54,19 @@ or per-configuration certificate is an input to the proof.
   semantics, including skipped branches and nested parentheses. It does
   not count memory loads performed by optimized code.
 
-The proof trusts Charon and Aeneas extraction, the correspondence between
+[ReaderProof](ReaderProof.lean) extracts the two production `Snapshot`
+methods from [src/policy.rs](../../src/policy.rs). It uses the empty
+policy module to provide the generated trait for Rust type checking.
+The proofs quantify over arbitrary snapshots, strings, slot indices and
+sequences of method calls. Missing slots read as empty lists. No theorem
+uses the empty module's `decide` implementation. Linking an arbitrary
+generated match to those methods still belongs to the backend boundary.
+
+[Reader/FunsExternal.lean](Reader/FunsExternal.lean) supplies executable
+models for the three external Rust library operations. It compares valid
+UTF-8 strings and runs the iterator callback until its first success,
+threading the callback state and cursor. The proof trusts these library
+models, Charon and Aeneas extraction, the correspondence between
 Nix evaluation and the typed input conversion, and the small `String`
 adapter for UTF-8 iteration, equality, scalar values, appends, decimal
 formatting and Unicode escapes. It assumes the build passes the original
