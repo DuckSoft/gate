@@ -2,16 +2,17 @@
 //! the table selects a finish. The last column is the EOF destination.
 //! Every edge uses the same parallel assignment as a native branch.
 mod cells;
-use super::{answer, edge, parallel, Graph, Loc, Result, FIRST, WIDTH};
+use super::super::moves::{
+    native::{write, TaggedFragment},
+    packed,
+};
+use super::{edge, parallel, Graph, Loc, Result, FIRST, WIDTH};
 use crate::{
     state::TABLE_CELL_LIMIT,
     tagged::{identity, limit},
     Error,
 };
-use std::{
-    collections::{BTreeSet, HashMap},
-    fmt::Write,
-};
+use std::collections::{BTreeSet, HashMap};
 
 const TABLE_BYTES: usize = 32 << 20;
 
@@ -63,17 +64,7 @@ impl Cells {
                 .map(char::from),
         );
         src.push_str("\";\n");
-        writeln!(
-            src,
-            r#"#[inline]
-fn cell(index:usize)->(usize,usize) {{
-    let mut bytes = [0u8; 8];
-    bytes[..{size}].copy_from_slice(&DATA.as_chunks::<{size}>().0[index]);
-    let value = u64::from_le_bytes(bytes);
-    ((value & {mask}) as usize,(value >> {shift}) as usize)
-}}"#
-        )
-        .unwrap();
+        packed::cell(src, size, mask, shift);
     }
 }
 
@@ -184,15 +175,15 @@ pub(super) fn emit(
     let mut results = String::new();
     let payload = 128 + cells.bytes.len();
     for op in programs {
-        writeln!(moves, "{}=>{{", op + 1).unwrap();
+        write(&mut moves, TaggedFragment::Label(op + 1));
         parallel(&mut moves, &graph.ops[op]);
-        moves.push_str("}\n");
+        write(&mut moves, TaggedFragment::Close);
         if payload + moves.len() > TABLE_BYTES {
             return Err(limit("tagged table bytes", TABLE_BYTES));
         }
     }
     for (i, f) in finishes.iter().enumerate() {
-        writeln!(results, "{i}=>{},", answer(f)).unwrap();
+        packed::result(&mut results, i, f);
         if payload + moves.len() + results.len() > TABLE_BYTES {
             return Err(limit("tagged table bytes", TABLE_BYTES));
         }
@@ -200,30 +191,7 @@ pub(super) fn emit(
     cells.emit(src);
     src.push_str("static CLASS: [u8; 128] = ");
     crate::selectors::array(src, &class);
-    writeln!(
-        src,
-        r#";
-fn table(path: &[u8], mut i: usize, mut state: usize, r: &mut [usize; {bank}]) -> Option<(RouteId, Spans)> {{
-    while state < {count} {{
-        let Some(&b) = path.get(i) else {{
-            state = cell(state + {width}).0;
-            break;
-        }};
-        let (next, op) = cell(state + CLASS[b as usize] as usize);
-        i += 1;
-        match op {{
-            0 => {{}},
-            {moves}
-            _ => unreachable!(),
-        }}
-        state = next;
-    }}
-    match state - {count} {{
-        {results}
-        _ => unreachable!(),
-    }}
-}}"#
-    ).unwrap();
+    packed::dispatch(src, bank, count, width, &moves, &results);
     Ok(index)
 }
 

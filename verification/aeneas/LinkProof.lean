@@ -1,7 +1,7 @@
 import ModuleProof
 import DecisionProof
 
-open GateStudy.Contract GateStudy.DecisionProof
+open GateStudy.Spec GateStudy.Contract GateStudy.DecisionProof
 namespace GateStudy.LinkProof
 
 variable {α Config Program : Type}
@@ -32,8 +32,8 @@ variable {d : Input α} {read : ReadPattern}
 
 /-- The outstanding obligations are now local to the inputs and emitted
     fragments. There is no premise about the linked program's selectors. -/
-structure Generated (reader : Syntax α) (wf : NixValid d) (ok : PatternsDefined read d)
-    (files : Files) where
+structure Fragments (reader : Syntax α) (wf : NixValid d) (ok : PatternsDefined read d)
+    (files : Files) (accept : {n : Nat} → Routing.Rules n → ModuleProof.Host → Prop) where
   hosts : List ModuleProof.Host
   length : hosts.length = d.hosts.length
   text : String
@@ -43,8 +43,13 @@ structure Generated (reader : Syntax α) (wf : NixValid d) (ok : PatternsDefined
   metadata : reader.site files.site = some (Metadata.render d)
   lower : ∀ j : HostId d,
     let host := hosts[j.val]'(by rw [length]; exact j.isLt)
-    reader.plans host.plans ∧ ∃ a, reader.body (ModuleProof.code host) = some a ∧
-      Built (meaning wf ok j).rules a
+    reader.plans host.plans ∧ accept (meaning wf ok j).rules host
+
+def BuiltBody (reader : Syntax α) {n : Nat} (rules : Routing.Rules n) (host : ModuleProof.Host) :=
+  ∃ a, reader.body (ModuleProof.code host) = some a ∧ Built rules a
+
+abbrev Generated (reader : Syntax α) (wf : NixValid d) (ok : PatternsDefined read d)
+    (files : Files) := Fragments reader wf ok files (BuiltBody reader)
 
 variable {reader : Syntax α} {wf : NixValid d} {ok : PatternsDefined read d}
     {files : Files} {program : Program} {decoder : Decoder α Program}

@@ -1,3 +1,4 @@
+import FiniteProof
 import SourceProof
 import Contract.Metadata
 import PlacementProof
@@ -6,6 +7,7 @@ open GateStudy.Spec GateStudy.Spec.IAP GateStudy.Contract
 namespace GateStudy.DecisionProof
 
 inductive Selector where
+  | captured (program : BranchProof.Program)
   | native (code : SourceProof.Source)
   | plain (program : PlainEmitProof.Program) (schedule : DispatchProof.Schedule PlainEmitProof.Instruction)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
@@ -14,6 +16,8 @@ inductive Selector where
 variable {n m : Nat} {α : Type} {rules : Routing.Rules n}
 
 def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selection n)
+  | .captured program =>
+    (FiniteProof.run program program.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
   | .native code =>
     (SourceProof.execute code code.entry p).bind fun y => TDFA.decode n p.length (y,[])
   | .plain a s =>
@@ -22,6 +26,15 @@ def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selec
     (DispatchProof.run (PlacementProof.tagged a) s ((fun _ => 0),0) p).bind (TDFA.decode n p.length)
 
 inductive Built (rules : Routing.Rules n) : Selector → Prop where
+  | captured {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
+      {a : NativeProof.Mixed code t} {program link} {g h : TDFA.Machine}
+      (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
+      (layout : HandoffProof.Layout code h)
+      {groups : Array Nat} (valid : TDFA.wellFormed groups h)
+      (cap : RegisterProof.Capacity h program.size)
+      (labels : BranchProof.Labels a program link)
+      (entry : BranchProof.Ready a program link code.entry program.entry) :
+      Built rules (.captured program)
   | native {a code} (build : PlainEmitProof.Build rules)
       (emission : PlainArrayProof.Emission PlainEmitProof.view build.locations a)
       (labels : SourceProof.Labels a code) (shape : SourceProof.Shape a code a.entry code.entry) :
@@ -38,6 +51,8 @@ inductive Built (rules : Routing.Rules n) : Selector → Prop where
 theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
     (valid : Path.Canonical p) : a.run p n = some (Routing.select rules p) := by
   cases build with
+  | captured build reduce layout wf cap labels entry =>
+    exact FiniteProof.selection build reduce layout wf cap labels entry valid
   | native build emission labels shape =>
     rw [Selector.run,SourceProof.simulate labels shape]
     exact PlainEmitProof.selection build (PlainLayoutProof.layout emission.compiled) valid

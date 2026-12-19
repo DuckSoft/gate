@@ -701,8 +701,7 @@ the entire wrapped function body. For every canonical path it returns
 the specified winner and spans, assuming the writer calls, driver
 entry suffix, graph construction and array layout in `Wrote` and `Rows`.
 The dispatcher is empty. Native branch obligations apply only to actual
-rows requiring native code. The unified reader below also handles mixed plain selectors. Tagged
-selectors still need their own reader.
+rows requiring native code. The unified reader below also handles mixed plain selectors. See [Reading tagged selectors](#reading-tagged-selectors) for captures.
 
 [StateProof](StateProof.lean), [TargetProof](TargetProof.lean) and
 [RowCells](RowCells.lean) extract the [plain row loops](../../gate-codegen/src/state.rs).
@@ -834,6 +833,122 @@ table correspondence and the Rust policy backend contract.
 [Metadata.decode_render](../Contract/Metadata.lean) derives all route and
 policy bindings from the table contents, checking lengths and indices. Proving the
 remaining `lowering` premise for the production generator is still required.
+
+## Reading tagged selectors
+
+[OperandProof](OperandProof.lean) reads source operands and complete
+capture results. It proves recovery from the extracted finish writer
+for paired endpoints and empty misses. The boundary operand is `i`
+on a transfer and `path.len()+1` in an answer.
+[AssignProof](AssignProof.lean) parses both sides of a destructuring
+assignment. It uses the left-hand side to determine the arity of the
+right-hand side. For every successful call of the extracted lowering
+routine, executing the recovered assignments on the original register
+bank gives the specified transfer. The surrounding tuple delimiters
+and the choice to omit an empty assignment are modeled in `statement`.
+
+[ByteText](ByteText.lean) reads the escaped byte literal and checks the
+repeated chunk size and address mask. All 256 byte values are covered
+by kernel reduction. The encoder models Rust's `ascii::escape_default`.
+[DispatchText](DispatchText.lean) reads operation IDs and numbered exits.
+[PackedText](PackedText.lean) composes these with the class map reader.
+For 128 classes and well-formed exit values, it recovers the entire
+table function and leaves an arbitrary suffix untouched. The extracted
+writer is covered below.
+
+[BranchProof](BranchProof.lean) interprets tagged native branches.
+An unlabelled continue repeats the local loop. A dispatch continue
+jumps through the label map. Assignments read the old bank in parallel,
+each transition consumes one byte, and a table handoff resumes at the
+remaining suffix. Given label and entry correspondence, `simulate`
+proves agreement with the mixed machine for arbitrary paths and banks.
+The bank here is a function. The theorem alone does not establish safe
+indexing of the finite Rust array.
+
+[TagHead](TagHead.lean), [TagTree](TagTree.lean) and
+[TagText](TagText.lean) recover complete tagged bodies, including
+nested tests, jumps, table entry and local loops. The parser checks
+that the table function and entry agree on bank size. Its round trip
+assumes the printed grammar, valid answer pairs and byte patterns.
+The call trace described below supplies these grammar derivations.
+
+[SelectorText](SelectorText.lean) fixes the body reader across all
+hosts. It distinguishes the plain adapter from a tagged declaration by
+its first character. `selection` proves that a body with an `Emitted`
+derivation computes the reference selection on every canonical path.
+`compiler` composes it with the module and policy theorems. The remaining
+frontend obligation includes producing the traces for every accepted
+build, including the targets of tagged jumps. Metadata, plan
+syntax and Rust backend interpretation remain explicit interfaces.
+
+[RegisterProof](RegisterProof.lean) discharges register bounds on
+every executed native branch and packed suffix. It derives sorted,
+distinct destinations, in-range writes and safe reads from extracted
+move lowering, graph well-formedness and a bank large enough for
+each row. The proof checks even writes whose values are never used.
+
+[FiniteProof](FiniteProof.lean) runs the tagged selector with exactly
+the parsed number of cells. Each read and write can fail. The proof
+relates simultaneous updates and final answers to the functional bank.
+The combined compiler theorem now uses this finite execution, with
+graph validity and the successful maximum of row counts as explicit
+premises. Offsets are mathematical naturals.
+
+[GraphProof](GraphProof.lean) connects the post-reduction Rust
+`graph::check` to `TDFA.wellFormed`. Induction covers the rows,
+all 94 outgoing edges per row, and every operand. It also recovers
+valid destination indices and the expected capture arity. The two
+callback contracts identify successful reads of the program pool
+and capture plans. The frontend now supplies the check trace and
+the maximum row width instead of assuming a valid optimized graph.
+
+[FrameProof](FrameProof.lean) proves the literal syntax emitted by
+the extracted tagged native writer. The return and byte-test cases
+compose the existing pair printer with the branch template. The
+trace below describes the surrounding traversal.
+
+[TagCalls](TagCalls.lean) reconstructs each recursive branch from
+the extracted writer, range compiler and tuple lowering. Induction
+relates the printed branch to its mixed-machine location, including
+the local self-edge. [TagDriver](TagDriver.lean) resolves jumps
+against the emitted label list and reconstructs the complete entry
+and its parsed bank size. The combined theorem takes these calls
+instead of assuming an externally supplied syntax tree and label proof.
+The trace still has to account for target choice, label availability
+and the order of calls. The packed prefix is modeled separately.
+
+[PackedWriter](PackedWriter.lean) now supplies the table prefix
+from the extracted cell, class-array, exit and dispatch writers.
+The parsed operations and results are determined by the calls in
+emission order. Byte escaping, the low-bit mask calculation and
+the outer calls connecting these inputs to the packed graph remain
+explicit boundaries.
+
+[PlanProof](PlanProof.lean) extracts the complete capture-plan writer,
+including the case where every plan is absent. When at least one plan
+exists, each missing entry consumes one route index. Text pieces use
+the same proved string literal routine as IAP. [The string adapter](Generator/FunsExternal.lean)
+models a borrow of owned UTF-8 bytes, bounded by the target word size.
+This covers serialization of the given plan. Parsing a replacement into
+a plan and assigning capture slots still require a frontend proof.
+
+[PlanText](PlanText.lean) parses the entire array of optional templates,
+including quoted Unicode and escaped delimiters. Its round trip fixes
+the plan grammar used by the module backend. The frontend supplies
+the emitted calls. No external predicate chooses which templates count
+as syntactically closed.
+
+The body readers consume exactly one host function body. `BodyText.framed`
+proves that the same selector is recovered for every following suffix,
+including subsequent functions and the static selector array. The readers
+use the syntax of the generated loops and tables to find the boundary.
+
+The whole-module parser `ModuleText.read` takes bytes and a function-body
+reader. It checks sequential host numbers, matching table references,
+the number of slots, the complete plan syntax and the end of input.
+`ModuleText.roundtrip` recovers the indexed selectors without receiving
+any host count, byte ranges or declaration as input. This theorem checks
+plan framing. It does not assert that a replacement uses the right groups.
 
 ## Replay the generator proofs
 

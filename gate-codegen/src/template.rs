@@ -1,20 +1,8 @@
 use super::{Error, Kind, Result, Rule};
+use crate::plans::{Piece, Template};
 use regex::Regex;
 use regex_automata::util::interpolate;
 use std::collections::HashMap;
-
-#[derive(Debug, PartialEq)]
-pub enum Piece {
-    Text(String),
-    Group(usize),
-}
-
-#[derive(Debug, Default, PartialEq)]
-pub struct Template {
-    pub pieces: Vec<Piece>,
-    /// Group indices in order of first use. Named aliases share slots.
-    pub groups: Vec<usize>,
-}
 
 fn flush(plan: &mut Template, literal: &mut String) {
     if !literal.is_empty() {

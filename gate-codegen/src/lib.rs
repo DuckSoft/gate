@@ -4,18 +4,20 @@ mod automaton;
 mod closure;
 mod emit;
 mod plan;
+mod plans;
 pub mod policy;
 mod priority;
 mod pruning;
 pub mod selectors;
 mod simulation;
+mod source;
 mod state;
 mod tagged;
 mod template;
 mod thompson;
 
+pub use plans::{Piece, Template};
 pub use tagged::TaggedReference;
-pub use template::{Piece, Template};
 
 use state::{State, ALPHABET};
 use std::borrow::Cow;
@@ -145,6 +147,15 @@ pub struct Compiled {
     pub body: String,
     pub tagged: bool,
     pub plans: Vec<Option<Template>>,
+}
+
+impl Compiled {
+    /// Rust array entries for the selected route's capture expansion.
+    pub fn render_plans(&self) -> String {
+        let mut out = String::new();
+        plans::write(&mut out, &self.plans);
+        out
+    }
 }
 
 /// Compile the exact action for each rule in original host order. A regex

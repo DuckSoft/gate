@@ -6,7 +6,6 @@ pub mod input;
 mod tape;
 use input::{Claim, ClaimSource, ClaimType, Condition, Expr, NativeV1};
 use std::collections::BTreeMap;
-use std::fmt::Write;
 pub use tape::{run, validate, Atom, Edge, Test};
 
 pub use emitter::Client;
@@ -60,35 +59,6 @@ impl Resolved {
 }
 
 // The standard-library boundary for the extracted native generator.
-impl emitter::Writer for String {
-    type Chars = std::str::Chars<'static>;
-
-    fn same(a: &str, b: &str) -> bool {
-        a == b
-    }
-    fn code(ch: char) -> u32 {
-        ch as u32
-    }
-    fn chars(value: &'static str) -> Self::Chars {
-        value.chars()
-    }
-    fn next(iter: &mut Self::Chars) -> Option<char> {
-        iter.next()
-    }
-    fn text(&mut self, value: &str) {
-        self.push_str(value);
-    }
-    fn decimal(&mut self, index: usize) {
-        write!(self, "{index}").unwrap();
-    }
-    fn character(&mut self, ch: char) {
-        self.push(ch);
-    }
-    fn unicode(&mut self, ch: char) {
-        self.extend(ch.escape_unicode());
-    }
-}
-
 struct Resolver<'a> {
     slots: &'a Slots,
     group: Option<&'static str>,

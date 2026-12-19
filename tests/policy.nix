@@ -24,6 +24,7 @@ in pkgs.runCommand "gate-policy-comparison" {
 } ''
   mkdir "$out"
   cp -r ${../gate-codegen/src/policy} policy
+  cp ${../gate-codegen/src/source.rs} source.rs
   cp ${../src/model.rs} model.rs
   cp ${./policy/driver.rs} driver.rs
   cp ${pkgs.writeText "cases.rs" fixture.rust} cases.rs

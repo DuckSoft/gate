@@ -10,9 +10,9 @@ use gate_codegen::selectors as selector_source;
 #[path = "src/site.rs"]
 mod site;
 
-use gate_codegen::{policy, Kind, Piece, Rule};
+use gate_codegen::{policy, Kind, Rule};
 use model::{Action, ProxyPath, RouteMatch};
-use std::{env, fmt::Write, fs, path::PathBuf};
+use std::{env, fs, path::PathBuf};
 
 fn main() {
     for file in ["src/model.rs", "src/site.rs", "src/fixture.rs"] {
@@ -111,24 +111,7 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
         });
         match compiled {
             Ok(compiled) => {
-                let mut plans = String::new();
-                if compiled.plans.iter().any(Option::is_some) {
-                    for plan in compiled.plans {
-                        if let Some(t) = plan {
-                            plans.push_str("Some(&[");
-                            for piece in t.pieces {
-                                match piece {
-                                    Piece::Text(s) => write!(plans, "Piece::Text({s:?}),"),
-                                    Piece::Group(k) => write!(plans, "Piece::Group({k}),"),
-                                }
-                                .unwrap();
-                            }
-                            plans.push_str("]),");
-                        } else {
-                            plans.push_str("None,");
-                        }
-                    }
-                }
+                let plans = compiled.render_plans();
                 let (start, end) = selector_source::append(
                     &mut source,
                     &mut selectors,
