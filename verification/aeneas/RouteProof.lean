@@ -1,5 +1,5 @@
 import EmitterProof
-import TableProof
+import InternProof
 import TDFA.Selection
 open GateStudy.TableProof
 
@@ -23,8 +23,7 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   edges : Edges graph view
   size : Nat
   table : Table size
-  init : Initial graph view table
-  cell : ∀ q b, Cell graph view table q b
+  build : InternProof.Construction graph view table
   terminal : Fin size → Nodes Usize
   finish : ∀ q, CloseRun graph (table.start q) true (table.active q) (terminal q)
   row : Fin n → priority.Predicate
@@ -73,7 +72,7 @@ theorem scan_winner (input : Boundary rules) (h : Path.Canonical p) :
       .ok out ∧ out.map (fun i => i.val) = (Routing.winner rules p).map Fin.val := by
   let path := columns p h
   let q := state input.table path
-  obtain ⟨start,run⟩ := walk input.init input.cell path
+  obtain ⟨start,run⟩ := input.build.walk path
   have finish : input.terminal q =
       image (eps input.graph (path.map mask).isEmpty true) (input.table.active q) := by
     rw [(input.finish q).exact_image, List.isEmpty_map, show input.table.start q = _ from start]

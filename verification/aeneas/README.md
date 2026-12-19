@@ -129,10 +129,25 @@ set of nodes after reading one byte must clear that flag. The input to
 `RouteProof.selection` is one table for the host. Canonical paths consist
 of graphic ASCII bytes, so their indices fit the 128 columns.
 
-The builder still owes the local edge constraints, node layout,
-zeroed activity buffers, mask coverage, fresh epochs and the correspondence of sorted
-sets and interned IDs with those local calls. No per-path run or expected
-winner is an input to the theorem.
+[ClassesProof](ClassesProof.lean) uses the first occurrence of each
+signature among the 128 bytes. Its representative is never later than
+the current column and represents itself. Only those fixed points need
+an extracted target scan and a pruning result. Other columns copy an
+earlier destination. The mask collection may discard duplicates and
+change order as long as it preserves membership.
+
+[InternProof](InternProof.lean) models successful subset lookups and
+insertions. New IDs are the vector length before appending. Every
+previous lookup still resolves to the same node list at the end.
+Destinations use a false start bit and therefore never resolve to row
+zero, even if the initial subset reappears. This derives the initial
+and transition equations used by `walk` from one construction history.
+
+The Rust caller must still realize that history, including the standard
+collection semantics, first-insertion order, copied columns and row
+reads. Other obligations include local edge constraints, node layout,
+zeroed activity buffers, fresh epochs and sorting that preserves membership.
+No per-path run or expected winner is an input to the theorem.
 
 ### Pruning before subset interning
 

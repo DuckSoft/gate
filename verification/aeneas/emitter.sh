@@ -55,7 +55,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
-    ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof \
+    ClosureProof PruningProof ActivityProof SubsetProof TableProof ClassesProof InternProof RangeProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
@@ -82,6 +82,12 @@ done
 grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
 grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
 grep -Fq "'GateStudy.TableProof.walk' " audit
+for name in covered extracted bound same fixed; do
+  grep -Fq "'GateStudy.ClassesProof.$name' " audit
+done
+for name in valid resolve Construction.walk; do
+  grep -Fq "'GateStudy.InternProof.$name' " audit
+done
 for name in summary_correct retain_correct; do
   grep -Fq "'GateStudy.ActivityProof.$name' " audit
 done
