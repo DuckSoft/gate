@@ -21,6 +21,8 @@ parallel assignments gives exactly the selected endpoints of the
 | [Explicit stack](Stack.lean) | Fusing the DFS and the successor filter preserves the ordered frontier and its saved match. Omitting the last start is safe when its closure has no consuming or accepting exit. |
 | [Byte interval reuse](Inspect.lean) | If two bytes agree at all tests visited for the first byte, the second byte produces exactly the same pending histories and saved match. |
 | [Search](Search.lean) | Apply that invariant to the specification's actual instructions, including epsilon cycles and anchors. Try earlier threads before a fresh start, including the last start at EOF. A saved match suppresses later starts. |
+| [Regex acceptance](Language.lean) | A match exists precisely when some starting position has an accepting walk. A shortest walk never needs to revisit an instruction at the same input position. This erases priority only for deciding eligibility. |
+| [Pending instructions](Recognize.lean) | One pending set and a bit recording a prior match suffice for acceptance. The empty set still permits a fresh start at EOF. |
 | [Symbolic operations](Symbolic.lean) | Project to the requested slots and replace offsets by references to old registers, the current boundary or a missing endpoint. Substituting concrete values commutes with the entire closure. |
 | [Register bank](Bank.lean) | Concatenate the thread tuples, then the saved match. Reloading the next row recovers every stored value. Induct over the path to prove `compile_correct`. |
 | [Host register layout](Layout.lean) | On an edge, the sum of preceding destination cell counts is exactly the offset of the pattern in the concatenated transfer. At EOF the transfer contains only the saved match. |

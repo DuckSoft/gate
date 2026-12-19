@@ -1,6 +1,17 @@
 import TDFA.Pairing
 import TDFA.Inspect
 import TDFA.Layout
+import TDFA.Language
+import TDFA.Recognize
+
+#print axioms GateStudy.TDFA.Recognize.first
+#print axioms GateStudy.TDFA.Recognize.initial_iff
+#print axioms GateStudy.TDFA.Recognize.next
+#print axioms GateStudy.TDFA.Recognize.end_iff
+
+#print axioms GateStudy.TDFA.Language.sound
+#print axioms GateStudy.TDFA.Language.complete
+#print axioms GateStudy.TDFA.Language.search_iff
 
 #print axioms GateStudy.TDFA.Ordered.dfs_correct
 #print axioms GateStudy.TDFA.Ordered.pack_correct

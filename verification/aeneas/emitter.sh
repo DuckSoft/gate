@@ -44,7 +44,7 @@ cp "$root/verification/aeneas/IAP/"*.lean IAP/
 cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
-    TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
+    TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
@@ -55,7 +55,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
-    ClosureProof EpochProof PruningProof ActivityProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof LanguageProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof PatternProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
@@ -104,6 +104,7 @@ done
 for name in Trie.present Literal.finish segment Marker.finish; do
   grep -Fq "'GateStudy.TrieProof.$name' " audit
 done
+grep -Fq "'GateStudy.PatternProof.accepts' " audit
 grep -Fq "'GateStudy.LanguageProof.eligible_iff' " audit
 for name in Boundary.raw selection request; do
   grep -Fq "'GateStudy.RouteProof.$name' " audit

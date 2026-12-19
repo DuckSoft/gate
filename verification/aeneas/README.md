@@ -191,10 +191,25 @@ The empty exclusion can use a direct start edge.
 
 [LanguageProof](LanguageProof.lean) combines the main predicate with
 the exclusion markers. `Boundary.raw` derives eligibility using the
-ownership labels on those endpoints. The remaining language assumptions
-are the local incoming edges for literal paths and escaped exclusions,
-and agreement between the regex graph and ordered search for patterns.
-Establishing those facts from the Rust HIR builder remains open.
+ownership labels on those endpoints. The caller supplies the incoming edges
+of the literal paths and exclusions.
+
+### Regex eligibility
+
+[Language](../TDFA/Language.lean) proves that successful ordered search
+is equivalent to an accepting walk from some input position. A shortest
+walk cannot revisit an instruction without consuming a byte. The argument
+uses the fact that no instruction tests a capture. It applies to existence
+of a match only. Capture choice still requires the ordered search proof.
+
+[Recognize](../TDFA/Recognize.lean) decomposes such a walk at its first
+byte. Pending instructions, a prior acceptance bit and an implicit fresh
+start suffice to decide the remaining input. [PatternProof](PatternProof.lean)
+then requires a relation between these finite states and unpruned subsets
+of the host graph. Initialization, preservation on graphic bytes and
+agreement at EOF imply agreement on every canonical path, including
+empty suffixes. Constructing the relation and deriving the literal edges
+from Rust HIR lowering remain open.
 
 ### Native byte patterns
 
