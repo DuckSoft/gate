@@ -283,6 +283,20 @@ are such self-loops, returning immediately is valid for any graphic
 suffix. EOF operands must still use the full path length. An incoming
 transfer must still run before returning, even on the last byte.
 
+### Native and table handoffs
+
+[`HandoffProof.selection`](HandoffProof.lean) allows several dispatch
+locations to represent the same optimized state. A location can be an
+inlined native block, a loop, a dispatch arm or a decoded table address.
+Its outgoing command either passed the Rust identity check or came from
+the extracted sparse assignment loop. The transfer executes before the
+destination, including on an edge into a terminal block. `emitted` ties
+the ordered writes to the tuple fragments printed by the Rust callback.
+
+The proof quantifies over arbitrary partitions with local `Layout`
+evidence. It does not yet derive that evidence from the emitted branches
+or packed bytes. No assumption about the complete run is needed.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
