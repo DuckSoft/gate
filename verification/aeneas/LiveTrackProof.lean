@@ -1,4 +1,4 @@
-import TDFA.Layout
+import WalkClosure
 import ReuseProof
 import LiveOrderProof
 import TDFA.Pairing
@@ -123,18 +123,20 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
   root : ∀ h, (label 0 h).start = true ∧ (label 0 h).control = ⟨[],false⟩
   finish : ∀ q h, (row g q).winner = some id.val →
     let l := label q h
-    let out := Stack.execute r slots anchored l.start none (load l.base width l.control)
-    out.saved.isSome = true ∧ (row g q).values = flatten out
+    ∃ out, Nonempty (WalkClosure.Call r slots anchored l.start none
+      (load l.base width l.control) out) ∧
+      out.saved = true ∧ (row g q).values = out.transfer.val.map MovesProof.decode
   step : ∀ q (b : UInt8), Path.graphic b →
     let e := edge g q (b.toNat - 33)
     ∀ h h', let src := label q h
             let dst := label e.target h'
             let f := load src.base width src.control
             ∃ first, ReuseProof.Shared r slots anchored src.start f first b ∧
-              let out := Stack.execute r slots anchored src.start (some first) f
-              dst.start = false ∧ dst.control = shape out ∧
-              ∃ parts : List Layout.Part,
-                parts[position sets m id e.target]? = some ⟨r,width,out⟩ ∧
+              ∃ out, Nonempty (WalkClosure.Call r slots anchored src.start (some first) f out) ∧
+              dst.start = false ∧ dst.control = WalkClosure.control out ∧
+              ∃ (parts : List Layout.Part) (part : Layout.Part),
+                parts[position sets m id e.target]? = some part ∧
+                part.values = out.transfer.val.map MovesProof.decode ∧
                 key e.target = parts.map Layout.Part.key ∧
                 e.moves = parts.flatMap Layout.Part.values
 
@@ -151,7 +153,12 @@ noncomputable def tracker (p : Projection v w src dst m g)
     · contradiction
   · intro q winner
     have live := at_finish p j q winner
-    obtain ⟨bit,values⟩ := data.finish q live winner
+    obtain ⟨o,⟨call⟩,bit,values⟩ := data.finish q live winner
+    obtain ⟨control,transfer⟩ := WalkClosure.exact_output call
+    rw [transfer] at values
+    have same := congrArg Control.saved control
+    simp only [WalkClosure.control,shape] at same
+    rw [same] at bit
     obtain ⟨t,saved,eq⟩ := Layout.finish r slots _ _ _ bit
     rw [eq] at values
     rw [Stack.execute_correct r slots _ _ _ _ (fun h _ => data.silent h _)] at saved
@@ -161,11 +168,14 @@ noncomputable def tracker (p : Projection v w src dst m g)
     · rename_i h
       obtain rfl := Option.some.inj atDest
       have prior := before_step p j q b hb h
-      obtain ⟨first,shared,step⟩ := data.step q b hb prior h
-      rw [← shared.same] at step
-      simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => data.silent h _)] at step
-      obtain ⟨start,control,parts,atIndex,key,moves⟩ := step
+      obtain ⟨first,shared,o,⟨call⟩,start,control,parts,part,atIndex,values,key,moves⟩ :=
+        data.step q b hb prior h
+      have result := WalkClosure.exact_output call
+      rw [← shared.same] at result
+      simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => data.silent h _)] at result
+      rw [result.1] at control
       obtain ⟨pre,post,off,flat⟩ := Layout.locate parts _ _ atIndex _ key
+      rw [values,result.2] at flat
       exact ⟨_,dite_eq_left prior,start,control,pre,post,
         (data.offset _ h).trans off,moves.trans flat⟩
     · contradiction

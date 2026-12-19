@@ -74,7 +74,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkLink WalkSets MovesProof SlotsProof WalkMap WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
@@ -90,6 +90,11 @@ for name in subject contains invoke_all; do
   grep -Fq "'GateStudy.ReaderProof.$name' " audit
 done
 grep -Fq "'GateStudy.WalkProof.correct' " audit
+grep -Fq "'GateStudy.WalkFan.expand' " audit
+grep -Fq "'GateStudy.WalkLink.simulate' " audit
+grep -Fq "'GateStudy.WalkMap.decode_run' " audit
+grep -Fq "'GateStudy.WalkSets.Adapter.callbacks' " audit
+grep -Fq "'GateStudy.WalkClosure.exact_output' " audit
 for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit
 done

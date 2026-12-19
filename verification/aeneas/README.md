@@ -355,8 +355,23 @@ proves the reverse push order for arbitrary slices, including empty ones.
 [Vec::pop](Walk/FunsExternal.lean) is modeled by reading and removing
 the last element. Copy must clone identically. The callbacks must account
 for visited PCs, successor membership and decreasing work budget.
-The instruction adapter and initial frontier still need a bridge to
-the numbered program.
+
+[WalkClosure.exact_output](WalkClosure.lean) links that traversal to
+`Stack.execute`. [WalkSets](WalkSets.lean) derives both callback invariants
+from separate set insertions. [WalkMap](WalkMap.lean) proves that decoding
+Rust `moves::Source` commutes with the traversal. [WalkFan](WalkFan.lean)
+expands a wide union as left-associated forks whose private PCs are
+visited before the first real alternative. [WalkLink](WalkLink.lean)
+simulates the worklist on the numbered binary program. Private nodes
+cannot be destinations of real instructions or appear in the initial
+stack. Their removal therefore cannot suppress another alternative.
+
+Live lanes now carry successful Rust calls at EOF and at each representative
+byte, with the actual successor IDs, saved bit and transfer connected to
+the builder's output. The resulting control and flattened moves are
+proved from those calls. The builder still owes the initial stack,
+instruction correspondence, the embedding of real IDs into numbered PCs,
+the callback effects and the wiring of outputs to rows and edges.
 
 [`IntervalProof`](IntervalProof.lean) extracts the [interval operations](../../gate-codegen/src/tagged/interval.rs).
 Given the first candidate transition ending at or after the current byte,
