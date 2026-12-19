@@ -96,7 +96,7 @@ for module in EmitterProof PlanProof PlanGroups PlanText ModuleProof ReaderProof
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof TerminalProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof ReverseProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink ReaderIds ReaderDecision SessionInput Producer; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof GraphInput FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink ReaderIds ReaderDecision SessionInput Producer; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -277,6 +277,9 @@ grep -Fq "'GateStudy.SelectorText.capacity' " audit
 grep -Fq "'GateStudy.GraphProof.checked' " audit
 grep -Fq "'GateStudy.GraphProof.validated' " audit
 grep -Fq "'GateStudy.GraphProof.Check.valid' " audit
+for name in programs sizes Checked.valid; do
+  grep -Fq "'GateStudy.GraphInput.$name' " audit
+done
 grep -Fq "'GateStudy.FrameProof.emitted' " audit
 grep -Fq "'GateStudy.FrameProof.exactText' " audit
 grep -Fq "'GateStudy.TagCalls.transfer' " audit

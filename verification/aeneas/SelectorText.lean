@@ -1,3 +1,4 @@
+import GraphInput
 import PlanText
 import TagDriver
 import GraphProof
@@ -33,7 +34,7 @@ inductive Emitted (rules : Routing.Rules n) : ModuleProof.Host → Prop where
       {a : NativeProof.Mixed code t} {size text} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
       (layout : HandoffProof.Layout code h)
-      (checked : GraphProof.Check h)
+      (checked : GraphInput.Checked build.live.plans h)
       (bank : Maximum h size) (calls : TagDriver.Render a size text)
       (plans : String)
       (printed : generator.plans.write EmitterProof.writer "" build.live.plans = .ok plans) :
@@ -70,7 +71,7 @@ theorem built (emit : Emitted rules host) :
   | @captured L code t a size text g h build reduce layout checked bank calls plans _ =>
     obtain ⟨program,link,printed,same,labels,entry⟩ := TagDriver.emitted calls
     rw [← same] at bank
-    obtain ⟨groups,wf⟩ := checked.valid
+    have wf := checked.valid
     refine ⟨.captured program,?_,.captured build reduce layout wf (capacity bank) labels entry⟩
     have hd : text.toList.head? ≠ some 'f' := by
       cases printed with

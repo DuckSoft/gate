@@ -1068,6 +1068,15 @@ The input contract requires the table length and requested group numbers
 to agree with the route declarations. Resolving names in the replacement
 text and applying the expansion to an action remain outside the proof.
 
+## Reading graph check inputs
+
+[GraphInput](GraphInput.lean) interprets the two closures of
+`Graph::check` as checked slice reads. The operation pool contains the
+dereferenced slices, and the plan table is the same table that supplies
+liveness and the emitted plan pieces. Thus the checked arity of a winner
+is its actual group count. The correspondence of the Rust closures and
+Arc dereferences with these adapters is trusted.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
