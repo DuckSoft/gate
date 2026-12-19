@@ -29,7 +29,7 @@ fn live(dfa: &[State], plans: &[Option<Template>], budget: &mut Budget) -> Resul
     }
     let mut sets = vec![Vec::new(); dfa.len()];
     for (id, seeds) in ends.into_iter().enumerate() {
-        if plans[id].as_ref().is_none_or(|t| t.groups.is_empty()) {
+        if !crate::plans::uses_groups(&plans[id]) {
             continue;
         }
         propagation::propagate(&pred, &mut sets, id, &seeds, budget)?;

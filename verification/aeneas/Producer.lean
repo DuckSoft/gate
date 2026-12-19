@@ -65,7 +65,6 @@ theorem output (h : RustAccepted project (EmitterProof.build project (environmen
 /-- The callback contract refers to one host. It does not depend on
     successful compilation or even pattern validity on any other host. -/
 def Compiled (patterns : ReadPattern) (host : Host α) (tagged : Bool) (body plans : String) :=
-  PlanText.Generated plans ∧
   ∃ defined : ∀ r ∈ host.routes, PatternDefined patterns r,
     SelectorText.Emitted (host.rules patterns defined) ⟨tagged,body,plans⟩
 
@@ -101,15 +100,15 @@ theorem trace (api : Local driver project patterns site)
     intro host mem
     obtain ⟨j,atHost,rfl⟩ := List.mem_iff_getElem.mp mem
     obtain ⟨i,idx,call⟩ := calls j (by rw [count]; exact atHost)
-    obtain ⟨_,defined,_⟩ := one ⟨j,atHost⟩ i (by simpa using idx) _ _ _ call
+    obtain ⟨defined,_⟩ := one ⟨j,atHost⟩ i (by simpa using idx) _ _ _ call
     exact defined
   refine ⟨ok,⟨⟨H,C,R,b.hosts,count,driver.compile,b.compiler,driver.record,b.observer,
     src,table,view,text,streamed,borrowed,last,written,?_,?_⟩⟩⟩
   · rw [same]
     exact api.metadata _ _ h.nix prepared
   · intro j i eq tag body plans call
-    obtain ⟨generated,_,emitted⟩ := one j i eq tag body plans call
-    exact ⟨generated,emitted⟩
+    obtain ⟨_,emitted⟩ := one j i eq tag body plans call
+    exact ⟨SelectorText.generated emitted,emitted⟩
 
 theorem lowering (api : Local driver project patterns site) :
     Lowering project patterns (environment driver) site :=

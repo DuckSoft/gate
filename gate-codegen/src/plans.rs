@@ -61,3 +61,22 @@ pub(crate) fn write<'a, W: Writer<'a>>(out: &mut W, routes: &'a [Option<Template
         i += 1;
     }
 }
+
+/// Use the same capture criterion to select the backend and seed liveness.
+pub(crate) fn uses_groups(plan: &Option<Template>) -> bool {
+    match plan {
+        Some(t) => !t.groups.is_empty(),
+        None => false,
+    }
+}
+
+pub(crate) fn any_groups(routes: &[Option<Template>]) -> bool {
+    let mut i = 0;
+    while i < routes.len() {
+        if uses_groups(&routes[i]) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}

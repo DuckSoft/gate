@@ -29,7 +29,7 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 charon rustc --preset aeneas --sysroot default --dest-file generator.llbc \
-  --start-from crate::emitter::module --start-from crate::plans::write \
+  --start-from crate::emitter::module --start-from crate::plans::write --start-from crate::plans::any_groups \
   -- --edition=2021 --crate-type=lib -Adead-code generator.rs
 aeneas -backend lean -loops-to-rec -use-lean-modules false \
   -split-files -no-progress-bar -dest Generator generator.llbc
@@ -92,7 +92,7 @@ for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
+for module in EmitterProof PlanProof PlanGroups PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof TerminalProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof ReverseProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
@@ -102,6 +102,9 @@ for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Argume
 done
 grep -Fq "'GateStudy.PlanProof.borrowed' " audit
 grep -Fq "'GateStudy.PlanProof.emitted' " audit
+for name in PlanGroups.test PlanGroups.active PlanGroups.empty LiveSetProof.Plain.aligned SelectorText.plans SelectorText.generated; do
+  grep -Fq "'GateStudy.$name' " audit
+done
 grep -Fq "'GateStudy.PlanText.roundtrip' " audit
 grep -Fq "'GateStudy.PlanText.closed' " audit
 for name in literal_correct index_correct expression_correct module_correct policy_module \

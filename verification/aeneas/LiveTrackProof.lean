@@ -190,20 +190,20 @@ structure Analysis (w : View T (Option U32)) (dst : Slice T) where
   sets : Rows
   jobs : List Job
   ends : Rows
-  used : Nat → Prop
+  plans : PlanGroups.Table
   scan : ReverseProof.Scan w dst.val pred ends
-  schedule : Schedule inst pred used ends.val jobs sets
+  schedule : Schedule inst pred (PlanGroups.used plans) ends.val jobs sets
 
 def Analysis.Covers (a : Analysis w dst) (m : Slice Usize) (g : Machine)
     (i : Nat) : Routing.Matcher → Prop
   | .pattern prog (x::xs) =>
     ∃ id : Usize, id.val = i ∧
-      a.used i ∧
       Nonempty (Lane a.sets m id prog (endpoints (x::xs)).get g)
   | _ => EmptyAt g (some i)
 
 theorem Analysis.labelled (a : Analysis w dst) (p : Projection v w src dst m g)
-    {i : Nat} {pat : Routing.Matcher} (covers : a.Covers m g i pat) :
+    {i : Nat} {pat : Routing.Matcher} (covers : a.Covers m g i pat)
+    (active : pat.groups ≠ [] → PlanGroups.used a.plans i) :
     Labelled g i pat := by
   cases pat with
   | exact | prefixPath => exact covers
@@ -211,11 +211,11 @@ theorem Analysis.labelled (a : Analysis w dst) (p : Projection v w src dst m g)
     cases gs with
     | nil => exact covers
     | cons x xs =>
-      obtain ⟨id,rfl,use,⟨data⟩⟩ := covers
+      obtain ⟨id,rfl,⟨data⟩⟩ := covers
       refine ⟨tracker p (inst := a.inst) (jobs := a.jobs) (pred := a.pred)
         ⟨a.schedule.calls.1,?_,fun q b h => (ReverseProof.coverage a.scan q b h).1⟩ data⟩
       intro q b h win
-      obtain ⟨j,m,eq,mem⟩ := seeds a.scan a.schedule q b h _ win use
+      obtain ⟨j,m,eq,mem⟩ := seeds a.scan a.schedule q b h _ win (active (by simp [Routing.Matcher.groups]))
       exact ⟨j,m,UScalar.eq_of_val_eq eq,mem⟩
 
 #print axioms at_finish

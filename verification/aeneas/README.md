@@ -1055,6 +1055,19 @@ and the tagged tracker proof use this derivation. The outer Rust driver
 must still establish the scan and schedule, including that a request for
 captures enables its job.
 
+## Sharing capture plans
+
+[PlanGroups](PlanGroups.lean) proves that the extracted whole-table
+test and per-job test agree on which routes request captures. A plan
+containing only literal pieces needs no tracker. A capture-using plan
+can still use the plain backend when no such rule can win from the root.
+[SelectorText.plans](SelectorText.lean) ties both backends to the same
+Rust table passed to the plan writer and recovers its serialized pieces.
+This removes the separate plan grammar premise in `Producer.Compiled`.
+The input contract requires the table length and requested group numbers
+to agree with the route declarations. Resolving names in the replacement
+text and applying the expansion to an action remain outside the proof.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

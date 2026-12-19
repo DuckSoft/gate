@@ -1,3 +1,4 @@
+import PlanGroups
 import ReverseProof
 import LiveProof
 import PlainProof
@@ -131,25 +132,34 @@ def noTags (log : Calls inst pred jobs sets) (empty : contents sets 0#usize = []
 /-- The two ways tagged::compile can return no tagged machine. When
     there are no requested groups, no liveness traversal runs at all. -/
 inductive Plain (rules : Routing.Rules n) (v : View S (Option U32)) (rows : Slice S) where
-  | noGroups (empty : ∀ i, (rules i).matcher.groups = [])
-  | noLive {Budget Error : Type} {charge : live.Budget Budget Error}
-      {graph final : Rows} {work : List Job}
-      {ends : Rows} {active : Nat → Prop}
+  | noGroups (plans : PlanGroups.Table) (aligned : PlanGroups.Aligned rules plans)
+      (test : generator.plans.any_groups plans = .ok false)
+  | noLive (plans : PlanGroups.Table) (aligned : PlanGroups.Aligned rules plans)
+      {Budget Error : Type} {charge : live.Budget Budget Error}
+      {graph final : Rows} {work : List Job} {ends : Rows}
       (scan : ReverseProof.Scan v rows.val graph ends)
-      (schedule : Schedule charge graph active ends.val work final)
+      (schedule : Schedule charge graph (PlanGroups.used plans) ends.val work final)
       (root : contents final 0#usize = [])
-      (use : ∀ i, (rules i).matcher.groups ≠ [] → active i.val)
+
+def Plain.table : Plain rules v rows → PlanGroups.Table
+  | .noGroups plans .. | .noLive plans .. => plans
+
+theorem Plain.aligned (mode : Plain rules v rows) : PlanGroups.Aligned rules mode.table := by
+  cases mode with
+  | noGroups _ h _ | noLive _ h _ _ _ => exact h
 
 def Plain.info (mode : Plain rules v rows) : PlainProof.NoTags rules v rows := by
   cases mode with
-  | noGroups empty =>
+  | noGroups _ h test =>
     exact ⟨fun _ _ => False,fun _ => id,
-      fun _ _ _ i _ requested => (requested (empty i)).elim,fun _ _ _ _ _ _ h => h⟩
-  | noLive scan schedule root use =>
+      fun _ _ _ i _ requested => (requested (PlanGroups.empty h test i)).elim,fun _ _ _ _ _ _ h => h⟩
+  | noLive _ h scan schedule root =>
     exact noTags schedule.calls.1 root
-      (fun q a h i win requested => seeds scan schedule q a h i.val win (use i requested))
-      (fun q a h => ReverseProof.graphic scan q a h)
+      (fun q a cell i win requested => seeds scan schedule q a cell i.val win
+        ((PlanGroups.active h i).mpr requested))
+      (fun q a cell => ReverseProof.graphic scan q a cell)
 
+#print axioms Plain.aligned
 #print axioms members
 #print axioms noTags
 #print axioms Plain.info
