@@ -53,7 +53,7 @@ Or run an individual check with `nix build .#checks.<system>.<name>`:
 | `render` | Eval | Tests option descriptions, invalid config rejections, systemd hardening, Rust literal escaping, and compiled claim predicates vs. a Nix interpreter |
 | `assets` | Build | Compares plain and symlinked web trees, compression, alias names and single-file mounts |
 | `build-failure` | Build | Checks diagnostics for invalid patterns, asset links, direct roots and fallbacks |
-| `service` | KVM VM | End-to-end HTTP/1.1, HTTP/2, HTTP/3, WebSockets, metrics, precompressed files, signed links, redirects, timeouts, and reloads |
+| `service` | KVM VM | End-to-end HTTP/1.1, HTTP/2, HTTP/3, WebSockets, metrics, precompressed files, signed links, redirects, timeouts, reloads, concurrent socket activation and recovery after idle exit |
 | `login` | KVM VM | Native OIDC login, typed claims, session renewal, shared callbacks, and logout |
 | `kanidm` | KVM VM | Native OIDC integration against a real Kanidm server |
 | `keycloak` | KVM VM | Native OIDC integration against a real Keycloak server |

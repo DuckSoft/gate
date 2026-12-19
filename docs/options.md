@@ -802,7 +802,7 @@ config.services.gate.defaults.upstream.connectTimeout
 
 ## services\.gate\.upstreams\.\<name>\.endpoints
 
-Backend addresses in round-robin order\. Specify either address and port or a Unix socket\.
+Backend addresses in round-robin order\. Specify address and port, unix, or systemdSocket\.
 
 *Type:*
 list of (submodule)
@@ -826,6 +826,19 @@ TCP port of this backend\.
 
 *Type:*
 null or 16 bit unsigned integer; between 0 and 65535 (both inclusive)
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.upstreams\.\<name>\.endpoints\.\*\.systemdSocket
+
+Name of an enabled systemd\.sockets entry without the \.socket suffix\. Gate connects to its single Unix stream socket over plain HTTP\. Omit address, port and unix\.
+
+*Type:*
+null or string
 
 *Default:*
 

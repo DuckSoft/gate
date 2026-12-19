@@ -18,6 +18,18 @@ pkgs.testers.runNixOSTest {
     networking.interfaces.lo.ipv4.addresses = [ { address = "192.0.2.10"; prefixLength = 32; } ];
     systemd.services.gate.serviceConfig.Restart = lib.mkForce "no";
     systemd.services.gate.serviceConfig.LimitNOFILE = 128;
+    # No wantedBy on either unit. Only Gate pulls in the socket.
+    systemd.sockets.reports.socketConfig = {
+      ListenStream = "/run/gate-reports.sock";
+      SocketGroup = "gate";
+      SocketMode = "0660";
+      Service = "cold-web.service";
+      RemoveOnStop = true;
+    };
+    systemd.services.cold-web.serviceConfig = {
+      DynamicUser = true;
+      ExecStart = "${pkgs.python3}/bin/python ${./activated.py}";
+    };
     services.gate = {
       enable = true;
       defaults.metrics.granularity.requests = "host";
@@ -40,6 +52,10 @@ pkgs.testers.runNixOSTest {
         locations."/".returnStatus = 204;
       };
       upstreams.app.keepaliveTimeout = "2s";
+      upstreams.reports = {
+        endpoints = [ { systemdSocket = "reports"; } ];
+        ioTimeout = "10s";
+      };
       upstreams.long = {
         endpoints = [ { address = "127.0.0.1"; port = 8100; } ];
         keepaliveTimeout = "2s";
@@ -87,6 +103,7 @@ pkgs.testers.runNixOSTest {
           include = [ "requests" ];
         };
         locations."/".proxyTo = "app";
+        locations."/wake".proxyTo = "reports";
         locations."/burst".proxyTo = "burst";
         locations."/active".proxyTo = "long";
         locations."/café" = { proxyTo = "app"; stripPrefix = true; };
@@ -249,6 +266,22 @@ pkgs.testers.runNixOSTest {
         assert edge.succeed(sockets).strip()
     def backend_status(path, args=""):
         return edge.succeed(base + path + " --max-time 10 -o /dev/null -w '%{http_code}' " + args)
+
+    with subtest("socket activation queues cold requests and wakes again after idle exit"):
+        edge.wait_for_unit("reports.socket")
+        inactive = "test $(systemctl show -p ActiveState --value cold-web.service) = inactive"
+        edge.succeed(inactive)
+        replies = edge.succeed(base + "/wake/'[1-8]' --parallel --parallel-max 8 --fail --max-time 10").splitlines()
+        assert len(replies) == 8 and len(set(replies)) == 1 and replies[0], replies
+        edge.wait_until_succeeds(inactive, timeout=15)
+        assert edge.succeed(base + "/wake --fail --max-time 10").strip() != replies[0]
+        edge.wait_until_succeeds(inactive, timeout=15)
+        edge.succeed("systemctl stop reports.socket")
+        assert backend_status("/wake") == "502"
+        assert edge.succeed(base + "/") == "from backend"
+        edge.succeed("systemctl start reports.socket")
+        assert backend_status("/wake") == "200"
+        assert edge.succeed("systemctl show gate -p MainPID --value").strip() == pid
 
     with subtest("upstream failure and recovery without restarting Gate"):
         assert backend_status("/unavailable") == "503"

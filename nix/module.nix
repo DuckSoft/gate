@@ -43,6 +43,7 @@ let
   transports = component ./modules/transports/default.nix { inherit config; };
   inherit (transports) listeners;
   ingress = component ./modules/listeners/default.nix { inherit listeners timeouts; };
+  backends = component ./modules/upstreams/default.nix { inherit config timeouts groups; };
   components = [
     transports
     ingress
@@ -50,7 +51,7 @@ let
       inherit acme routes allowedPolicy;
       ts = config.services.tailscale;
     })
-    (component ./modules/upstreams/default.nix { inherit timeouts; })
+    backends
     (component ./modules/signed-links/default.nix { })
     (component ./modules/oidc/default.nix { inherit claimsPolicy timeouts; })
     (component ./modules/access-policies/default.nix { inherit claimsPolicy; })
@@ -70,7 +71,7 @@ let
       import ./render.nix {
         inherit lib pkgs routes claimsPolicy tailscaleCertDirectory;
         inherit (timeouts) seconds;
-        cfg = cfg // { inherit listeners virtualHosts; };
+        cfg = cfg // { inherit listeners virtualHosts; inherit (backends) upstreams; };
         certs = acme;
       };
   package = pkgs.callPackage ./package.nix { inherit site gateCrane; };
@@ -136,7 +137,10 @@ in
     networking.firewall = ingress.firewall;
     systemd.services.gate = {
       wantedBy = [ "multi-user.target" ];
-      after = [ "network.target" ];
+      # Let systemd start the application on traffic. A failed socket must not
+      # prevent Gate from serving other sites.
+      after = [ "network.target" ] ++ backends.socketUnits;
+      wants = backends.socketUnits;
       # HTTP-01 needs the listener before lego starts validation.
       before = lib.mapAttrsToList (name: _: "acme-order-renew-${name}.service")
         (lib.filterAttrs (name: h: h.tls.enableACME && acme.${name}.webroot != null) cfg.virtualHosts);

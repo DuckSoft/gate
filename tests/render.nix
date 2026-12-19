@@ -180,6 +180,32 @@ let
     ) rules) "Missing Gate assertion for ${option}";
   rejects = rejectsAt "listeners.edge";
   rejectsResearch = rejectsAt "transports.research";
+  socketPath = "/run/reports.sock";
+  reports = { systemdSocket = "reports"; };
+  socketSite = {
+    systemd.sockets.reports = {
+      listenStreams = [ socketPath ];
+      socketConfig = {
+        SocketMode = "0660";
+        SocketGroup = "report-clients";
+        Service = "report-web.service";
+      };
+    };
+    services.gate.upstreams.reports.endpoints = [ reports ];
+  };
+  activated = (evaluate (lib.recursiveUpdate socketSite {
+    services.gate.supplementaryGroups = [ "report-clients" ];
+    services.gate.upstreams.copy.endpoints = [ reports { address = "localhost"; port = 8001; } ];
+  })).config;
+  plain = (evaluate {
+    services.gate.upstreams.reports.endpoints = [ { unix = socketPath; } ];
+    services.gate.upstreams.copy.endpoints = [ { unix = socketPath; } { address = "localhost"; port = 8001; } ];
+  }).config;
+  rejectsSocket = rejectsAt "upstreams.reports.endpoints[0]";
+  socketWith = unit: {
+    systemd.sockets.reports = unit;
+    services.gate.upstreams.reports.endpoints = [ reports ];
+  };
   overrides = {
     services.gate = {
       defaults.listener.http1IdleTimeout = "30s";
@@ -471,6 +497,43 @@ assert valid (lib.recursiveUpdate managed {
   };
 });
 assert valid metricsSite;
+# Socket activation changes only systemd wiring. It must preserve the generated pools.
+assert activated.system.build.gateSource.drvPath == plain.system.build.gateSource.drvPath;
+assert activated.systemd.services.gate.wants == [ "reports.socket" ];
+assert activated.systemd.services.gate.after == [ "network.target" "reports.socket" ];
+assert activated.systemd.services.gate.serviceConfig.SupplementaryGroups == [ "report-clients" ];
+assert valid (socketWith {
+  socketConfig.ListenStream = [ "/run/old.sock" "" ];
+  listenStreams = [ socketPath ];
+});
+assert valid (socketWith {
+  socketConfig = { ListenStream = socketPath; SocketUser = "gate"; SocketMode = "0600"; };
+});
+assert valid (socketSite // { users.groups.report-clients.members = [ "gate" ]; });
+assert rejectsSocket { services.gate.upstreams.reports.endpoints = [ reports ]; } "enabled systemd.sockets";
+assert rejectsSocket (socketWith { enable = false; listenStreams = [ socketPath ]; }) "enabled systemd.sockets";
+assert rejectsSocket (socketWith { }) "exactly one ListenStream";
+assert rejectsSocket (socketWith {
+  listenStreams = [ socketPath ];
+  socketConfig.ListenStream = "/run/other.sock";
+}) "exactly one ListenStream";
+assert builtins.all (path: rejectsSocket (socketWith { listenStreams = [ path ]; }) "literal absolute") [
+  "127.0.0.1:8080" "@reports" "relative.sock" "/run/%i.sock" "/run/a\\x20b.sock"
+  ("/" + lib.concatStrings (lib.replicate 107 "x"))
+];
+assert rejectsSocket socketSite "write access";
+assert rejectsSocket (socketWith {
+  socketConfig = { ListenStream = socketPath; SocketMode = "0466"; SocketUser = "gate"; };
+}) "write access";
+assert rejectsSocket (socketWith {
+  socketConfig = { ListenStream = socketPath; SocketMode = "0888"; };
+}) "octal SocketMode";
+assert builtins.all (extra: rejectsSocket {
+  services.gate.upstreams.reports.endpoints = [ (reports // extra) ];
+} "excludes") [ { unix = socketPath; } { address = "localhost"; } { port = 8001; } ];
+assert rejectsSocket {
+  services.gate.upstreams.reports = { endpoints = [ reports ]; protocol = "https"; tls.serverName = "example.org"; };
+} "plain HTTP";
 assert views."/metrics".match == "exact";
 assert views."/metrics".metrics.granularity.requests == "listener";
 assert views."/full".metrics.granularity.requests == "route";

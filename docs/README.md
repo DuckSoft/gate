@@ -268,6 +268,7 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 
 [`address`](options.md#servicesgateupstreamsnameendpointsaddress) ·
 [`port`](options.md#servicesgateupstreamsnameendpointsport) ·
+[`systemdSocket`](options.md#servicesgateupstreamsnameendpointssystemdsocket) ·
 [`unix`](options.md#servicesgateupstreamsnameendpointsunix)
 
 **`signedLinks.<name>`**
