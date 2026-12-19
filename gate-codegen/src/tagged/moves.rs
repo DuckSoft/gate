@@ -1,6 +1,7 @@
 //! Lower parallel register transfers to the changed cells, in destination order.
 //! Both native branches and packed-table programs use this traversal.
 
+pub mod graph;
 pub mod render;
 pub mod seed;
 

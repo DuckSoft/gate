@@ -20,11 +20,12 @@ mod verify;
 mod walk;
 
 use super::{Error, Result, Rule, State, Template, MAX_STATES};
-use moves::{identity, Source};
+use moves::{
+    graph::{self, Edge, Finish, Row, FIRST, WIDTH},
+    identity, Source,
+};
 use std::{collections::HashMap, sync::Arc};
 
-const FIRST: usize = b'!' as usize;
-const WIDTH: usize = b'~' as usize - FIRST + 1;
 const MAX_REGISTERS: usize = 256;
 const MEMORY: usize = 256 << 20;
 const WORK: usize = 200_000_000;
@@ -83,25 +84,6 @@ impl Budget {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-struct Edge {
-    to: usize,
-    op: usize,
-}
-
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-struct Finish {
-    winner: Option<u32>,
-    values: Vec<Source>,
-}
-
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
-struct Row {
-    count: usize,
-    finish: Finish,
-    edges: [Edge; WIDTH],
-}
-
 #[derive(Default)]
 struct Programs {
     data: Vec<Arc<[Source]>>,
@@ -130,22 +112,11 @@ struct Graph {
 
 impl Graph {
     fn check(&self, plans: &[Option<Template>]) {
-        assert_eq!(self.rows[0].count, 0);
-        for row in &self.rows {
-            let valid = |v: &Source| !matches!(v, Source::Old(i) if *i >= row.count);
-            let groups = row
-                .finish
-                .winner
-                .and_then(|id| plans[id as usize].as_ref())
-                .map_or(0, |t| t.groups.len());
-            assert_eq!(row.finish.values.len(), 2 * groups);
-            assert!(row.finish.values.iter().all(valid));
-            for e in row.edges {
-                let op = &self.ops[e.op];
-                assert_eq!(op.len(), self.rows[e.to].count);
-                assert!(op.iter().all(valid));
-            }
-        }
+        graph::check(
+            &self.rows,
+            |id| &self.ops[id],
+            |id| plans[id as usize].as_ref().map_or(0, |t| t.groups.len()),
+        );
     }
 
     fn terminal(&self, s: usize) -> bool {

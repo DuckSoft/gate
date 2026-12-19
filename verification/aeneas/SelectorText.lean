@@ -1,3 +1,4 @@
+import GraphProof
 import TagText
 import OuterProof
 import LinkProof
@@ -29,7 +30,7 @@ inductive Emitted (rules : Routing.Rules n) : ModuleProof.Host → Prop where
       {a : NativeProof.Mixed code t} {program link text} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
       (layout : HandoffProof.Layout code h)
-      {groups : Array Nat} (valid : TDFA.wellFormed groups h)
+      (checked : GraphProof.Check h)
       (printed : TagText.Output program text) (bank : Maximum h program.size)
       (labels : BranchProof.Labels a program link)
       (entry : BranchProof.Ready a program link code.entry program.entry)
@@ -44,7 +45,8 @@ theorem built (emit : Emitted rules host) :
       rfl
     simp only [read,hd,↓reduceIte]
     exact OuterProof.built build render plans
-  | @captured L code t a program link text g h build reduce layout groups wf printed bank labels entry plans =>
+  | @captured L code t a program link text g h build reduce layout checked printed bank labels entry plans =>
+    obtain ⟨groups,wf⟩ := checked.valid
     refine ⟨.captured program,?_,.captured build reduce layout wf (capacity bank) labels entry⟩
     have hd : text.toList.head? ≠ some 'f' := by
       cases printed with

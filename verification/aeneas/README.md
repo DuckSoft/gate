@@ -896,6 +896,14 @@ The combined compiler theorem now uses this finite execution, with
 graph validity and the successful maximum of row counts as explicit
 premises. Offsets are mathematical naturals.
 
+[GraphProof](GraphProof.lean) connects the post-reduction Rust
+`graph::check` to `TDFA.wellFormed`. Induction covers the rows,
+all 94 outgoing edges per row, and every operand. It also recovers
+valid destination indices and the expected capture arity. The two
+callback contracts identify successful reads of the program pool
+and capture plans. The frontend now supplies the check trace and
+the maximum row width instead of assuming a valid optimized graph.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
