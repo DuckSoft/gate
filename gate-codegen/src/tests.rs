@@ -288,6 +288,27 @@ fn multiline_anchors_equal_plain_ones_on_paths() {
 }
 
 #[test]
+fn encoded_prefix_depth_breaks_ties_by_original_index() {
+    let rules = [
+        Rule {
+            exclude: &["/%C3%A9/raw"],
+            ..rule(Prefix, "/é")
+        },
+        rule(Prefix, "/%C3%A9"),
+        rule(Prefix, "/é/x"),
+        rule(Regex, "^/r"),
+        rule(Regex, "^/regex"),
+    ];
+    for prune in [false, true] {
+        let states = super::machine_with(&rules, prune).unwrap();
+        assert_eq!(run(&states, "/%C3%A9"), Some(0));
+        assert_eq!(run(&states, "/%C3%A9/raw"), Some(1));
+        assert_eq!(run(&states, "/%C3%A9/x/y"), Some(2));
+        assert_eq!(run(&states, "/regex"), Some(3));
+    }
+}
+
+#[test]
 fn non_ascii_literals_match_their_encoded_form() {
     let rules = [
         rule(Prefix, "/"),
