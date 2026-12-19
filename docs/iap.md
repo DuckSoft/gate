@@ -343,6 +343,6 @@ one node. The first nested example has three levels and five nodes.
 
 Define the entire selector once. Gate rejects competing definitions at
 the same Nix priority because concatenating two `any` lists could grant
-access to additional users. The [selector compiler](../nix/claims.nix)
+access to additional users. The [selector compiler](../gate-codegen/src/policy/mod.rs)
 generates short-circuiting Rust predicates that run against the local
 session.

@@ -98,12 +98,13 @@ for name, url, count, code, size in [
     ("local", "https://alternate.test:9446/", 40000, 204, 0),
     ("capture", "https://app.test:9443/move/item", 40000, 302, 0),
     ("proxy", "https://app.test:9443/strip/bulk", 2000, 200, 131072),
+    ("login", "https://app.test:9443/signed-in", 2000, 200, len(b"verified-operator")),
     ("iap", "https://app.test:9443/api", 2000, 200, len(b"verified-operator")),
     ("claims", "https://app.test:9443/finance", 2000, 200, len(b"verified-operator")),
 ]:
     headers = []
-    if name in ("iap", "claims"):
-        # Compare both selectors on the same persisted identity.
+    if name in ("login", "iap", "claims"):
+        # Compare selectors and login-only access on the same persisted identity.
         session = session or sign_in(url)
         headers = session
     issuer = Path("/run/fixture/issuer-requests")

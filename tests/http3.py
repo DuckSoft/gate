@@ -168,19 +168,31 @@ class Backend:
 
 
 async def cancellation(c, backend):
+    async def expect_active(count):
+        for _ in range(50):
+            text = (await c.request("/metrics").wait()).decode()
+            if ('gate_downstream_connections_active{listener="edge",transport="quic"} 1\n' in text
+                    and f'gate_upstream_requests_in_flight{{pool="probe"}} {count}\n' in text):
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError(text)
+
     for stage in ("headers", "body"):
         backend.release.clear()
         stalled = c.request("/probe/" + stage)
         sibling = c.request("/probe/sibling")
         await backend.wait_for(2)
+        await expect_active(2)
         if stage == "body":
             await asyncio.wait_for(stalled.started.wait(), 3)
         c.cancel(stalled)
         await backend.wait_for(1)
+        await expect_active(1)
         assert not sibling.ended.is_set()
         backend.release.set()
         assert await sibling.wait() == b"ok"
         await backend.wait_for(0)
+        await expect_active(0)
     for path in ("/probe/truncated", "/probe/partial-chunk"):
         broken = c.request(path)
         await asyncio.wait_for(broken.ended.wait(), 3)

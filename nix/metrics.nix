@@ -4,7 +4,7 @@ let
   inherit (lib) types;
   inherit (gateLib) opt flag rule;
   scoped = [ "requests" "latency" "certificates" ];
-  families = scoped ++ [ "upstreams" "authentication" "devices" "http3" ];
+  families = scoped ++ [ "activity" "upstreams" "authentication" "devices" "http3" ];
   granularity = types.enum [ "global" "listener" "host" "route" ];
   selection = t: types.nullOr (types.addCheck (types.listOf t)
     (xs: xs != [ ] && lib.unique xs == xs));
@@ -59,6 +59,6 @@ in {
       hosts = array (map (n: hostIds.${n}) (lib.defaultTo [ ] m.virtualHosts));
       requests = level "requests";
       latency = level "latency";
-    } // lib.genAttrs [ "certificates" "upstreams" "authentication" "devices" "http3" ]
+    } // lib.genAttrs [ "certificates" "activity" "upstreams" "authentication" "devices" "http3" ]
       (k: lib.boolToString (enabled k))) + ")";
 }

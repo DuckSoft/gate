@@ -90,7 +90,9 @@ For a quicker iteration, build a single check, for example
 | `examples` | Render each [configuration guide](docs/README.md#examples) module into Rust independently |
 | `keycloak` | Sign in to a disposable realm and exercise allow and deny decisions with ID token and UserInfo claims |
 | `gate` | Release build, generated selector comparisons against an independent matcher, pruning equivalence, compiler limits and build-failure messages, session persistence and upstream selection |
-| `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values, typed references and compiled group selectors against a Nix interpreter |
+| `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values, typed references and inherited metric views |
+| `policy` | Compare compiled native Rust and indexed instructions with the pre-migration closures and a Nix group evaluator |
+| `policy-proof` | Replay the Lean proofs, recompile the named fixture, check mutations and compare the two instruction runners |
 | `build-failure` | A host with an unsupported pattern fails the configured build with an explanation |
 | `service` | Shared workers, listener isolation, shutdown and bind failure recovery, table handoffs and captures, non-ASCII locations, network restrictions, upstream refusal and recovery, read timeouts and POST delivery after disconnect |
 | `login` | Private directory permissions, browser login, concurrent two-app sign-ins through a shared callback, policy rebuild and rollback with an existing session, refresh-token rotation across restart, group changes, issuer outages, WebSocket reconnects, logout during renewal, policy enforcement, TLS resumption, concurrent aliases, file ranges, caching and streaming. Checks query preservation and upload limits over HTTP/1.1, HTTP/2 and HTTP/3, plus multiplexed HTTP/3 cancellation, backpressure, truncation, trailers, shutdown and UDP bind failure |
@@ -115,12 +117,22 @@ when their inputs are unchanged.
 
 ### Testing identity-aware access
 
-Run `nix build --no-link -L .#checks.x86_64-linux.{render,login,kanidm,keycloak}`.
+Run `nix build --no-link -L .#checks.x86_64-linux.{render,policy,policy-proof,login,kanidm,keycloak}`.
 
-- `render` compares every ordered binary selector with up to three leaves over
+- `render` checks option paths, provider references and scope dependencies.
+- `policy` compares every ordered binary selector with up to three leaves over
   three group names against every subset of those groups. It also checks case,
   duplicate names, escaping, depth and width limits, mixed claim expressions,
-  undeclared fields, scope dependencies and schema hashes for literal keys.
+  a gap for an external policy and schema hashes for literal keys. Only the
+  test imports [the old predicate printer](tests/legacy-predicate.nix).
+- `policy-proof` checks the [instruction model](verification/Policy.lean)
+  and [its indexed runner](verification/Refinement.lean) with the pinned
+  Lean compiler. [Check.lean](verification/Check.lean) reads the named
+  fixture independently and compares every atom and both edges. A second
+  experiment compares the Rust runner and Lean on all forward-only tapes
+  of up to four instructions and all per-instruction truth assignments.
+  This is bounded testing of Rust. It does not prove Rust refinement or
+  cover the native printer, token validation or session storage.
 - `login` uses a programmable issuer for complete sign-ins and renewals.
   It checks ID token and UserInfo fields, subject binding, narrowed scopes,
   removed values and recovery after a timeout during refresh token rotation.
@@ -167,6 +179,7 @@ To reproduce it, run the benchmark command above on its own.
 | `local` | 40,000 | TLS, routing and a local 204 on the secondary listener |
 | `capture` | 40,000 | TLS, a regex capture and a 302 redirect from `/move/item` to `https://docs.test:8443/guide/item` |
 | `proxy` | 2,000 | TLS, prefix stripping and a 128 KiB response from the local HTTP/1.1 backend |
+| `login` | 2,000 | The same identity and backend with a login-only policy on `/signed-in` |
 | `iap` | 2,000 | TLS, an existing session, a group selector and a proxied identity response from `/api` |
 | `claims` | 2,000 | The same session and upstream with a mixed ID token and UserInfo rule on `/finance` |
 

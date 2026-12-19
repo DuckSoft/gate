@@ -10,17 +10,41 @@ use crate::{
 use anyhow::Result;
 use async_trait::async_trait;
 use pingora::{
-    apps::HttpServerOptions,
-    connectors::ConnectorOptions,
+    apps::{HttpServerOptions, ServerApp},
     listeners::{tls::TlsSettings, TcpSocketOptions},
-    proxy::{HttpProxy, ProxyServiceBuilder},
+    protocols::Stream,
+    proxy::{http_proxy, HttpProxy},
     server::{configuration::ServerConf, ListenFds, ShutdownWatch},
     services::{listening, Service},
 };
 use std::{sync::Arc, time::Duration};
 use tokio::task::JoinSet;
 
-type Proxy = listening::Service<HttpProxy<proxy::Gateway>>;
+type Proxy = listening::Service<TcpApp>;
+
+// Pingora returns reusable HTTP/1 streams to the listener and multiplexes H2
+// inside process_new. Keep one guard around the whole connection in both cases.
+pub(crate) struct TcpApp {
+    listener: usize,
+    proxy: Arc<HttpProxy<proxy::Gateway>>,
+}
+
+#[async_trait]
+impl ServerApp for TcpApp {
+    async fn process_new(
+        self: &Arc<Self>,
+        stream: Stream,
+        shutdown: &ShutdownWatch,
+    ) -> Option<Stream> {
+        let _active = crate::metrics::connection(self.listener, crate::metrics::Transport::Tcp);
+        listening::Service::handle_event(stream, self.proxy.clone(), shutdown.clone()).await;
+        None
+    }
+
+    async fn cleanup(&self) {
+        self.proxy.cleanup().await;
+    }
+}
 
 // Recreate only the transport when a device changes. The site's compiled
 // tables, authentication store, certificate cache and rules stay shared.
@@ -31,7 +55,6 @@ pub(crate) struct Plan {
     pub cache: Arc<tls::Certificates>,
     pub http3: Option<Arc<HttpProxy<proxy::Gateway>>>,
     conf: Arc<ServerConf>,
-    idle_slots: usize,
     auth: Option<Arc<auth::Auth>>,
     rules: Arc<routes::Rules>,
 }
@@ -47,15 +70,17 @@ impl Plan {
     }
 
     pub fn tcp(&self) -> Result<Proxy> {
-        let mut options = ConnectorOptions::from_server_conf(&self.conf);
-        options.keepalive_pool_size = self.idle_slots;
+        let mut app = http_proxy(&self.conf, self.gateway());
         let mut server = HttpServerOptions::default();
         server.h2_idle_timeout = Some(Duration::from_secs(self.listener.http2_idle_seconds));
-        let mut service = ProxyServiceBuilder::new(&self.conf, self.gateway())
-            .client_options(options)
-            .name(self.listener.name)
-            .server_options(server)
-            .build();
+        app.server_options = Some(server);
+        let mut service = listening::Service::new(
+            self.listener.name.to_owned(),
+            TcpApp {
+                listener: crate::metrics::listener_id(self.listener),
+                proxy: Arc::new(app),
+            },
+        );
         if self.listener.redirect_plain {
             service
                 .endpoints()
@@ -119,30 +144,26 @@ impl Ingress {
         let budget = (fd_limit / 4).min(256) as usize;
         // Keep at least one reusable connection per connector on very large sites.
         let idle_slots = (budget / connectors.max(1)).max(1);
+        // http_proxy multiplies per-worker slots by threads. These are connector
+        // settings only. The ingress Service still owns the entire worker pool.
+        let connector = Arc::new(ServerConf {
+            threads: 1,
+            upstream_keepalive_pool_size: idle_slots,
+            max_retries: conf.max_retries,
+            ..Default::default()
+        });
         for l in SITE.listeners {
             let mut plan = Plan {
                 http3: None,
                 listener: l,
                 hosts: Arc::new(ListenerHosts::new(l, SITE.hosts)?),
                 cache: cache.clone(),
-                conf: conf.clone(),
-                idle_slots,
+                conf: connector.clone(),
                 auth: auth.clone(),
                 rules: rules.clone(),
             };
             if l.http3 {
-                // http_proxy sizes its connector as threads * per-worker slots.
-                // It runs on our existing ingress pool and creates no worker threads.
-                let options = ServerConf {
-                    threads: 1,
-                    upstream_keepalive_pool_size: idle_slots,
-                    max_retries: conf.max_retries,
-                    ..Default::default()
-                };
-                plan.http3 = Some(Arc::new(pingora::proxy::http_proxy(
-                    &Arc::new(options),
-                    plan.gateway(),
-                )));
+                plan.http3 = Some(Arc::new(http_proxy(&plan.conf, plan.gateway())));
             }
             match l.scope {
                 Scope::Any => services.push((plan.tcp()?, plan)),

@@ -219,7 +219,21 @@ assert (
     and "renewed=yes" in r.getheader("Set-Cookie")
 )
 c.close()
+
+
+def activity():
+    # Observe edge over the second listener, keeping app.test's public port.
+    with closing(http.client.HTTPSConnection("app.test", 9446, context=ctx, timeout=5)) as c:
+        c.request("GET", "/metrics", headers={"Host": "app.test:9443"})
+        r = c.getresponse()
+        assert r.status == 200, r.status
+        return {line.split()[0]: float(line.split()[1]) for line in r.read().decode().splitlines()
+                if line and not line.startswith("#")}
+
+
 def check_http2_idle_timeout():
+    clients = 'gate_downstream_connections_active{listener="edge",transport="tcp"}'
+    pending = 'gate_requests_in_flight{listener="edge"}'
     tls = ssl.create_default_context(cafile="/run/fixture/ca.pem")
     tls.set_alpn_protocols(["h2"])
     with socket.create_connection(("app.test", 9443), timeout=8) as tcp:
@@ -227,6 +241,7 @@ def check_http2_idle_timeout():
             assert sock.selected_alpn_protocol() == "h2"
             h2 = H2Connection()
             h2.initiate_connection()
+
             def request(stream, path):
                 h2.send_headers(stream, [
                     (":method", "GET"), (":scheme", "https"),
@@ -236,23 +251,34 @@ def check_http2_idle_timeout():
             # /inspect completes while /events stays silent for three seconds.
             request(1, "/events")
             request(3, "/inspect")
+            request(5, "/events")
             sock.sendall(h2.data_to_send())
             ended = set()
             body = bytearray()
+            streaming = set()
+            sampled = False
             while chunk := sock.recv(65536):
                 for event in h2.receive_data(chunk):
-                    if isinstance(event, DataReceived) and event.stream_id == 1:
-                        body.extend(event.data)
+                    if isinstance(event, DataReceived) and event.stream_id in (1, 5):
+                        if event.stream_id == 1:
+                            body.extend(event.data)
+                        if event.data:
+                            streaming.add(event.stream_id)
                     if isinstance(event, StreamEnded):
                         ended.add(event.stream_id)
-                        if ended == {1, 3}:
+                        if ended == {1, 3, 5}:
                             # Reuse the socket after the quiet stream completes.
-                            request(5, "/inspect")
+                            request(7, "/inspect")
+                if not sampled and streaming == {1, 5} and ended == {3}:
+                    sample = activity()
+                    assert sample[clients] == 1 and sample[pending] == 2, sample
+                    sampled = True
                 if outgoing := h2.data_to_send():
                     sock.sendall(outgoing)
             # recv observes closure on the original socket. A missing idle
             # timeout would leave it open and fail the test with socket.timeout.
-            assert ended == {1, 3, 5} and b"data: last" in body, (ended, body)
+            assert ended == {1, 3, 5, 7} and b"data: last" in body, (ended, body)
+            assert sampled
 
 
 check_http2_idle_timeout()
@@ -268,6 +294,9 @@ with closing(http.client.HTTPSConnection("app.test", 9443, context=ctx, timeout=
         assert r.status == status
         r.read()
         assert c.sock is original
+    sample = activity()
+    assert sample['gate_downstream_connections_active{listener="edge",transport="tcp"}'] == 1
+    assert sample['gate_requests_in_flight{listener="edge"}'] == 0
     assert original.recv(1) == b""
 
 # A quiet active response can outlast the idle timeout.
@@ -276,6 +305,8 @@ c, r = get("/events")
 assert r.readline() == b"data: first\n" and time.monotonic() - t < 2
 assert b"data: last" in r.read()
 c.close()
+header_count = 'gate_upstream_response_header_duration_seconds_count{pool="app"}'
+before_upgrade = activity()[header_count]
 c, r = get(
     "/ws",
     {
@@ -286,6 +317,7 @@ c, r = get(
     },
 )
 assert r.status == 101 and r.fp.read(4) == bytes([0x81, 2]) + b"ok"
+assert activity()[header_count] == before_upgrade + 1
 c.close()
 c = http.client.HTTPConnection("app.test", 9443, timeout=5)
 c.request("GET", "/hello?q=2")

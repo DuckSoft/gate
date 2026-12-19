@@ -88,6 +88,11 @@
           cargoClippyExtraArgs = "--workspace --all-targets -- -D clippy::all";
         };
         inherit (self.packages.${system}) gate docs;
+        policy = import ./tests/policy.nix { inherit pkgs; module = self.nixosModules.gate; };
+        policy-proof = import ./verification {
+          inherit pkgs;
+          comparison = self.checks.${system}.policy;
+        };
         assets = import ./tests/assets.nix { inherit pkgs; };
         claims-example = (pkgs.nixos {
           imports = [ self.nixosModules.gate ./tests/claims-example.nix ];

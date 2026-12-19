@@ -3,6 +3,7 @@
 mod automaton;
 mod emit;
 mod plan;
+pub mod policy;
 mod tagged;
 mod template;
 

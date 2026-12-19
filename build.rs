@@ -5,10 +5,11 @@ mod fixture;
 #[allow(dead_code)]
 #[path = "src/model.rs"]
 mod model;
+use gate_codegen::policy::input as policy_input;
 #[path = "src/site.rs"]
 mod site;
 
-use gate_codegen::{Kind, Piece, Rule};
+use gate_codegen::{policy, Kind, Piece, Rule};
 use model::{Action, ProxyPath, RouteMatch};
 use std::{env, fmt::Write, fs, path::PathBuf};
 
@@ -18,6 +19,45 @@ fn main() {
     }
     generate(&site::SITE, "selectors.rs");
     generate(&fixture::SITE, "fixture_selectors.rs");
+    policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
+    policies(
+        &fixture::SITE,
+        fixture::POLICY_INPUTS,
+        "fixture_policies.rs",
+    );
+}
+
+fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) {
+    let clients = site
+        .providers
+        .iter()
+        .map(|p| policy::Client {
+            group: p.group,
+            name: p.name,
+            fields: p.claims,
+            scopes: p.scopes,
+        })
+        .collect::<Vec<_>>();
+    let bindings = site
+        .policies
+        .iter()
+        .map(|p| policy::Binding {
+            name: p.name,
+            provider: match p.backend {
+                model::AuthBackend::Oidc { provider } => Some(provider.0),
+                model::AuthBackend::Forward { .. } => None,
+            },
+        })
+        .collect::<Vec<_>>();
+    let compiled = policy::compile(&clients, &bindings, inputs).unwrap_or_else(|e| {
+        eprintln!("gate: {e}");
+        std::process::exit(1)
+    });
+    fs::write(
+        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(file),
+        policy::dispatch(&compiled),
+    )
+    .unwrap();
 }
 
 fn generate(site: &model::Site, filename: &str) {
