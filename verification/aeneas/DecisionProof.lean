@@ -18,8 +18,8 @@ def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selec
     (DispatchProof.run (PlacementProof.tagged a) s ((fun _ => 0),0) p).bind (TDFA.decode n p.length)
 
 inductive Built (rules : Routing.Rules n) : Selector → Prop where
-  | plain {a s} (build : PlainEmitProof.Build rules a)
-      (emission : PlainArrayProof.Emission build.plan build.locations a)
+  | plain {a s} (build : PlainEmitProof.Build rules)
+      (emission : PlainArrayProof.Emission PlainEmitProof.view build.locations a)
       (compiled : DispatchProof.Complete (PlacementProof.plain a) s) : Built rules (.plain a s)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
       {a : NativeProof.Mixed code t} {s} {g h : TDFA.Machine}

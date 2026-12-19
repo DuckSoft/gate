@@ -693,9 +693,7 @@ writer, including the selection of 16-bit or 32-bit cells. Its reader
 recognizes the loop, both uses of the high bit, the EOF column and both
 arrays. Given the 256 class entries and the cell count, `roundtrip`
 restores the four table fields of the executable program and consumes
-exactly the generated function. The table writer receives the class
-map and flattened cells as inputs. The caller must still supply their
-construction and placement in the larger selector.
+exactly the generated function. The driver below supplies the class map and flattened cells.
 
 [TableOnly](TableOnly.lean) supplies a concrete body reader for plain
 selectors entered directly through the table. `selection` consumes
@@ -718,9 +716,9 @@ The result is exactly the flattened sequence, including EOF words.
 [CellLayout](CellLayout.lean) composes those results with `TableOnly`.
 The hypotheses now describe the calls, input rows, ID order, capacities
 and the dictionary adapter. The proof derives cell contents, closure, terminal
-recognition and decoded behavior. `AllRows` links the Rust state slice
-to the rows of the partition. The Rust driver must still establish that
-link and the sequence of calls.
+recognition and decoded behavior. `Entry` links the Rust state slice
+to the partition. `Visit.entry` shows that a direct table entry requires
+no native blocks, even when some rows are absent from the table.
 
 [ColumnProof](ColumnProof.lean) extracts the destination signature for
 each input byte. [ClassScan](ClassScan.lean) interprets Rust's
@@ -738,6 +736,14 @@ row exactly once in ascending order. The [Option clone adapter](Router/FunsExter
 supplies standard library semantics for the initially empty addresses.
 The driver proof checks the array length before the mutable slice is
 written back, and the Rust limit before allocating the cell vector.
+
+[Direct](Direct.lean) discharges the writer, driver and layout obligations
+for the direct case. Given a plain graph construction and a successful
+Rust `state::table` call returning no native offsets, `built` recovers
+a selector by reading the wrapped Rust output. `selection` proves its
+result on every canonical path. Neither the table flags nor the set of
+routes is fixed. The graph construction and standard library adapters
+remain separate obligations.
 
 ## Native dispatch and inlining
 

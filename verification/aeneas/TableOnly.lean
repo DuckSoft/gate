@@ -81,19 +81,18 @@ theorem recover (w : Wrote i h) :
 
 variable {n : Nat} {rules : Routing.Rules n}
 
-/-- Local row facts suffice. No native branches are needed for indices
-    outside the slice of partitioned states. -/
+/-- Local row facts suffice. A table entry cannot visit native blocks,
+    even if some other partition contains native rows. -/
 structure Rows (rules : Routing.Rules n) (i : Input) where
-  build : Build rules i.program
+  build : Build rules
   plan : PlainLayoutProof.Plan
   packed : ArrayData plan i.program
   entry : plan.table 0#usize = true
   initial : plan.offset 0#usize = 0
-  allRows : ∀ (q : Usize) r, build.locations.val[q.val]? = some r → plan.table q = true
   winner : ∀ (q : Usize) r, build.locations.val[q.val]? = some r →
-    plan.winner q = (build.plan.output r).map UScalar.val
+    plan.winner q = (PlainEmitProof.view.output r).map UScalar.val
   destination : ∀ (q : Usize) r, build.locations.val[q.val]? = some r → ∀ b, Path.graphic b →
-    packed.dest q b = (build.plan.edge r (ControlProof.column 0 b)).1
+    packed.dest q b = (PlainEmitProof.view.edge r (ControlProof.column 0 b)).1
   terminal : ∀ (q : Usize) r, build.locations.val[q.val]? = some r → plan.terminal q = true →
     ∀ b, Path.graphic b → packed.dest q b = q
 
@@ -107,8 +106,8 @@ theorem built (w : Wrote i h) (r : Rows rules i) :
     winner := r.winner
     destination := r.destination
     terminal := r.terminal
-    answer := fun q row hit absent => by simp [r.allRows q row hit] at absent
-    native := fun q row hit absent => by simp [r.allRows q row hit] at absent
+    answer := fun _ _ _ visit => by have h := visit.entry; simp [r.entry] at h
+    native := fun _ _ _ visit => by have h := visit.entry; simp [r.entry] at h
   }
 
 theorem selection (w : Wrote i h) (r : Rows rules i) (p : Path.Bytes)

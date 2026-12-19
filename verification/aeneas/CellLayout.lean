@@ -73,18 +73,27 @@ variable {n : Nat} {rules : Routing.Rules n}
 
 /-- Relate each partition row to the Rust state used for table emission.
     There are no hypotheses about decoded cells or terminal recognition. -/
-structure AllRows (rules : Routing.Rules n) (c : Calls rows i) where
-  build : PlainEmitProof.Build rules i.program
+structure Entry (rules : Routing.Rules n) (c : Calls rows i) where
+  build : PlainEmitProof.Build rules
   first : c.ids.val.head? = some 0#usize
-  cover : ∀ (q : Usize) r, build.locations.val[q.val]? = some r → q ∈ c.ids.val
-  states : ∀ (q : Usize) r, build.locations.val[q.val]? = some r →
-    ∃ row, rows.val[q.val]? = some row ∧ row.winner = build.plan.output r ∧
+  states : rows = build.locations
+
+theorem Entry.matches {c : Calls rows i} (h : Entry rules c) (q : Usize) (r : state.State)
+    (pos : h.build.locations.val[q.val]? = some r) :
+    ∃ row, rows.val[q.val]? = some row ∧ row.winner = PlainEmitProof.view.output r ∧
     ∀ b, Path.graphic b → row.next.val[b.toNat]? =
-      some (build.plan.edge r (ControlProof.column 0 b)).1
+      some (PlainEmitProof.view.edge r (ControlProof.column 0 b)).1 := by
+  refine ⟨r,by rw [h.states];exact pos,rfl,?_⟩
+  intro b valid
+  have lt : b.toNat < r.next.val.length := by
+    simp [Path.graphic,UInt8.le_iff_toNat_le] at valid
+    simp
+    omega
+  simp [PlainEmitProof.view,ControlProof.column,List.getElem?_eq_getElem lt]
 
 variable {c : Calls rows i}
 
-noncomputable def layout (h : AllRows rules c) : TableOnly.Rows rules i where
+noncomputable def layout (h : Entry rules c) : TableOnly.Rows rules i where
   build := h.build
   plan := plan rows c.ids.val i.width.val
   packed := packed c
@@ -98,16 +107,15 @@ noncomputable def layout (h : AllRows rules c) : TableOnly.Rows rules i where
     cases eq : c.ids.val with
     | nil => simp [eq] at e
     | cons x xs => simp [eq] at e; simp [plan,e]
-  allRows q r pos := by simp [plan,h.cover q r pos]
   winner q r pos := by
-    obtain ⟨row,at_q,win,_⟩ := h.states q r pos
+    obtain ⟨row,at_q,win,_⟩ := h.matches q r pos
     simp [plan,at_q,win]
   destination q r pos b hb := by
-    obtain ⟨row,at_q,_,edge⟩ := h.states q r pos
+    obtain ⟨row,at_q,_,edge⟩ := h.matches q r pos
     change dest rows q b = _
     simp [dest,at_q,edge b hb]
   terminal q r pos t b hb := by
-    obtain ⟨row,at_q,_,_⟩ := h.states q r pos
+    obtain ⟨row,at_q,_,_⟩ := h.matches q r pos
     have small : b.toNat < 128 := by
       simp [Path.graphic,UInt8.le_iff_toNat_le] at hb
       omega
@@ -115,7 +123,7 @@ noncomputable def layout (h : AllRows rules c) : TableOnly.Rows rules i where
     change dest rows q b = _
     simp [dest,at_q,StateProof.stopped stop _ small]
 
-theorem selection {host : ModuleProof.Host} (w : TableOnly.Wrote i host) (h : AllRows rules c)
+theorem selection {host : ModuleProof.Host} (w : TableOnly.Wrote i host) (h : Entry rules c)
     (p : Path.Bytes) (valid : Path.Canonical p) :
     (TableOnly.read (ModuleProof.code host)).bind (fun a => a.run p n) =
       some (Routing.select rules p) :=

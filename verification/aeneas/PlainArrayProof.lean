@@ -148,8 +148,8 @@ structure Emission (v : View S (Option U32)) (rows : Slice S) (a : Program) wher
     packed.dest q b = (v.edge r (column 0 b)).1
   terminal : ∀ (q : Usize) r, rows.val[q.val]? = some r → plan.terminal q = true →
     ∀ b, Path.graphic b → packed.dest q b = q
-  answer : ∀ (q : Usize) r, rows.val[q.val]? = some r → plan.table q = false → a.answer q.val = plan.winner q
-  native : ∀ (q : Usize) r, rows.val[q.val]? = some r → plan.table q = false →
+  answer : ∀ (q : Usize) r, rows.val[q.val]? = some r → Visit plan v rows q → a.answer q.val = plan.winner q
+  native : ∀ (q : Usize) r, rows.val[q.val]? = some r → Visit plan v rows q →
     GroupProof.Grouped 0 128 (a.block q.val) Prod.fst
       (fun k => packed.dest q (UInt8.ofNat k)) (jump plan)
 

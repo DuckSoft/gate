@@ -89,7 +89,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -169,6 +169,9 @@ grep -Fq "'GateStudy.TableOnly.selection' " audit
 grep -Fq "'GateStudy.CellLayout.packed' " audit
 grep -Fq "'GateStudy.SelectIds.selected' " audit
 grep -Fq "'GateStudy.Driver.table' " audit
+grep -Fq "'GateStudy.Direct.built' " audit
+grep -Fq "'GateStudy.PlainLayoutProof.Visit.entry' " audit
+grep -Fq "'GateStudy.Direct.selection' " audit
 grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
