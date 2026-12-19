@@ -89,7 +89,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof OperandProof AssignProof ByteText DispatchText PackedText; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -202,6 +202,7 @@ grep -Fq "'GateStudy.ByteText.roundtrip' " audit
 grep -Fq "'GateStudy.DispatchText.commands_ok' " audit
 grep -Fq "'GateStudy.DispatchText.answers_ok' " audit
 grep -Fq "'GateStudy.PackedText.roundtrip' " audit
+grep -Fq "'GateStudy.BranchProof.simulate' " audit
 grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit

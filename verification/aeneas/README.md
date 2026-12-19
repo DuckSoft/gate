@@ -858,6 +858,15 @@ table function and leaves an arbitrary suffix untouched. The surrounding
 Rust template and its connection to the packed data still require a
 production linkage proof.
 
+[BranchProof](BranchProof.lean) interprets tagged native branches.
+An unlabelled continue repeats the local loop. A dispatch continue
+jumps through the label map. Assignments read the old bank in parallel,
+each transition consumes one byte, and a table handoff resumes at the
+remaining suffix. Given label and entry correspondence, `simulate`
+proves agreement with the mixed machine for arbitrary paths and banks.
+The bank here is a function. The theorem alone does not establish safe
+indexing of the finite Rust array.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
