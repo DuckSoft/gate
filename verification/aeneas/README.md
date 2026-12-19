@@ -715,6 +715,13 @@ With initially absent addresses and an empty output vector, successful
 writes imply that every representative edge stays in the selected rows.
 The result is exactly the flattened sequence, including EOF words.
 
+[CellLayout](CellLayout.lean) composes those results with `TableOnly`.
+The hypotheses now describe the calls, input rows, ID order, capacities
+and class construction. The proof derives cell contents, closure, terminal
+recognition and decoded behavior. `AllRows` links the Rust state slice
+to the rows of the partition. The Rust driver must still establish that
+link and the sequence of calls.
+
 ## Native dispatch and inlining
 
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
