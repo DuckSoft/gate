@@ -72,3 +72,17 @@ pub fn old(base: usize, thread: usize, width: usize) -> Vec<Source> {
     }
     cells
 }
+
+/// Only an exact copy from each destination's own slot can be skipped.
+/// Copying a prefix is also a no-op because only destination slots remain live.
+pub fn identity(op: &[Source]) -> bool {
+    let mut j = 0;
+    while j < op.len() {
+        let v = op[j];
+        if !matches!(v, Source::Old(i) if i == j) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}

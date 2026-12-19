@@ -268,6 +268,15 @@ the execution of the assignments passed to the writer. The builder must
 still establish the local layouts and connect those assignments to the
 source emitted by both backends.
 
+### Early returns
+
+[`IdentityProof`](IdentityProof.lean) checks the extracted predicate used
+for terminal rows and zero program IDs. A transfer that the predicate
+accepts leaves the register bank unchanged. If all 94 graphic transitions
+are such self-loops, returning immediately is valid for any graphic
+suffix. EOF operands must still use the full path length. An incoming
+transfer must still run before returning, even on the last byte.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

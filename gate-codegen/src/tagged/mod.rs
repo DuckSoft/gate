@@ -17,7 +17,7 @@ mod tests;
 mod verify;
 
 use super::{Error, Result, Rule, State, Template, MAX_STATES};
-use moves::Source;
+use moves::{identity, Source};
 use std::{collections::HashMap, sync::Arc};
 
 const FIRST: usize = b'!' as usize;
@@ -123,12 +123,6 @@ impl Programs {
 struct Graph {
     rows: Vec<Row>,
     ops: Vec<Arc<[Source]>>,
-}
-
-// Copying a prefix is also a no-op. The destination arity determines
-// which cells are readable, so a dropped tail is always unobservable.
-fn identity(op: &[Source]) -> bool {
-    op.iter().enumerate().all(|(j, &x)| x == Source::Old(j))
 }
 
 impl Graph {
