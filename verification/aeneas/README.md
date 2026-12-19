@@ -291,6 +291,14 @@ adds exactly the requested arc as a set, allowing duplicate writes.
 Given these rows and a [batch](../TDFA/Batch.lean) of predicates, the
 proof derives the graph layout for every member of the batch.
 
+[EmissionProof](EmissionProof.lean) composes those operations. Starting
+with the single loop on node zero, the call trace may interleave trie
+insertions and regular expressions. Its constructors follow atomic
+edges, alternatives, concatenation and the extracted repetition loop.
+For every predicate in the resulting graph, the local numbering and
+rewrite witnesses suffice for agreement with the search program.
+The outer Rust HIR dispatch still has to produce such a trace.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
