@@ -27,7 +27,7 @@ extract generator emitter::module
 extract moves lower projection old identity render::assignment render::finish
 extract simulation check
 extract priority winner
-extract closure closure targets
+extract closure closure targets next_epoch
 extract pruning dominator keep summarize retain
 extract ranges lower
 extract cells pack unpack
@@ -55,7 +55,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
-    ClosureProof PruningProof ActivityProof SubsetProof TableProof ClassesProof InternProof RangeProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof SubsetProof TableProof ClassesProof InternProof RangeProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
@@ -81,6 +81,9 @@ for name in scan_correct winner_correct; do
 done
 grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
 grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
+for name in advance bounded Prepared.fresh; do
+  grep -Fq "'GateStudy.EpochProof.$name' " audit
+done
 grep -Fq "'GateStudy.TableProof.walk' " audit
 for name in covered extracted bound same fixed; do
   grep -Fq "'GateStudy.ClassesProof.$name' " audit

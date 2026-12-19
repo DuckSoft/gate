@@ -95,9 +95,15 @@ arbitrary seeds, cycles, duplicate edges and simultaneous start and EOF.
 Marking a node before adding it keeps the queue duplicate-free. Each
 iteration preserves its processed prefix and adds only reachable nodes.
 At exit every node has been processed, so induction on a path proves
-completeness. The theorem assumes a fresh visit epoch and a successful
-Rust return. Epoch management and the caller's final sort remain outside
-the extraction.
+completeness. Each successful call also leaves every mark at most equal
+to the current epoch.
+
+[EpochProof](EpochProof.lean) derives freshness from zero initialization
+and the history of calls. The extracted Rust increment either exceeds all
+existing marks or clears the slice and starts at one after reaching the
+maximum 32-bit value. This argument allows arbitrarily many traversals,
+including repeated wraparound. The caller still has to connect the
+successive buffers and preserve node membership through the final sort.
 
 ### Byte transitions and paths
 
@@ -146,7 +152,7 @@ and transition equations used by `walk` from one construction history.
 The Rust caller must still realize that history, including the standard
 collection semantics, first-insertion order, copied columns and row
 reads. Other obligations include local edge constraints, node layout,
-zeroed activity buffers, fresh epochs and sorting that preserves membership.
+zeroed activity buffers, mark-buffer history and membership-preserving sorting.
 No per-path run or expected winner is an input to the theorem.
 
 ### Pruning before subset interning

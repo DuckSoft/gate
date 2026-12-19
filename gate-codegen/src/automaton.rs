@@ -1,6 +1,6 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
-use super::closure::{accepts_byte, closure, targets, Edge};
+use super::closure::{accepts_byte, closure, next_epoch, targets, Edge};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
@@ -39,17 +39,6 @@ fn bit(b: u8) -> u128 {
 struct Marks {
     seen: Vec<u32>,
     epoch: u32,
-}
-
-impl Marks {
-    fn next(&mut self) -> u32 {
-        if self.epoch == u32::MAX {
-            self.seen.fill(0);
-            self.epoch = 0;
-        }
-        self.epoch += 1;
-        self.epoch
-    }
 }
 
 impl Nfa {
@@ -273,8 +262,8 @@ impl Nfa {
     }
 
     fn closure(&self, marks: &mut Marks, nodes: &[Id], start: bool, end: bool) -> Vec<Id> {
-        let epoch = marks.next();
-        let mut out = closure(&self.edges, &mut marks.seen, epoch, nodes, start, end);
+        marks.epoch = next_epoch(&mut marks.seen, marks.epoch);
+        let mut out = closure(&self.edges, &mut marks.seen, marks.epoch, nodes, start, end);
         out.sort_unstable();
         out
     }

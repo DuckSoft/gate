@@ -91,3 +91,14 @@ pub fn targets(edges: &[Vec<(Edge, usize)>], active: &[usize], bit: u128) -> Vec
 pub fn accepts_byte(mask: u128, bit: u128) -> bool {
     mask & bit != 0
 }
+
+/// Visit marks are reused across all closures for the same graph.
+/// Start again at one after erasing the preceding epoch cycle.
+pub fn next_epoch(seen: &mut [u32], epoch: u32) -> u32 {
+    if epoch == u32::MAX {
+        seen.fill(0);
+        1
+    } else {
+        epoch + 1
+    }
+}

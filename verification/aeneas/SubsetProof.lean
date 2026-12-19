@@ -1,4 +1,4 @@
-import ClosureProof
+import EpochProof
 import PruningProof
 
 open Aeneas Aeneas.Std
@@ -36,7 +36,7 @@ structure CloseRun (g : Graph) (a b : Bool) (input output : Nodes Usize) where
   after : GateStudy.ClosureProof.Marks
   seeds : Slice Usize
   queue : Queue
-  fresh : ∀ x : Usize, before.val[x.val]? ≠ some epoch
+  prepared : EpochProof.Prepared g before epoch
   read : nodes seeds.val = input
   run : closure.closure g before epoch seeds a b = .ok (queue,after)
   write : nodes queue.val = output
@@ -45,7 +45,7 @@ theorem CloseRun.exact_image {input output : Nodes Usize}
     (c : CloseRun g a b input output) : output = image (eps g a b) input := by
   refine c.write.symm.trans (Eq.trans ?_ (congrArg (image (eps g a b)) c.read))
   funext x
-  exact propext (((closure_correct c.seeds c.fresh c.run).2 x).trans single_origin)
+  exact propext (((closure_correct c.seeds c.prepared.fresh c.run).2 x).trans single_origin)
 
 /-- The key uses one extracted test per distinct byte mask in the graph.
     Any order works as long as the same order is used for every byte. -/
@@ -89,7 +89,7 @@ structure Direct (g : Graph) (rep : U128) (input output : Nodes Usize) where
   active : Slice Usize
   dst : Queue
   queue : Queue
-  fresh : ∀ x : Usize, before.val[x.val]? ≠ some epoch
+  prepared : EpochProof.Prepared g before epoch
   read : nodes active.val = input
   scan : closure.targets g active rep = .ok dst
   run : closure.closure g before epoch dst.deref false false = .ok (queue,after)
@@ -108,7 +108,7 @@ theorem MoveRun.exact_image {bit : U128} {input output : Nodes Usize}
   refine d.write.symm.trans (Eq.trans ?_ (congrArg (image (move g bit)) d.read))
   funext x
   rw [← class_move c.complete c.same]
-  exact propext ((transition_correct d.active c.rep d.dst d.fresh d.scan d.run).2 x)
+  exact propext ((transition_correct d.active c.rep d.dst d.prepared.fresh d.scan d.run).2 x)
 
 def exclusion (view : View Usize) (u : Usize) := view.marker u ∨ view.pending u
 
