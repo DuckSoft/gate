@@ -59,12 +59,12 @@ fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -
             },
         })
         .collect::<Vec<_>>();
-    let compiled = policy::compile(&clients, &bindings, inputs).unwrap_or_else(|e| {
+    let source = policy::generate(&clients, &bindings, inputs).unwrap_or_else(|e| {
         eprintln!("gate: {e}");
         std::process::exit(1)
     });
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(file);
-    fs::write(&path, policy::dispatch(&compiled)).unwrap();
+    fs::write(&path, source).unwrap();
     path
 }
 

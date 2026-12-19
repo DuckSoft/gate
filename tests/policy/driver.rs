@@ -6,7 +6,9 @@ use policy::input as policy_input;
 #[allow(dead_code, unused_imports)]
 mod model;
 mod site;
-use policy::{Binding, Client, Compiled};
+#[cfg(compare)]
+use policy::Compiled;
+use policy::{Binding, Client};
 include!("cases.rs");
 #[cfg(compare)]
 mod native;
@@ -35,11 +37,15 @@ fn main() {
             },
         })
         .collect();
-    let rows: Vec<Compiled> = policy::compile(&clients, &bindings, site::POLICY_INPUTS).unwrap();
     #[cfg(not(compare))]
-    print!("{}", policy::dispatch(&rows));
+    print!(
+        "{}",
+        policy::generate(&clients, &bindings, site::POLICY_INPUTS).unwrap()
+    );
     #[cfg(compare)]
     {
+        let rows: Vec<Compiled> =
+            policy::compile(&clients, &bindings, site::POLICY_INPUTS).unwrap();
         compare_cases(&rows);
         println!(
             r#"["gate-iap-tape",1,[{}]]"#,
