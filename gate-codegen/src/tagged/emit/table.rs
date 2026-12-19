@@ -198,9 +198,11 @@ pub(super) fn emit(
         }
     }
     cells.emit(src);
+    src.push_str("static CLASS: [u8; 128] = ");
+    crate::selectors::array(src, &class);
     writeln!(
         src,
-        r#"static CLASS: [u8; 128] = {class:?};
+        r#";
 fn table(path: &[u8], mut i: usize, mut state: usize, r: &mut [usize; {bank}]) -> Option<(RouteId, Spans)> {{
     while state < {count} {{
         let Some(&b) = path.get(i) else {{

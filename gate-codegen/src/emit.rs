@@ -62,11 +62,7 @@ fn table(plan: &Plan, src: &mut String) -> Result<Vec<usize>> {
     for (row, &id) in ids.iter().enumerate() {
         offsets[id] = row * (width + 1);
     }
-    let (ty, tag) = if ids.len() * (width + 1) <= 32768 {
-        ("u16", 1usize << 15)
-    } else {
-        ("u32", 1usize << 31)
-    };
+    let tag = crate::selectors::table_tag(ids.len() * (width + 1));
     let encode = |i: usize| plan.states[i].winner.map_or(0, |id| id as usize + 1);
     let mut cells = Vec::new();
     for i in ids {
@@ -81,22 +77,7 @@ fn table(plan: &Plan, src: &mut String) -> Result<Vec<usize>> {
         }
         cells.push(encode(i));
     }
-    let n = cells.len();
-    writeln!(
-        src,
-        r#"fn table(path: &[u8], mut row: usize) -> Option<RouteId> {{
-        static CLASS: [u8; 256] = {class:?};
-        static DATA: [{ty}; {n}] = {cells:?};
-        for &byte in path {{
-            row = DATA[row + CLASS[byte as usize] as usize] as usize;
-            if row >= {tag} {{
-                return ((row - {tag}) as u32).checked_sub(1).map(RouteId);
-            }}
-        }}
-        (DATA[row + {width}] as u32).checked_sub(1).map(RouteId)
-    }}"#
-    )
-    .unwrap();
+    crate::selectors::plain_table(src, &class, &cells, width, tag);
     Ok(offsets)
 }
 

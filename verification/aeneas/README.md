@@ -683,9 +683,19 @@ has the same destination on every such row. Each row is followed by
 its EOF word. Both the byte lookup and EOF lookup are in bounds, including
 the last row. [ColumnsProof](ColumnsProof.lean) derives coverage and the
 128-column bound by scanning the alphabet in order. Existing class IDs stay
-stable when new keys arrive. Connecting these map operations to Rust,
-placement of native blocks and
-printing of the final Rust text still need a production correspondence.
+stable when new keys arrive.
+
+[ArrayProof](ArrayProof.lean) recovers the elements written by the
+[Rust array writer](../../gate-codegen/src/selectors.rs) from a declared
+length, leaving the suffix untouched. Both emitters use this writer for
+class IDs. [TableText](TableText.lean) extracts the plain table function
+writer, including the selection of 16-bit or 32-bit cells. Its reader
+recognizes the loop, both uses of the high bit, the EOF column and both
+arrays. Given the 256 class entries and the cell count, `roundtrip`
+restores the four table fields of the executable program and consumes
+exactly the generated function. The table writer receives the class
+map and flattened cells as inputs. The caller must still supply their
+construction and placement in the larger selector.
 
 ## Native dispatch and inlining
 

@@ -25,7 +25,7 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
-extract selectors append finish ranges::lower
+extract selectors append finish ranges::lower array plain_table table_tag
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
@@ -80,7 +80,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof LinkProof; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -148,6 +148,8 @@ for name in class_move reachable eof CloseRun.exact_image; do
 done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 grep -Fq "'GateStudy.RangeProof.roundtrip' " audit
+grep -Fq "'GateStudy.ArrayProof.roundtrip' " audit
+grep -Fq "'GateStudy.TableText.roundtrip' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
 done

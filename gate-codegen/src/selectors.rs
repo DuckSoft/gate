@@ -61,3 +61,74 @@ pub fn finish<W: Writer>(source: &mut W, table: &str) {
     source.text(table);
     source.text("];\n");
 }
+
+/// Spell array literals explicitly so generated Rust does not depend on
+/// the standard library's Debug representation of slices.
+pub(crate) fn array<T: Copy + Into<usize>>(out: &mut impl Writer, values: &[T]) {
+    out.text("[");
+    let mut i = 0;
+    while i < values.len() {
+        if i != 0 {
+            out.text(", ");
+        }
+        out.decimal(values[i].into());
+        i += 1;
+    }
+    out.text("]");
+}
+
+/// The top bit marks a terminal and is never a valid row offset.
+pub(crate) fn table_tag(count: usize) -> usize {
+    if count <= 32768 {
+        32768
+    } else {
+        2147483648
+    }
+}
+
+pub(crate) fn plain_table(
+    out: &mut impl Writer,
+    class: &[u8],
+    cells: &[usize],
+    width: usize,
+    tag: usize,
+) {
+    out.text(
+        "fn table(path: &[u8], mut row: usize) -> Option<RouteId> {
+        static CLASS: [u8; 256] = ",
+    );
+    array(out, class);
+    out.text(
+        ";
+        static DATA: [",
+    );
+    out.text(if tag == 32768 { "u16" } else { "u32" });
+    out.text("; ");
+    out.decimal(cells.len());
+    out.text("] = ");
+    array(out, cells);
+    out.text(
+        ";
+        for &byte in path {
+            row = DATA[row + CLASS[byte as usize] as usize] as usize;
+            if row >= ",
+    );
+    out.decimal(tag);
+    out.text(
+        " {
+                return ((row - ",
+    );
+    out.decimal(tag);
+    out.text(
+        ") as u32).checked_sub(1).map(RouteId);
+            }
+        }
+        (DATA[row + ",
+    );
+    out.decimal(width);
+    out.text(
+        "] as u32).checked_sub(1).map(RouteId)
+    }
+",
+    );
+}
