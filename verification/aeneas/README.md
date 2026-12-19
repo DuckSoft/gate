@@ -84,6 +84,21 @@ The latter requires the acceptance and exclusion marks to give the right
 eligibility bit through the first eligible rule. A pruned subset may have
 discarded the marks of lower-priority rules.
 
+### Anchored epsilon closure
+
+[`closure_correct`](ClosureProof.lean) proves that the extracted
+[worklist](../../gate-codegen/src/closure.rs) returns each reachable node
+exactly once. A path may follow unconditional edges, start edges at the
+start and end edges at EOF. It cannot consume a byte. The theorem includes
+arbitrary seeds, cycles, duplicate edges and simultaneous start and EOF.
+
+Marking a node before adding it keeps the queue duplicate-free. Each
+iteration preserves its processed prefix and adds only reachable nodes.
+At exit every node has been processed, so induction on a path proves
+completeness. The theorem assumes a fresh visit epoch and a successful
+Rust return. Epoch management and the caller's final sort remain outside
+the extraction.
+
 ### Pruning before subset interning
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
@@ -99,7 +114,7 @@ byte steps preserve accept and exclusion markers, and anchored exclusions
 only advance from pending nodes or an existing marker. EOF closure may
 enable a main expression but cannot introduce a new exclusion. The raw
 unpruned NFA still has to recognize each rule's language. The proof does
-not extract the Thompson builder, the closure worklist or subset interning.
+not extract the Thompson builder or subset interning.
 
 ### Native byte patterns
 

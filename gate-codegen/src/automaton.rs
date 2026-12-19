@@ -1,5 +1,6 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
+use super::closure::{closure, Edge};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, keep, Activity};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
@@ -11,14 +12,6 @@ pub(super) const NFA_NODES: usize = 262_144;
 pub(super) const NFA_EDGES: usize = 1_048_576;
 pub(super) const SUBSET_WORK: usize = 200_000_000;
 pub(super) const MINIMIZE_WORK: usize = 200_000_000;
-
-#[derive(Clone, Copy)]
-enum Edge {
-    Always,
-    Start,
-    End,
-    Bytes(u128),
-}
 
 // The part of a rule that created a node. Pruning uses it to discard nodes
 // of rules that can no longer win. Root 0 and shared literal trie nodes have
@@ -284,23 +277,9 @@ impl Nfa {
         Ok(end)
     }
 
-    fn closure(&self, marks: &mut Marks, mut nodes: Vec<Id>, start: bool, end: bool) -> Vec<Id> {
+    fn closure(&self, marks: &mut Marks, nodes: &[Id], start: bool, end: bool) -> Vec<Id> {
         let epoch = marks.next();
-        let mut out = vec![];
-        while let Some(i) = nodes.pop() {
-            if std::mem::replace(&mut marks.seen[i], epoch) == epoch {
-                continue;
-            }
-            out.push(i);
-            for &(edge, j) in &self.edges[i] {
-                match edge {
-                    Edge::Always => nodes.push(j),
-                    Edge::Start if start => nodes.push(j),
-                    Edge::End if end => nodes.push(j),
-                    _ => (),
-                }
-            }
-        }
+        let mut out = closure(&self.edges, &mut marks.seen, epoch, nodes, start, end);
         out.sort_unstable();
         out
     }
@@ -342,7 +321,7 @@ impl Nfa {
             epoch: 0,
         };
         // Root 0 loops on every byte, so unanchored searches restart at every boundary.
-        let init = self.prune(self.closure(&mut marks, vec![0], true, false));
+        let init = self.prune(self.closure(&mut marks, &[0], true, false));
         let mut intern = BTreeMap::from([((true, init.clone()), 0)]);
         let mut states = vec![init];
         let mut rows = vec![];
@@ -386,7 +365,7 @@ impl Nfa {
                     limit: SUBSET_WORK,
                 });
             }
-            let at_end = self.closure(&mut marks, active.clone(), i == 0, true);
+            let at_end = self.closure(&mut marks, &active, i == 0, true);
             let winner = winner(&self.tags, &|v| at_end.binary_search(&v).is_ok());
             let mut next = [0; ALPHABET];
             for b in 0..ALPHABET {
@@ -405,7 +384,7 @@ impl Nfa {
                         }
                     }
                 }
-                let dest = self.prune(self.closure(&mut marks, dst, false, false));
+                let dest = self.prune(self.closure(&mut marks, &dst, false, false));
                 let key = (false, dest);
                 next[b] = if let Some(&id) = intern.get(&key) {
                     id
@@ -478,4 +457,29 @@ pub(super) fn verify(source: &[State], target: &[State], map: &[usize]) {
         crate::simulation::check(source, target, map),
         "invalid DFA state map"
     );
+}
+
+#[test]
+fn closure_respects_anchors_cycles_and_epoch_wrap() {
+    let mut nfa = Nfa::new(false);
+    nfa.edges = vec![
+        vec![(Edge::Always, 2), (Edge::Bytes(!0), 4)],
+        vec![(Edge::End, 3)],
+        vec![(Edge::Always, 0), (Edge::Start, 1)],
+        vec![(Edge::Always, 1)],
+        vec![],
+    ];
+    let mut marks = Marks {
+        seen: vec![1; 5],
+        epoch: u32::MAX,
+    };
+    for (start, end, expected) in [
+        (true, true, vec![0, 1, 2, 3]),
+        (true, false, vec![0, 1, 2]),
+        (false, true, vec![0, 2]),
+        (false, false, vec![0, 2]),
+    ] {
+        assert_eq!(nfa.closure(&mut marks, &[2, 0, 2], start, end), expected);
+    }
+    assert!(nfa.closure(&mut marks, &[], true, true).is_empty());
 }

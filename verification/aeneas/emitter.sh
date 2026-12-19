@@ -11,7 +11,7 @@ cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/moves.rs" .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,ranges}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -25,6 +25,7 @@ extract generator emitter::module
 extract moves lower projection old
 extract simulation check
 extract priority winner
+extract closure closure
 extract pruning dominator keep
 extract ranges lower
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
@@ -44,10 +45,10 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Moves Simulation Priority Pruning Ranges; do
+    Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof PruningProof RangeProof RouteProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof RangeProof RouteProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -68,6 +69,7 @@ done
 for name in scan_correct winner_correct; do
   grep -Fq "'GateStudy.PriorityProof.$name' " audit
 done
+grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit

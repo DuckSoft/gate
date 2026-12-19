@@ -1,6 +1,7 @@
 //! Compile a host's path selector and any capture-dependent template plans.
 //! The daemon receives numeric route IDs and offsets into the canonical path.
 mod automaton;
+mod closure;
 mod emit;
 mod plan;
 pub mod policy;
