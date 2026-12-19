@@ -284,6 +284,13 @@ theorem allows the child to match empty input and does not assume the
 budget is large enough to finish. It concerns recognition, leaving
 greedy and lazy capture choices to the ordered search.
 
+[AllocationProof](AllocationProof.lean) verifies the extracted Rust
+node allocator and adjacency insertion. The allocator appends both an
+empty row and the supplied owner. Insertion preserves existing arcs and
+adds exactly the requested arc as a set, allowing duplicate writes.
+Given these rows and a [batch](../TDFA/Batch.lean) of predicates, the
+proof derives the graph layout for every member of the batch.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive

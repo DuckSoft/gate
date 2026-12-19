@@ -1,3 +1,4 @@
+import TDFA.Batch
 import TDFA.Repeat
 import TDFA.Wiring
 import TDFA.Pairing
@@ -51,3 +52,4 @@ import TDFA.Recognize
 #print axioms GateStudy.TDFA.Predicate.correct
 #print axioms GateStudy.TDFA.Wiring.recognizes
 #print axioms GateStudy.TDFA.Repeat.correct
+#print axioms GateStudy.TDFA.Batch.separate

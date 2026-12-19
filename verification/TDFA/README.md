@@ -68,6 +68,12 @@ of the root, private nodes and terminal. These results cover the
 normalized expression and its edge layout. The translation from Rust's
 regex syntax tree to that layout remains a separate obligation.
 
+[Batch](Batch.lean) derives this isolation for an entire sequence of
+predicates. Each new predicate allocates a terminal, then its body.
+Extensions to the shared literal trie can be interleaved as long as
+each new edge enters a newly allocated vertex. This permits outgoing
+branches from existing trie nodes and self-loops on new terminals.
+
 ## Comparing a generated tagged selector
 
 Gate can merge states, discard registers and switch to a packed table

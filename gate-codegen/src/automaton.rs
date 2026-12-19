@@ -158,9 +158,11 @@ impl Nfa {
                 limit: NFA_NODES,
             });
         }
-        self.edges.push(vec![]);
-        self.owner.push(self.current);
-        Ok(self.edges.len() - 1)
+        Ok(super::closure::new_node(
+            &mut self.edges,
+            &mut self.owner,
+            self.current,
+        ))
     }
 
     fn edge(&mut self, a: Id, e: Edge, b: Id) -> Result<()> {
@@ -168,7 +170,7 @@ impl Nfa {
             budget: "NFA edges",
             limit: NFA_EDGES,
         })?;
-        self.edges[a].push((e, b));
+        super::closure::insert(&mut self.edges, a, e, b);
         Ok(())
     }
 

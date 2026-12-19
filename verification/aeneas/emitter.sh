@@ -27,7 +27,7 @@ extract generator emitter::module
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
-extract closure closure targets next_epoch bit literal_edges class_mask
+extract closure closure targets next_epoch bit literal_edges class_mask new_node insert
 extract pruning dominator keep summarize retain
 extract ranges lower
 extract repetition repeat
@@ -65,7 +65,7 @@ cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
-    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Batch TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
     Contract/Literal Contract/Parse; do
   cp "$root/verification/$module.lean" "$module.lean"
@@ -76,7 +76,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof NumberedProof AlgebraProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof NumberedProof AlgebraProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
@@ -156,6 +156,9 @@ grep -Fq "'GateStudy.MaskProof.class_mask' " audit
 grep -Fq "'GateStudy.RepeatProof.emitted' " audit
 grep -Fq "'GateStudy.RepeatProof.correct' " audit
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
+for name in fresh insert layout; do
+  grep -Fq "'GateStudy.AllocationProof.$name' " audit
+done
 grep -Fq "'GateStudy.EdgeProof.recognize' " audit
 grep -Fq "'GateStudy.NumberedProof.recognizes' " audit
 grep -Fq "'GateStudy.AlgebraProof.accepts' " audit

@@ -133,3 +133,15 @@ pub fn class_mask(contains: impl Fn(u8) -> bool) -> u128 {
     }
     mask
 }
+
+/// Keep the owner and adjacency arrays indexed by the same node ID.
+pub fn new_node<T>(edges: &mut Vec<Vec<(Edge, usize)>>, owners: &mut Vec<T>, owner: T) -> usize {
+    let id = edges.len();
+    edges.push(Vec::new());
+    owners.push(owner);
+    id
+}
+
+pub fn insert(edges: &mut [Vec<(Edge, usize)>], from: usize, edge: Edge, to: usize) {
+    edges[from].push((edge, to));
+}
