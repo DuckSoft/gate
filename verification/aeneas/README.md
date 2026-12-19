@@ -165,6 +165,13 @@ an extracted target scan and a pruning result. Other columns copy an
 earlier destination. The mask collection may discard duplicates and
 change order as long as it preserves membership.
 
+[RowProof](RowProof.lean) extracts the Rust loop filling the transition
+array. From a successful run it recovers an ordered trace of the direct
+calls and proves that every copied column agrees with its earlier
+representative in the final array. The invariant of the callback may
+change after an insertion. The caller relates those calls to the subset
+map and the array to the stored state.
+
 [InternProof](InternProof.lean) models successful subset lookups and
 insertions. New IDs are the vector length before appending. Every
 previous lookup still resolves to the same node list at the end.
@@ -173,7 +180,7 @@ zero, even if the initial subset reappears. This derives the initial
 and transition equations used by `walk` from one construction history.
 
 The Rust caller must still realize that history, including the standard
-collection semantics, first-insertion order, copied columns and row
+collection semantics, first-insertion order, callback state and row
 reads. Other obligations include local edge constraints, node layout,
 zeroed activity buffers, mark-buffer history and membership-preserving sorting.
 No per-path run or expected winner is an input to the theorem.

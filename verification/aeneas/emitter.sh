@@ -27,7 +27,7 @@ extract generator emitter::module
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
-extract closure closure targets next_epoch bit literal_edges class_mask new_node insert
+extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
 extract ranges lower
 extract thompson repeat sequence alternatives
@@ -76,7 +76,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
@@ -156,6 +156,9 @@ grep -Fq "'GateStudy.MaskProof.class_mask' " audit
 grep -Fq "'GateStudy.RepeatProof.emitted' " audit
 grep -Fq "'GateStudy.RepeatProof.correct' " audit
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
+for name in trace Row.copied Row.used; do
+  grep -Fq "'GateStudy.RowProof.$name' " audit
+done
 grep -Fq "'GateStudy.MarkProof.alloc' " audit
 grep -Fq "'GateStudy.MarkProof.add' " audit
 grep -Fq "'GateStudy.MarkProof.Rows.build' " audit

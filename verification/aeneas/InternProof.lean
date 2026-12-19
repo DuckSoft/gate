@@ -1,4 +1,4 @@
-import ClassesProof
+import RowProof
 
 open Aeneas Aeneas.Std GateStudy.TableProof GateStudy.SubsetProof GateStudy.PruningProof
 open GateStudy.ClassesProof
@@ -95,12 +95,12 @@ structure Construction (g : ClosureProof.Graph) (view : View Usize) (t : Table s
   first : Cut view initial (nodes root)
   tests : List U128
   collected : ∀ m, m ∈ tests ↔ m ∈ masks g
-  copied : ∀ q b, rep tests b < b → t.next q b = t.next q (rep tests b)
   out : Fin size → Fin 128 → Nodes Usize
   dest : Fin size → Fin 128 → List Usize
   scan : ∀ q b, rep tests b = b → Direct g (mask b) (t.active q) (out q b)
   cut : ∀ q b, rep tests b = b → Cut view (out q b) (nodes (dest q b))
-  used : ∀ q b, rep tests b = b → (dest q b,(t.next q b).val) ∈ calls
+  rows : ∀ q, RowProof.Row tests (fun b => (t.next q b).val) fun i z =>
+    ∀ b : Fin 128, i.val = b.val → rep tests b = b → (dest q b,z.val) ∈ calls
 
 def Construction.init (c : Construction g view t) : Initial g view t where
   out := c.initial
@@ -118,8 +118,12 @@ def Construction.cell (c : Construction g view t) (q : Fin size) (b : Fin 128) :
   have step : t.next q b = t.next q r := by
     rcases Nat.eq_or_lt_of_le (bound c.tests b) with eq | lt
     · rw [show r = b from Fin.ext eq]
-    · exact c.copied q b lt
-  have result := resolve c.log _ _ (c.used q r fixedPoint)
+    · exact Fin.ext ((c.rows q).copied b lt)
+  have used : (c.dest q r,(t.next q r).val) ∈ c.calls := by
+    obtain ⟨i,z,hi,hz,call⟩ := (c.rows q).used r fixedPoint
+    rw [← hz]
+    exact call r hi fixedPoint
+  have result := resolve c.log _ _ used
   refine ⟨c.out q r,⟨c.tests,mask r,covered _ _ c.collected,?_,c.scan q r fixedPoint⟩,?_,?_⟩
   · rw [extracted,extracted,show signature c.tests (mask r) = _ from same c.tests b]
   · rw [step,c.read _ _ result.1]

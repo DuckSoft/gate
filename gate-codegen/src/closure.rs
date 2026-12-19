@@ -145,3 +145,19 @@ pub fn new_node<T>(edges: &mut Vec<Vec<(Edge, usize)>>, owners: &mut Vec<T>, own
 pub fn insert(edges: &mut [Vec<(Edge, usize)>], from: usize, edge: Edge, to: usize) {
     edges[from].push((edge, to));
 }
+
+/// Evaluate each byte class once. Its first byte supplies all later
+/// destinations, including the case where the destination is state zero.
+pub fn transitions<const N: usize, E>(
+    repr: &[usize],
+    mut direct: impl FnMut(usize) -> Result<usize, E>,
+) -> Result<[usize; N], E> {
+    let mut next = [0; N];
+    let mut b = 0;
+    while b < N {
+        let r = repr[b];
+        next[b] = if r < b { next[r] } else { direct(b)? };
+        b += 1;
+    }
+    Ok(next)
+}

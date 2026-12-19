@@ -1,7 +1,7 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
 use super::closure::{
-    accepts_byte, bit, class_mask, closure, literal_edges, next_epoch, targets, Edge,
+    accepts_byte, bit, class_mask, closure, literal_edges, next_epoch, targets, transitions, Edge,
 };
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
@@ -299,17 +299,11 @@ impl Nfa {
             }
             let at_end = self.closure(&mut marks, &active, i == 0, true);
             let winner = winner(&self.tags, &|v| at_end.binary_search(&v).is_ok());
-            let mut next = [0; ALPHABET];
-            for b in 0..ALPHABET {
-                let rep = repr[b];
-                if rep < b {
-                    next[b] = next[rep];
-                    continue;
-                }
+            let next = transitions(&repr, |b| {
                 let dst = targets(&self.edges, &active, bit(b as u8));
                 let dest = self.prune(self.closure(&mut marks, &dst, false, false));
                 let key = (false, dest);
-                next[b] = if let Some(&id) = intern.get(&key) {
+                Ok(if let Some(&id) = intern.get(&key) {
                     id
                 } else {
                     let id = states.len();
@@ -322,8 +316,8 @@ impl Nfa {
                     states.push(key.1.clone());
                     intern.insert(key, id);
                     id
-                };
-            }
+                })
+            })?;
             rows.push(State { winner, next })
         }
         Ok(rows)
