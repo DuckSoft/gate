@@ -1,21 +1,14 @@
 import DfaProof
-import TDFA.Pairing
+import LiveTrackProof
 
 open Aeneas Aeneas.Std GateStudy.Spec GateStudy.ControlProof GateStudy.DfaProof
 open GateStudy.TDFA GateStudy.TDFA.Tracking
+open GateStudy.LiveTrackProof (Layout)
 namespace GateStudy.TaggedProof
 
 variable {n : Nat} {rules : Routing.Rules n} {S T : Type}
   {v : View S (Option U32)} {w : View T (Option U32)}
   {src : Slice S} {dst : Slice T} {m : Slice Usize} {g : Machine}
-
-/-- The tagged projection reads the same row numbers, destinations and
-    winners as the materialized graph. It does not read any operands. -/
-structure Layout (v : View S (Option U32)) (src : Slice S) (g : Machine) : Prop where
-  winner : ∀ (q : Usize) a, src.val[q.val]? = some a →
-    (row g q.val).winner = (v.output a).map (fun i => i.val)
-  step : ∀ (q : Usize) a, src.val[q.val]? = some a → ∀ k : Usize, k.val < 94 →
-    (edge g q.val k.val).target = (v.edge a k).1.val
 
 private theorem follow (l : Layout v src g) (q : Usize) (bank : Bank) (pos : Nat)
     (p : Path.Bytes) (valid : p.all Path.graphic)
@@ -97,12 +90,15 @@ structure Build (rules : Routing.Rules n) (g : Machine) where
     tracked reduced projection = .ok true
   link : Layout tagged tracked g
   empty : EmptyAt g none
-  labels : ∀ i, Labelled g i.val (rules i).matcher
+  size : g.size = tracked.val.length
+  live : LiveTrackProof.Analysis plain reduced
+  lanes : ∀ i, live.Covers projection g i.val (rules i).matcher
   pairs : ∀ i, Pairing.Declared (rules i).matcher
 
 theorem Build.select (b : Build rules g) {p : Path.Bytes} (valid : Path.Canonical p) :
     decode n p.length (run g p) = some (Routing.select rules p) :=
-  from_subset b.layout b.minimize b.project b.link b.empty b.labels valid (Pairing.paired b.pairs p)
+  from_subset b.layout b.minimize b.project b.link b.empty
+    (fun i => b.live.labelled ⟨b.project,b.link,b.size⟩ (b.lanes i)) valid (Pairing.paired b.pairs p)
 
 open GateStudy.Contract GateStudy.Spec.IAP
 variable {α Config Program : Type} {project : Config → Input α}

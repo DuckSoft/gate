@@ -56,6 +56,27 @@ def noTags (log : Calls inst pred jobs sets) (empty : contents sets 0#usize = []
     obtain ⟨j,mem,id,reach⟩ := (members log _ k).mp hit
     exact ⟨k,(members log q k).mpr ⟨j,mem,id,.step reach (edges q a read b hb)⟩,eq⟩
 
+/-- The two ways tagged::compile can return no tagged machine. When
+    there are no requested groups, no liveness traversal runs at all. -/
+inductive Plain (rules : Routing.Rules n) (v : View S (Option U32)) (rows : Slice S) where
+  | noGroups (empty : ∀ i, (rules i).matcher.groups = [])
+  | noLive {Budget Error : Type} {charge : live.Budget Budget Error}
+      {graph final : Rows} {work : List Job}
+      (calls : Calls charge graph work final) (root : contents final 0#usize = [])
+      (ends : ∀ (q : Usize) a, rows.val[q.val]? = some a → ∀ (i : Fin n),
+        (v.output a).map UScalar.val = some i.val → (rules i).matcher.groups ≠ [] →
+        ∃ j ∈ work, j.1.val = i.val ∧ q ∈ j.2.val)
+      (edges : ∀ (q : Usize) a, rows.val[q.val]? = some a → ∀ b, Path.graphic b →
+        Step graph (v.edge a (column 0 b)).1 q)
+
+def Plain.info (mode : Plain rules v rows) : PlainProof.NoTags rules v rows := by
+  cases mode with
+  | noGroups empty =>
+    exact ⟨fun _ _ => False,fun _ => id,
+      fun _ _ _ i _ requested => (requested (empty i)).elim,fun _ _ _ _ _ _ h => h⟩
+  | noLive calls root ends edges => exact noTags calls root ends edges
+
 #print axioms members
 #print axioms noTags
+#print axioms Plain.info
 end GateStudy.LiveSetProof

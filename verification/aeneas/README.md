@@ -215,6 +215,13 @@ or a per-request answer. It still requires the builder to establish the
 local subset layout, graph invariants, per-pattern tracker equations,
 empty operands where appropriate and the parser's capture discipline.
 
+[`LiveTrackProof`](LiveTrackProof.lean) uses the same reverse traversal
+as plain hosts. The checked projection maps a tagged row to its plain
+DFA state. A winning pattern occurs in that state's live list, and each
+predecessor on the path also contains the pattern. A tracker therefore
+needs to supply search and layout equations only at live entries.
+The proof does not assume a tracker at each point along a request.
+
 [`Pairing.paired`](../TDFA/Pairing.lean) reduces the last condition to
 local facts about the numbered program. Each requested group starts
 absent. A left endpoint starts a new interval and a right endpoint
@@ -350,7 +357,9 @@ current ID exactly once at each reachable state and leaves every other
 list unchanged. The budget may reject the build. The theorem applies to
 successful calls for any budget implementation. [`LiveSetProof`](LiveSetProof.lean)
 lifts this to an arbitrary sequence of distinct IDs from empty lists and
-derives `NoTags` when the root list is empty. The caller must still supply
+derives `NoTags` when the root list is empty. The other fast path
+establishes it from empty capture requests on all rules, without running
+the traversal. The caller must still supply
 the predecessor edges, coverage of capture-using EOF seeds and the call
 sequence. Initializing the graph and choosing those jobs remain outside
 the extracted loop.

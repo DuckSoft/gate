@@ -54,9 +54,10 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
-    ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof \
+    ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof \
+    PlainProof LiveProof LiveSetProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainProof PlainEmitProof PlainLayoutProof LiveProof LiveSetProof DecisionProof; do
+    WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -139,7 +140,10 @@ for name in capacity layout; do
   grep -Fq "'GateStudy.PlainLayoutProof.$name' " audit
 done
 grep -Fq "'GateStudy.LiveProof.propagate' " audit
-for name in members noTags; do
+for name in at_finish before_step tracker Analysis.labelled; do
+  grep -Fq "'GateStudy.LiveTrackProof.$name' " audit
+done
+for name in members noTags Plain.info; do
   grep -Fq "'GateStudy.LiveSetProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
