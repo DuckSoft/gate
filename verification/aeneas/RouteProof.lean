@@ -1,3 +1,5 @@
+import RoleProof
+import HostProof
 import RankProof
 import OwnerProof
 import LanguageProof
@@ -39,6 +41,51 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   labels : OwnerProof.Layout view (RankProof.ranked rules) (RankProof.slot rules rows layout) row
 
 variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+/-- The recognition front end records the two projections of Nfa::add:
+    adjacency construction and ownership writes. All three structural
+    fields of Boundary follow independently of any path or DFA run. -/
+structure Frontend (rules : Routing.Rules n) where
+  root : AllocationProof.Adj
+  start : alloc.vec.Vec ClosureProof.Arc
+  one : root.val = [start]
+  loop : start.val = [(NumberedProof.anyByte,0#usize)]
+  nodes : AllocationProof.Adj
+  owners : ActivityProof.Owners
+  row : Fin n → priority.Predicate
+  rows : Slice priority.Predicate
+  layout : rows.val = (RankProof.ranked rules).map row
+  original : ∀ i, (row i).id.val = i.val
+  calls : HostProof.Compile rules row root (RankProof.ranked rules) nodes
+  writes : MarkProof.Rows (RankProof.slot rules rows layout) row (RankProof.ranked rules) owners
+  roles : RoleProof.Layout nodes.slice (ActivityProof.view owners)
+
+/-- The remaining subset obligations concern interning, EOF closure
+    and the projection of terminal nodes onto the active marks. -/
+def Frontend.assemble (front : Frontend rules) {size : Nat} (table : Table size)
+    (build : InternProof.Construction front.nodes.slice (ActivityProof.view front.owners) table)
+    (terminal : Fin size → Nodes Usize)
+    (finish : ∀ q, CloseRun front.nodes.slice (table.start q) true (table.active q) (terminal q))
+    (marks : Fin size → Marks)
+    (reads : ∀ q v, marks q v = true ↔ terminal q v) : Boundary rules where
+  graph := front.nodes.slice
+  view := ActivityProof.view front.owners
+  edges := RoleProof.edges front.roles
+  size := size
+  table := table
+  build := build
+  terminal := terminal
+  finish := finish
+  row := front.row
+  language := HostProof.host front.one front.loop front.calls (RankProof.covers rules)
+  marks := marks
+  reads := reads
+  rows := front.rows
+  layout := front.layout
+  original := front.original
+  labels := front.writes.layout
+
+#print axioms GateStudy.RouteProof.Frontend.assemble
+
 
 def Boundary.slot (b : Boundary rules) := RankProof.slot rules b.rows b.layout
 

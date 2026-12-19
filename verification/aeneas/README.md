@@ -320,6 +320,13 @@ exclusions are interleaved with regex patterns. The trace must identify
 the path reached by each trie lookup and the HIR fragments for each
 pattern and exclusion.
 
+[Frontend.assemble](RouteProof.lean) combines both projections of the
+rule builder. [RoleProof](RoleProof.lean) derives the pruning conditions
+from owner agreement, terminal loops and the permitted incoming edges
+of an anchored exclusion. The constructor still takes the local role
+layout, the two call traces, the predicate array and the subset builder
+observations. It does not extract the outer Rust driver.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
