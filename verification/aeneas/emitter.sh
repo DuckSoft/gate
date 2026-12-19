@@ -9,6 +9,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
+cp "$root/src/selector_source.rs" selectors.rs
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
@@ -24,6 +25,7 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
+extract selectors append finish
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
@@ -71,11 +73,11 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+for module in Loops Generator Selectors IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
@@ -156,6 +158,8 @@ grep -Fq "'GateStudy.MaskProof.class_mask' " audit
 grep -Fq "'GateStudy.RepeatProof.emitted' " audit
 grep -Fq "'GateStudy.RepeatProof.correct' " audit
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
+grep -Fq "'GateStudy.ModuleProof.exact_source' " audit
+grep -Fq "'GateStudy.ModuleProof.exported' " audit
 grep -Fq "'GateStudy.RepresentativeProof.slot' " audit
 for name in trace Row.copied Row.used; do
   grep -Fq "'GateStudy.RowProof.$name' " audit

@@ -85,7 +85,14 @@ worklist, pruning decisions, priority scan, the [implicit tagged machine](../TDF
 program emitted for the same input. Its `Boundary` premise includes per-rule
 recognition, local graph invariants, node layout and the local
 construction of each row of one path-independent subset table. The theorem determines the winning rule, captures and decision.
-It leaves the connection to `selectors.rs` open.
+The module wrapper is verified separately.
+
+[ModuleProof](ModuleProof.lean) extracts the wrapper and dispatch table
+writer used by [build.rs](../../build.rs). Given the ordered calls for
+the hosts, `exact_source` determines the entire module. `exported`
+recovers each body at its recorded UTF-8 byte range, including the plain
+adapter when present. This uses the string append, decimal and byte
+length adapters. Bodies and template plans enter as raw fragments.
 
 ### Priority and exclusions
 
