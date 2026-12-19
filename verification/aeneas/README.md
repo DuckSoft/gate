@@ -45,6 +45,10 @@ or per-configuration certificate is an input to the proof.
   validation may reject the configuration but cannot substitute a different
   policy file. `named_claims` specializes the result to any verified subject,
   ID token and UserInfo document, and original and current scope grants.
+- `accepted_bytes` gives the [source reader](../Contract/Parse.lean) only
+  the emitted UTF-8 bytes. It recovers the tokens and proves the decision
+  for every ID pair and snapshot. The reader has no access to Nix or the
+  selector tree. Its round trip covers the grammar produced by Gate.
 - `iap_correct` proves the predicate clause of
   [`Correct`](../Contract/Compiler.lean) under `RustMatch`. This explicit
   backend assumption says that compiling and including a file in this Rust

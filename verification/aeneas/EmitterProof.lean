@@ -1,3 +1,4 @@
+import Contract.Parse
 import IAP.Marshal
 
 open Aeneas Aeneas.Std generator
@@ -90,6 +91,19 @@ theorem named_claims (accepted : RustAccepted project (build project env) config
   rw [extraction_agrees _ _ _ _ (unique_keys (accepted.nix.clients c mem))]
   exact h client _ rfl
 
+/-- The source semantics receives only the actual bytes, IDs and snapshot.
+    Parsing failure remains distinct from denial. -/
+def evaluate (file : ByteArray) (id client : Nat) (s : Policy.Snapshot) :=
+  (Parse.parse file).bind (Predicate.run id client s)
+
+theorem accepted_bytes (accepted : RustAccepted project (build project env) config files program)
+    (id client : Nat) (s : Policy.Snapshot) :
+    evaluate files.policies id client s =
+      some (Native.run id client s (generate accepted.nix)) := by
+  obtain ⟨printed,correct⟩ := accepted_source accepted
+  rw [evaluate,printed,Parse.roundtrip,Option.bind_some]
+  exact correct id client s
+
 /-- Fixed backend contract for well-formed programs in the emitted Rust
     subset. It is independent of Nix, name resolution and code generation.
     This is a premise about include!, the pure Claims reader and rustc. -/
@@ -97,7 +111,7 @@ def RustMatch (rustc : Files → Except String Program) (rust : Execution α Pro
   ∀ files program (arms : List Native.Arm), rustc files = .ok program →
     files.policies = Predicate.file (arms.map Predicate.emitCase) →
     ∀ id client s, rust.predicate program id client s =
-      Predicate.run id client s (arms.map Predicate.emitCase)
+      evaluate files.policies id client s
 
 /-- First conjunct of Contract.Correct, for all accepted configurations.
     No hypothesis on regex, TDFA construction or the selected route. -/
@@ -106,9 +120,8 @@ theorem iap_correct (project : Config → Input α) (env : Environment Config Pr
     ∀ config files program (accepted : RustAccepted project (build project env) config files program),
       PredicateCorrect rust accepted.nix program := by
   intro config files program accepted id client s
-  obtain ⟨printed, correct⟩ := accepted_source accepted
-  exact (backend files program (generate accepted.nix) accepted.compiled printed id client s).trans
-    (correct id client s)
+  exact (backend files program (generate accepted.nix) accepted.compiled
+    (accepted_source accepted).1 id client s).trans (accepted_bytes accepted id client s)
 
 /-- Connect the emitted policy program to ordinary request dispatch
     without assuming a working production route compiler. -/
@@ -137,6 +150,7 @@ end GateStudy.EmitterProof
 #print axioms GateStudy.EmitterProof.module_correct
 #print axioms GateStudy.EmitterProof.policy_module
 #print axioms GateStudy.EmitterProof.accepted_source
+#print axioms GateStudy.EmitterProof.accepted_bytes
 #print axioms GateStudy.EmitterProof.accepted_calls
 #print axioms GateStudy.EmitterProof.named_claims
 #print axioms GateStudy.EmitterProof.iap_correct

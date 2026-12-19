@@ -131,6 +131,15 @@ comparison tape may reject inputs but cannot rewrite them. The
 slices from the named configuration, checking Rust representation sizes.
 Nothing in this process asks whether a generated answer is correct.
 
+[Parse.roundtrip](Parse.lean) reads the complete UTF-8 file back into
+tokenized match arms, including the empty module. Its [literal reader](Literal.lean)
+consumes decimal indices and escaped strings without consuming any following
+delimiter. [accepted_bytes](../aeneas/EmitterProof.lean) starts with the bytes
+produced by the extracted emitter and evaluates them using only the policy ID,
+provider ID and snapshot. The reader is defined for the emitted fragment.
+Its behavior on other Rust source is unspecified. The proof needs no
+comparison against the file from a particular build.
+
 [Predicate.trace_emit](Predicate.lean) proves the order and multiplicity of
 claim reads in the short-circuit token semantics. The reader consumes a
 skipped group to balance parentheses without consulting its claims.

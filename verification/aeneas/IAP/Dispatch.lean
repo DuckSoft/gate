@@ -146,6 +146,7 @@ theorem module_correct (wf : NixValid d) {cs : Slice emitter.Client} {rs : Slice
   simp only [emitter.module, out_text, decode_toStr, bind_ok, String.empty_append,
     core.slice.Slice.is_empty, Slice.length, List.length_eq_zero_iff, empty,
     emitter.rows, loop, Native.render, Native.moduleSource]
-  cases generate wf <;> simp [String.append_assoc]
+  cases generate wf <;> simp [Native.emptyModule,Native.interface,Native.matchHeader,
+    Native.matchFooter,String.append_assoc]
 
 end GateStudy.EmitterProof

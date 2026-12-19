@@ -61,7 +61,8 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect TDFA/Layout \
-    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate; do
+    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
+    Contract/Literal Contract/Parse; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
@@ -78,7 +79,7 @@ for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof Sim
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
 for name in literal_correct index_correct expression_correct module_correct policy_module \
-    accepted_source accepted_calls named_claims iap_correct request; do
+    accepted_source accepted_bytes accepted_calls named_claims iap_correct request; do
   grep -Fq "'GateStudy.EmitterProof.$name' " audit
 done
 for name in subject contains invoke_all; do
