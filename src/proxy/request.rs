@@ -170,7 +170,23 @@ impl Gateway {
             Ok(ws) => ws,
             Err(status) => return reply(s, status, &[], "").await,
         };
-        match self.authorize(req, ctx, routed).await {
+        let policy = routed.route.policy;
+        let result = self.authorize(req, ctx, routed).await;
+        if let Some(id) = policy {
+            use crate::metrics::Decision::*;
+            crate::metrics::decision(
+                id,
+                match &result {
+                    Ok(_) => Allowed,
+                    Err(Denial::Unavailable(_)) => Unavailable,
+                    Err(Denial::Login(_) | Denial::Status(401) | Denial::Redirect(_)) => {
+                        Unauthenticated
+                    }
+                    Err(Denial::Status(_)) => Denied,
+                },
+            );
+        }
+        match result {
             Ok(authorized) => self.dispatch(s, ctx, authorized).await,
             Err(Denial::Status(status)) => reply(s, status, &[], "").await,
             Err(Denial::Redirect(url)) => reply(s, 302, &[("location", &url)], "").await,
@@ -442,6 +458,7 @@ impl Gateway {
             ..
         } = *request;
         let (pool, transform) = match &r.action {
+            Action::Metrics(view) => return crate::metrics::serve(s, view, r.res_headers).await,
             Action::File(file) => {
                 let relative = caps.expand(file.relative);
                 return self.rules.file(s, file, r.res_headers, relative).await;

@@ -322,6 +322,17 @@ let
   ]
   ++ map (name: { services.gate.transports.${name} = binding; }) [ "ip" "yggdrasil" "nebula" "tailscale" ]
   ++ map (name: lib.recursiveUpdate ygg { services.yggdrasil.settings.IfName = name; }) [ null "" "none" "auto" ];
+  metricsSite = {
+    services.gate = {
+      defaults.metrics.granularity.requests = "listener";
+      virtualHosts."render.test".locations = {
+        "/metrics".metrics = { };
+        "/full".metrics.inheritDefaults = false;
+        "/limited".metrics.virtualHosts = [ "render.test" ];
+      };
+    };
+  };
+  views = (evaluate metricsSite).config.services.gate.virtualHosts."render.test".locations;
   managed = {
     services.gate.virtualHosts."render.test".tls = {
       files = lib.mkForce null;
@@ -426,6 +437,17 @@ assert valid (lib.recursiveUpdate managed {
     virtualHosts."render.test" = { listeners = [ "web" ]; forceSSL = true; };
   };
 });
+assert valid metricsSite;
+assert views."/metrics".match == "exact";
+assert views."/metrics".metrics.granularity.requests == "listener";
+assert views."/full".metrics.granularity.requests == "route";
+assert !valid { services.gate.virtualHosts."render.test".locations."/bad".metrics.virtualHosts = [ "typo.test" ]; };
+assert !valid { services.gate.virtualHosts."render.test".locations."/bad" = { match = "prefix"; metrics = {}; }; };
+assert !valid { services.gate.virtualHosts."render.test".locations."/bad".metrics = { virtualHosts = [ "render.test" ]; include = [ "devices" ]; }; };
+assert !valid {
+  services.gate.listeners.edge.addresses = [ "::" ];
+  services.gate.virtualHosts."render.test".locations."/bad" = { access = "public"; metrics = {}; };
+};
 assert valid acmeSite;
 assert certs."render.test".reloadServices == [ "existing.service" "gate.service" ];
 assert lib.sort builtins.lessThan certs."render.test".extraDomainNames == [ "alias.test" "extra.test" "z.test" ];

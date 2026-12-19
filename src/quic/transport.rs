@@ -30,9 +30,16 @@ type Incoming = Result<(quinn::SendStream, quinn::RecvStream), quinn::Connection
 pub(super) struct StreamState {
     stopped: Mutex<Option<Stopped>>,
     resets: AtomicUsize,
+    listener: usize,
 }
 
 impl StreamState {
+    pub fn new(listener: usize) -> Self {
+        Self {
+            listener,
+            ..Self::default()
+        }
+    }
     pub fn take(&self) -> Stopped {
         self.stopped
             .lock()
@@ -219,6 +226,7 @@ impl quic::SendStream<Bytes> for Bidi {
             return;
         }
         self.state.resets.fetch_add(1, Ordering::Relaxed);
+        crate::metrics::quic(self.state.listener, false);
         let _ = self.send.reset(code.try_into().expect("QUIC error code"));
         self.finished = true;
     }

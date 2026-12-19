@@ -38,6 +38,10 @@ pkgs.testers.runNixOSTest {
     def status(path):
         return edge.succeed(c + " -o /dev/null -w '%{http_code}' " + base + path)
     assert status("/api") == "401"
+    with subtest("authenticated host observations via HTTP/2"):
+        sample = edge.succeed(c + "--http2 " + base + "/metrics")
+        assert 'gate_tls_cert_expiry_timestamp_seconds{host="app.test"}' in sample
+        assert 'gate_auth_decisions_total{policy="staff",outcome="unauthenticated"} 1' in sample, sample
     edge.wait_for_open_port(9445)
     edge.succeed("touch /run/fixture/hold-shared-discovery")
     edge.succeed("systemd-run --unit=held-login --remain-after-exit curl -fsS --cacert /run/fixture/ca.pem -o /dev/null https://shared.test:9443/_gate/oidc/start")

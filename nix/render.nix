@@ -126,7 +126,8 @@ let
     if source == null then "None" else "Some(${struct "Certificate" fields})";
   action =
     path: r:
-    if r.proxyTo != null then
+    if (r.metrics or null) != null then routes.renderMetrics hostIds r.metrics
+    else if r.proxyTo != null then
       struct "Action::Proxy" {
         pool = poolIds.${r.proxyTo};
         path =

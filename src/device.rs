@@ -49,6 +49,25 @@ pub fn ready(listener: Text, scope: &Scope) -> bool {
     }
 }
 
+pub fn snapshot() -> Vec<(Text, Text, Text)> {
+    STATES
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(&(l, d), s)| {
+            (
+                l,
+                d,
+                match s {
+                    State::Waiting => "waiting",
+                    State::Active(_) => "active",
+                    State::Failed(_) => "failed",
+                },
+            )
+        })
+        .collect()
+}
+
 pub fn status() -> String {
     let mut out = String::new();
     for ((listener, device), state) in STATES.lock().unwrap().iter() {

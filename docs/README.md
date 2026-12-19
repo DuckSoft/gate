@@ -46,7 +46,7 @@ Follow a field to see its type, default and description.
 | [`transports`](options.md#servicesgatetransports) | Which network or interfaces to bind | [`type`](options.md#servicesgatetransportsnametype) · [`network`](options.md#servicesgatetransportsnamenetwork) · [`interfaces`](options.md#servicesgatetransportsnameinterfaces) · [`requiredForReadiness`](options.md#servicesgatetransportsnamerequiredforreadiness) |
 | [`listeners`](options.md#servicesgatelisteners) | Where to accept connections | [`transport`](options.md#servicesgatelistenersnametransport) · [`addresses`](options.md#servicesgatelistenersnameaddresses) · [`protocol`](options.md#servicesgatelistenersnameprotocol) · [`port`](options.md#servicesgatelistenersnameport) · [`openFirewall`](options.md#servicesgatelistenersnameopenfirewall) |
 | [`virtualHosts`](options.md#servicesgatevirtualhosts) | Which hostnames a listener serves | [`listeners`](options.md#servicesgatevirtualhostsnamelisteners) · [`publicOrigin`](options.md#servicesgatevirtualhostsnamepublicorigin) · [`tls.useACMEHost`](options.md#servicesgatevirtualhostsnametlsuseacmehost) · [`access`](options.md#servicesgatevirtualhostsnameaccess) |
-| [`virtualHosts.<name>.locations`](options.md#servicesgatevirtualhostsnamelocations) | Which literal path matches | [`match`](options.md#servicesgatevirtualhostsnamelocationsnamematch) · [`proxyTo`](options.md#servicesgatevirtualhostsnamelocationsnameproxyto) · [`access`](options.md#servicesgatevirtualhostsnamelocationsnameaccess) |
+| [`virtualHosts.<name>.locations`](options.md#servicesgatevirtualhostsnamelocations) | Which literal path matches | [`metrics`](options.md#servicesgatevirtualhostsnamelocationsnamemetrics) · [`match`](options.md#servicesgatevirtualhostsnamelocationsnamematch) · [`proxyTo`](options.md#servicesgatevirtualhostsnamelocationsnameproxyto) · [`access`](options.md#servicesgatevirtualhostsnamelocationsnameaccess) |
 | [`virtualHosts.<name>.patterns`](options.md#servicesgatevirtualhostsnamepatterns) | Which regex matches, in list order | [`regex`](options.md#servicesgatevirtualhostsnamepatternsregex) · [`rewritePath`](options.md#servicesgatevirtualhostsnamepatternsrewritepath) |
 | [`accessPolicies`](options.md#servicesgateaccesspolicies) | Who may use a host or route | [`oidc.provider`](options.md#servicesgateaccesspoliciesnameoidcprovider) · [`oidc.allow`](options.md#servicesgateaccesspoliciesnameoidcallow) · [`forwardAuth`](options.md#servicesgateaccesspoliciesnameforwardauth) · [`passIdentity`](options.md#servicesgateaccesspoliciesnamepassidentity) |
 | [`oidc.providers`](options.md#servicesgateoidcproviders) | Which client signs users in, which claims it supplies and when sessions expire | [`issuer`](options.md#servicesgateoidcprovidersnameissuer) · [`clientId`](options.md#servicesgateoidcprovidersnameclientid) · [`scopes`](options.md#servicesgateoidcprovidersnamescopes) · [`claims`](options.md#servicesgateoidcprovidersnameclaims) · [`groupsClaim`](options.md#servicesgateoidcprovidersnamegroupsclaim) · [`session.maxAge`](options.md#servicesgateoidcprovidersnamesessionmaxage) |
@@ -76,6 +76,13 @@ attribute key. An asterisk denotes a list element.
 
 [`http1IdleTimeout`](options.md#servicesgatedefaultslistenerhttp1idletimeout) ·
 [`http2IdleTimeout`](options.md#servicesgatedefaultslistenerhttp2idletimeout)
+
+**`defaults.metrics`**
+
+[`granularity.latency`](options.md#servicesgatedefaultsmetricsgranularitylatency) ·
+[`granularity.requests`](options.md#servicesgatedefaultsmetricsgranularityrequests) ·
+[`include`](options.md#servicesgatedefaultsmetricsinclude) ·
+[`virtualHosts`](options.md#servicesgatedefaultsmetricsvirtualhosts)
 
 **`defaults.upstream`**
 
@@ -130,6 +137,15 @@ attribute key. An asterisk denotes a list element.
 [`trustBundleFile`](options.md#servicesgatevirtualhostsnametlstrustbundlefile) ·
 [`enableACME`](options.md#servicesgatevirtualhostsnametlsenableacme) ·
 [`useACMEHost`](options.md#servicesgatevirtualhostsnametlsuseacmehost)
+
+**`virtualHosts.<host>.locations.<path>.metrics`**
+
+[`allowAnonymousRemote`](options.md#servicesgatevirtualhostsnamelocationsnamemetricsallowanonymousremote) ·
+[`granularity.latency`](options.md#servicesgatevirtualhostsnamelocationsnamemetricsgranularitylatency) ·
+[`granularity.requests`](options.md#servicesgatevirtualhostsnamelocationsnamemetricsgranularityrequests) ·
+[`include`](options.md#servicesgatevirtualhostsnamelocationsnamemetricsinclude) ·
+[`inheritDefaults`](options.md#servicesgatevirtualhostsnamelocationsnamemetricsinheritdefaults) ·
+[`virtualHosts`](options.md#servicesgatevirtualhostsnamelocationsnamemetricsvirtualhosts)
 
 **`virtualHosts.<host>.locations.<path>`**
 

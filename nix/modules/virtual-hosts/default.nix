@@ -31,7 +31,7 @@ in
         })) null "Explicit certificate and key files for HTTPS when using an external certificate manager.";
         tls.trustBundleFile = text "PEM trust roots for validating this host's certificate at load time. Empty uses system roots.";
         routing.tablePrefixes = list "Compile these path subtrees as DFA tables instead of native Rust branches. / selects the whole host. /api covers /api and its descendants, never /apiary. No location declaration is required. If a host's native selector exceeds the size limit, the build fails and suggests this option.";
-        locations = collection routes.location "Routes keyed by literal path. Gate tries exact matches, then patterns, then the longest matching segment prefix.";
+        locations = opt (types.attrsOf (types.submodule routes.location)) { } "Routes keyed by literal path. Gate tries exact matches, then patterns, then the longest matching segment prefix.";
         patterns =
           opt (types.listOf (sub routes.pattern)) [ ]
             "Regex routes tested in list order. The first eligible match wins. Each pattern supports the same actions as a location.";

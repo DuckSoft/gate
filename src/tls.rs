@@ -96,6 +96,15 @@ pub struct Certificates {
     pairs: RwLock<HashMap<Text, Arc<Pair>>>,
 }
 impl Certificates {
+    pub fn expiries(&self) -> HashMap<Text, i64> {
+        self.pairs
+            .read()
+            .unwrap()
+            .iter()
+            .map(|(&n, p)| (n, p.valid_until))
+            .collect()
+    }
+
     pub fn refresh(&self) -> Result<()> {
         let mut errors = Vec::new();
         let mut changes = Vec::new();

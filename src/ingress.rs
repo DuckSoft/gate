@@ -96,6 +96,7 @@ impl Ingress {
             log::warn!("{e}")
         }
         cache.control()?;
+        crate::metrics::init(&cache);
         let auth = auth::Auth::open()?;
         let rules = routes::Rules::load()?;
         let mut services = Vec::new();
