@@ -1,5 +1,5 @@
 import LiteralProof
-import PatternProof
+import BasisProof
 
 open Aeneas Aeneas.Std GateStudy.TrieProof GateStudy.PruningProof
 open GateStudy.ClosureProof GateStudy.Spec GateStudy.Spec.Routing
@@ -9,7 +9,7 @@ namespace GateStudy.LanguageProof
 def Main (g : Graph) (v : Usize) : Matcher → Prop
   | .exact key => Nonempty (LiteralProof.Terminal g (Path.literal key) false v)
   | .prefixPath key => Nonempty (LiteralProof.Terminal g (Path.literal key) true v)
-  | .pattern r _ => Nonempty (PatternProof.Simulation g v r)
+  | .pattern r _ => Nonempty (BasisProof.Basis g v r)
 
 structure RuleLayout (g : Graph) (row : priority.Predicate) (r : Rule) : Prop where
   main : Main g row.accept r.matcher
@@ -50,7 +50,7 @@ theorem eligible_iff (layout : RuleLayout g row r) (valid : Path.Canonical (byte
     | pattern re gs =>
       rw [h] at main
       obtain ⟨sim⟩ := main
-      exact PatternProof.accepts sim p valid
+      exact BasisProof.accepts sim p valid
 
 #print axioms eligible_iff
 end GateStudy.LanguageProof

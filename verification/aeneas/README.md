@@ -241,8 +241,16 @@ start suffice to decide the remaining input. [PatternProof](PatternProof.lean)
 then requires a relation between these finite states and unpruned subsets
 of the host graph. Initialization, preservation on graphic bytes and
 agreement at EOF imply agreement on every canonical path, including
-empty suffixes. Constructing the relation and deriving the literal edges
-from Rust HIR lowering remain open.
+empty suffixes.
+
+[BasisProof](BasisProof.lean) derives that relation from paired sets of
+graph nodes and regex instructions. Explicit restart and accepted points
+make each transition distribute over unions. It suffices to prove that
+each pair advances to a union of pairs on each graphic byte, and that
+the two sides of the pair agree at EOF. Every union then satisfies the
+same law. The empty union represents a dead state. There is no requirement
+for a one-to-one match of graph nodes and regex instructions. Producing
+these pairs from the two Rust lowerings remains open.
 
 ### Native byte patterns
 
