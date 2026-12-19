@@ -299,6 +299,12 @@ For every predicate in the resulting graph, the local numbering and
 rewrite witnesses suffice for agreement with the search program.
 The outer Rust HIR dispatch still has to produce such a trace.
 
+[PrefixProof](PrefixProof.lean) treats an exclusion as a start assertion
+followed by a literal word. Splitting the word across atoms or adding
+epsilon padding preserves byte-prefix matching, including an empty
+prefix. The caller supplies the structural link from the escaped HIR
+to those atoms. The direct incoming-edge proof remains available.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive

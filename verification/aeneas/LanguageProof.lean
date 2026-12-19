@@ -1,3 +1,4 @@
+import PrefixProof
 import AlgebraProof
 import LiteralProof
 import BasisProof
@@ -12,14 +13,33 @@ def Main (g : Graph) (v : Usize) : Matcher → Prop
   | .prefixPath key => Nonempty (LiteralProof.Terminal g (Path.literal key) true v)
   | .pattern r _ => Nonempty (BasisProof.Basis g v r) ∨ Nonempty (AlgebraProof.Layout g v r)
 
+def Excluded (g : Graph) (k : Path.Bytes) (v : Usize) : Prop :=
+  Marker g k v ∨ Nonempty (PrefixProof.Exclusion g k v)
+
+theorem Excluded.finish {g k v} (h : Excluded g k v) (p : Path128) :
+    finalAt g p v ↔ k.isPrefixOf (bytes p) = true := by
+  rcases h with direct | witness
+  · exact direct.finish p
+  · obtain ⟨compiled⟩ := witness
+    rw [List.isPrefixOf_iff_prefix]
+    exact compiled.finish p
+
+theorem pattern {rows : AllocationProof.Adj} {xs r gs body capture d base} {v : Usize}
+    (done : EmissionProof.Built rows xs) (mem : (v.val,body) ∈ xs)
+    (program : NumberedProof.Layout r capture d base)
+    (laws : AlgebraProof.Equivalent capture body) :
+    Main rows.slice v (.pattern r gs) := by
+  obtain ⟨_,_,view,built⟩ := done
+  exact .inr ⟨⟨body,capture,_,_,_,AllocationProof.layout view built mem,program,laws⟩⟩
+
 structure RuleLayout (g : Graph) (row : priority.Predicate) (r : Rule) : Prop where
   main : Main g row.accept r.matcher
-  exclude : List.Forall₂ (fun s v => Marker g (Path.literal s) v) r.exclude row.exclusions.val
+  exclude : List.Forall₂ (fun s v => Excluded g (Path.literal s) v) r.exclude row.exclusions.val
 
 variable {g : Graph} {row : priority.Predicate} {r : Rule} {p : Path128}
 
 private theorem exclusions {xs : List String} {vs : List Usize}
-    (pairs : List.Forall₂ (fun s v => Marker g (Path.literal s) v) xs vs) :
+    (pairs : List.Forall₂ (fun s v => Excluded g (Path.literal s) v) xs vs) :
     (xs.any fun s => (Path.literal s).isPrefixOf (bytes p)) = true ↔
       ∃ v ∈ vs, finalAt g p v := by
   induction pairs with
@@ -56,5 +76,6 @@ theorem eligible_iff (layout : RuleLayout g row r) (valid : Path.Canonical (byte
       · obtain ⟨w⟩ := layout
         exact AlgebraProof.accepts w p
 
+#print axioms GateStudy.LanguageProof.pattern
 #print axioms eligible_iff
 end GateStudy.LanguageProof
