@@ -6,6 +6,7 @@ mod fixture;
 #[path = "src/model.rs"]
 mod model;
 use gate_codegen::policy::input as policy_input;
+use gate_codegen::selectors as selector_source;
 #[path = "src/site.rs"]
 mod site;
 
@@ -71,7 +72,7 @@ fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -
 fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) {
     let mut ranges = Vec::new();
     let mut source = String::new();
-    let mut selectors = Vec::new();
+    let mut selectors = String::new();
     for (i, host) in site.hosts.iter().enumerate() {
         let rules: Vec<_> = host
             .routes
@@ -110,22 +111,6 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
         });
         match compiled {
             Ok(compiled) => {
-                let body = if compiled.tagged {
-                    compiled.body
-                } else {
-                    format!("fn plain(path:&[u8])->Option<RouteId>{{ {} }}\nplain(path).map(|id| (id,Spans::new(&[])))",compiled.body)
-                };
-                writeln!(
-                    source,
-                    "#[allow(unused_mut, unused_variables, unused_assignments, clippy::never_loop, clippy::question_mark)]\nfn host_{i}(path: &[u8]) -> Option<(RouteId,Spans)> {{"
-                )
-                .unwrap();
-                let start = source.len();
-                source.push_str(&body);
-                if dump.is_some() {
-                    ranges.push((compiled.tagged, start..source.len()));
-                }
-                source.push_str("}\n");
                 let mut plans = String::new();
                 if compiled.plans.iter().any(Option::is_some) {
                     for plan in compiled.plans {
@@ -144,7 +129,17 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
                         }
                     }
                 }
-                selectors.push(format!("Selector {{ run:host_{i}, plans:&[{plans}] }}"));
+                let (start, end) = selector_source::append(
+                    &mut source,
+                    &mut selectors,
+                    i,
+                    compiled.tagged,
+                    &compiled.body,
+                    &plans,
+                );
+                if dump.is_some() {
+                    ranges.push((compiled.tagged, start..end));
+                }
             }
             Err(e) => {
                 eprintln!("{}", gate_codegen::explain(host.name, &rules, prefixes, &e));
@@ -152,12 +147,7 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
             }
         }
     }
-    writeln!(
-        source,
-        "static SELECTORS: [Selector; SITE.hosts.len()] = [{}];",
-        selectors.join(", ")
-    )
-    .unwrap();
+    selector_source::finish(&mut source, &selectors);
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(filename);
     fs::write(&path, source).unwrap();
     if let Some(dir) = dump {

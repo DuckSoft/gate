@@ -9,11 +9,15 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
+mkdir selectors Router
+cp "$root/gate-codegen/src/selectors.rs" .
+cp "$root/gate-codegen/src/selectors/"{ranges,native}.rs selectors/
+printf '%s\n' 'pub mod state;' 'pub mod selectors;' >router.rs
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed}.rs .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges,thompson}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -24,12 +28,18 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
+charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
+  --start-from crate::selectors::append --start-from crate::selectors::finish \
+  --start-from crate::selectors::native::groups --start-from crate::selectors::native::transition --start-from crate::selectors::ranges::lower --start-from crate::state::table \
+  -- --edition=2021 --crate-type=lib -Adead-code router.rs
+aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
+  -split-files -no-progress-bar -dest Router router.llbc
+cp "$root/verification/aeneas/Router/"{TypesExternal,FunsExternal}.lean Router/
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
-extract ranges lower
 extract thompson repeat sequence alternatives
 extract cells pack unpack
 extract live propagate seek
@@ -54,7 +64,7 @@ cp "$root/verification/aeneas/Walk/FunsExternal.lean" Walk/
 aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files   -no-progress-bar -dest Reader reader.llbc
 cp "$root/verification/aeneas/Reader/FunsExternal.lean" Reader/
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
-    ./*.lean {Reader,Walk}/{Types,Funs,FunsExternal}.lean; then
+    ./*.lean Router/TypesExternal.lean {Reader,Walk,Router}/{Types,Funs,FunsExternal}.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
@@ -71,15 +81,15 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Ranges Cells Live Interval; do
+for module in Loops Generator Router/TypesExternal Router/Types Router/FunsExternal Router/Funs IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -146,6 +156,45 @@ for name in class_move reachable eof CloseRun.exact_image; do
   grep -Fq "'GateStudy.SubsetProof.$name' " audit
 done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
+grep -Fq "'GateStudy.RangeProof.roundtrip' " audit
+grep -Fq "'GateStudy.ArrayProof.roundtrip' " audit
+grep -Fq "'GateStudy.StateProof.word' " audit
+grep -Fq "'GateStudy.StateProof.stopped' " audit
+grep -Fq "'GateStudy.TargetProof.targets' " audit
+grep -Fq "'GateStudy.RowCells.cells' " audit
+grep -Fq "'GateStudy.ClassScan.columns' " audit
+grep -Fq "'GateStudy.TableText.roundtrip' " audit
+grep -Fq "'GateStudy.SourceProof.simulate' " audit
+grep -Fq "'GateStudy.PieceProof.fixed' " audit
+grep -Fq "'GateStudy.PieceProof.arm' " audit
+grep -Fq "'GateStudy.LexProof.head_ok' " audit
+grep -Fq "'GateStudy.LexProof.keys_ok' " audit
+grep -Fq "'GateStudy.LexProof.fallback_ok' " audit
+grep -Fq "'GateStudy.TreeProof.parsed' " audit
+grep -Fq "'GateStudy.LoopProof.recover' " audit
+grep -Fq "'GateStudy.TableOnly.built' " audit
+grep -Fq "'GateStudy.TableOnly.selection' " audit
+grep -Fq "'GateStudy.CellLayout.packed' " audit
+grep -Fq "'GateStudy.SelectIds.selected' " audit
+grep -Fq "'GateStudy.Driver.table' " audit
+grep -Fq "'GateStudy.Direct.built' " audit
+grep -Fq "'GateStudy.PlainLayoutProof.Visit.entry' " audit
+grep -Fq "'GateStudy.Direct.selection' " audit
+grep -Fq "'GateStudy.PlainText.directBuilt' " audit
+grep -Fq "'GateStudy.PlainText.prefixOfDriver' " audit
+grep -Fq "'GateStudy.PlainText.nativeBuilt' " audit
+grep -Fq "'GateStudy.BindProof.labels' " audit
+grep -Fq "'GateStudy.BindProof.built' " audit
+grep -Fq "'GateStudy.PrepareProof.prepare' " audit
+grep -Fq "'GateStudy.PrepareProof.handoff' " audit
+grep -Fq "'GateStudy.PrepareProof.built' " audit
+grep -Fq "'GateStudy.TransferProof.transition_correct' " audit
+grep -Fq "'GateStudy.BucketProof.grouped' " audit
+grep -Fq "'GateStudy.CollectProof.grouping' " audit
+grep -Fq "'GateStudy.OuterProof.cases_correct' " audit
+grep -Fq "'GateStudy.OuterProof.built' " audit
+grep -Fq "'GateStudy.OuterProof.selection' " audit
+grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
 done
@@ -156,6 +205,10 @@ grep -Fq "'GateStudy.MaskProof.class_mask' " audit
 grep -Fq "'GateStudy.RepeatProof.emitted' " audit
 grep -Fq "'GateStudy.RepeatProof.correct' " audit
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
+grep -Fq "'GateStudy.ModuleProof.exact_source' " audit
+grep -Fq "'GateStudy.ModuleProof.exported' " audit
+grep -Fq "'GateStudy.LinkProof.linked' " audit
+grep -Fq "'GateStudy.LinkProof.compiler' " audit
 grep -Fq "'GateStudy.RepresentativeProof.slot' " audit
 for name in trace Row.copied Row.used; do
   grep -Fq "'GateStudy.RowProof.$name' " audit

@@ -44,16 +44,34 @@ def jump (p : Plan) (q : Usize) : Instruction :=
 def cell (p : Plan) (flag : Nat) (q : Usize) :=
   if p.terminal q then flag + encode (p.winner q) else p.offset q
 
-def denotes (p : Plan) (q : Usize) (l : Instruction) : Prop :=
-  l = location p q ∨ (p.terminal q = true ∧ l = .done (p.winner q))
+/-- A source-level native block is visited at entry or through a
+    native transition which neither enters a table nor returns early. -/
+inductive Visit (p : Plan) (v : View S (Option U32)) (rows : Slice S) : Usize → Prop where
+  | root (native : p.table 0#usize = false) : Visit p v rows 0#usize
+  | step {q r b} (prev : Visit p v rows q) (read : rows.val[q.val]? = some r)
+      (graphic : Path.graphic b)
+      (native : p.table (v.edge r (column 0 b)).1 = false)
+      (live : p.terminal (v.edge r (column 0 b)).1 = false) :
+      Visit p v rows (v.edge r (column 0 b)).1
+
+theorem Visit.entry {p : Plan} {q : Usize} (path : Visit p v rows q) :
+    p.table 0#usize = false := by
+  induction path with
+  | root h => exact h
+  | step _ _ _ _ _ ih => exact ih
+
+def denotes (p : Plan) (v : View S (Option U32)) (rows : Slice S)
+    (q : Usize) (l : Instruction) : Prop :=
+  (l = location p q ∧ (p.table q = false → Visit p v rows q)) ∨
+    (p.terminal q = true ∧ l = .done (p.winner q))
 
 structure Compiled (p : Plan) (v : View S (Option U32)) (rows : Slice S) (a : Program) : Prop where
   entry : a.entry = location p 0#usize
   winner : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.winner q = (v.output r).map UScalar.val
   terminal : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.terminal q = true →
     ∀ b, Path.graphic b → (v.edge r (column 0 b)).1 = q
-  answer : ∀ q, p.table q = false → a.answer q.val = p.winner q
-  native : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.table q = false →
+  answer : ∀ (q : Usize) r, rows.val[q.val]? = some r → Visit p v rows q → a.answer q.val = p.winner q
+  native : ∀ (q : Usize) r, rows.val[q.val]? = some r → Visit p v rows q →
     ∀ b, Path.graphic b →
       let block := a.block q.val
       (NativeProof.choose b.toNat block.fallback block.arms).1 = jump p (v.edge r (column 0 b)).1
@@ -68,25 +86,30 @@ structure Compiled (p : Plan) (v : View S (Option U32)) (rows : Slice S) (a : Pr
         a.data[p.offset q + c.toNat]? = some (cell p a.tag t)
 
 def layout {p : Plan} (c : Compiled p v rows a) : Layout v rows a := by
-  refine ⟨denotes p, Or.inl c.entry, ?_, ?_⟩
+  refine ⟨denotes p v rows, Or.inl ⟨c.entry,Visit.root⟩, ?_, ?_⟩
   · intro q l r h read
     rw [← c.winner q r read]
-    rcases h with rfl | ⟨_,rfl⟩
+    rcases h with ⟨rfl,visit⟩ | ⟨_,rfl⟩
     · cases mode : p.table q
-      · simp [location,mode,eof,c.answer q mode]
+      · simp [location,mode,eof,c.answer q r read (visit mode)]
       · simp [location,mode,eof,c.output q mode,decode]
     · rfl
   · intro q l r h read b hb
-    rcases h with rfl | ⟨last,rfl⟩
+    rcases h with ⟨rfl,visit⟩ | ⟨last,rfl⟩
     · let t := (v.edge r (column 0 b)).1
       cases mode : p.table q with
       | false =>
         refine ⟨jump p t,?_,?_⟩
         · simp only [location,mode,Bool.false_eq_true,ite_false,next,
-            c.native q r read mode b hb]
+            c.native q r read (visit mode) b hb]
           rfl
-        · change denotes p t (jump p t)
-          cases ht : p.table t <;> cases he : p.terminal t <;> simp [denotes,jump,location,ht,he]
+        · change denotes p v rows t (jump p t)
+          cases ht : p.table t
+          · cases he : p.terminal t
+            · exact Or.inl ⟨by simp [jump,location,ht,he],
+                fun _ => .step (visit mode) read hb ht he⟩
+            · exact Or.inr ⟨he,by simp [jump,ht,he]⟩
+          · exact Or.inl ⟨by simp [jump,location,ht],by simp [ht]⟩
       | true =>
         obtain ⟨tab,k,cls,atCell⟩ := c.stored q r read mode b hb
         change p.table t = true at tab
@@ -100,12 +123,15 @@ def layout {p : Plan} (c : Compiled p v rows a) : Layout v rows a := by
             rw [c.flag]
             exact Nat.lt_of_lt_of_le (c.inside t tab)
               (capacity _ c.limit none (by simp)).1
-          refine ⟨.table (p.offset t),?_,Or.inl ?_⟩
+          refine ⟨.table (p.offset t),?_,Or.inl ⟨?_,?_⟩⟩
           · simp [location,mode,next,cls,atCell,cell,last,Nat.not_le_of_lt bound]
           · simp [location,tab,show (v.edge r (column 0 b)).1 = t from rfl]
+          · change p.table t = false → _
+            simp [tab]
     · rw [c.terminal q r read last b hb]
       exact ⟨_,rfl,Or.inr ⟨last,rfl⟩⟩
 
+#print axioms Visit.entry
 #print axioms capacity
 #print axioms layout
 end GateStudy.PlainLayoutProof

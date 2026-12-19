@@ -84,26 +84,27 @@ def select (n : Nat) (a : Program) (p : Path.Bytes) : Option (Routing.Selection 
 
 variable {n : Nat} {rules : Routing.Rules n}
 
-structure Build (rules : Routing.Rules n) (a : Program) where
-  Raw : Type
-  Min : Type
-  Plan : Type
-  original : View Raw (Option U32)
-  minimized : View Min (Option U32)
-  plan : View Plan (Option U32)
-  raw : Slice Raw
-  graph : Slice Min
-  locations : Slice Plan
+/-- The three plain graphs all use the extracted Rust State layout.
+    MachineRow::edge reads one successor and emits program ID zero.
+    The default lies outside the 128-column domain of the checker. -/
+def view : View state.State (Option U32) where
+  output r := r.winner
+  edge r i := ((r.next.val[i.val]?).getD 0#usize,0#usize)
+
+structure Build (rules : Routing.Rules n) where
+  raw : Slice state.State
+  graph : Slice state.State
+  locations : Slice state.State
   merge : Slice Usize
   project : Slice Usize
   input : RouteProof.Boundary rules
-  layout : DfaProof.Layout input original raw
-  minimize : simulation.check (reader 128#usize original minimized) raw graph merge = .ok true
-  mode : LiveSetProof.Plain rules minimized graph
-  partition : simulation.check (reader 128#usize plan minimized) locations graph project = .ok true
+  layout : DfaProof.Layout input view raw
+  minimize : simulation.check (reader 128#usize view view) raw graph merge = .ok true
+  mode : LiveSetProof.Plain rules view graph
+  partition : simulation.check (reader 128#usize view view) locations graph project = .ok true
 
-theorem selection (build : Build rules a)
-    (emitted : Layout build.plan build.locations a) {p : Path.Bytes} (valid : Path.Canonical p) :
+theorem selection (build : Build rules)
+    (emitted : Layout view build.locations a) {p : Path.Bytes} (valid : Path.Canonical p) :
     select n a p = some (Routing.select rules p) := by
   have h := PlainProof.partitioned build.layout build.minimize build.mode.info build.partition valid
   have answers := (DfaProof.checked (base := 0) (by decide) build.partition).mpr

@@ -85,7 +85,23 @@ worklist, pruning decisions, priority scan, the [implicit tagged machine](../TDF
 program emitted for the same input. Its `Boundary` premise includes per-rule
 recognition, local graph invariants, node layout and the local
 construction of each row of one path-independent subset table. The theorem determines the winning rule, captures and decision.
-It leaves the connection to `selectors.rs` open.
+The module wrapper is verified separately.
+
+[ModuleProof](ModuleProof.lean) extracts the wrapper and dispatch table
+writer used by [build.rs](../../build.rs). Given the ordered calls for
+the hosts, `exact_source` determines the entire module. `exported`
+recovers each body at its recorded UTF-8 byte range, including the plain
+adapter when present. This uses the string append, decimal and byte
+length adapters. Bodies and template plans enter as raw fragments.
+
+[LinkProof](LinkProof.lean) reduces `Linked` to these calls, the source
+files and local fragment obligations. Its `compiler` theorem quantifies
+over every accepted configuration. The independent `Backend` contract
+connects parsed modules to the Rust decoder. It is a premise alongside
+`RustMatch` for IAP. Proving `Generated` for the production driver still
+requires a concrete fragment reader, metadata correspondence, closed
+plans and a derivation of the local builder facts for each host. Rust
+compilation alone cannot establish those obligations.
 
 ### Priority and exclusions
 
@@ -348,12 +364,16 @@ callbacks do so on the elements of that slice.
 
 ### Native byte patterns
 
-[`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
-intervals produced by [the Rust loop](../../gate-codegen/src/ranges.rs)
-recovers its exact input list, provided each key has a representable
-successor. It works even on empty and unsorted lists. Both the plain and
-tagged native emitters use it. The grouping of edges, the fallback arm
-and the formatting of the match expression are separate obligations.
+Both native emitters use [the same Rust writer](../../gate-codegen/src/selectors/ranges.rs).
+[`ranges_correct`](RangeProof.lean) determines the exact text appended for
+every input, including the empty list, provided each key has a representable
+successor. For nonempty inputs, `roundtrip` reads the decimal literals,
+inclusive intervals and alternatives back into the original ordered list,
+including duplicates. Both arrow spacings leave the continuation intact.
+[Arm.expand](ArmsProof.lean) supplies the parser with the text length
+plus one, counting the separators. The native matcher consumes these
+decoded labels. Group formation, the
+fallback arm and the surrounding match syntax are separate obligations.
 
 ### Control states
 
@@ -663,11 +683,131 @@ has the same destination on every such row. Each row is followed by
 its EOF word. Both the byte lookup and EOF lookup are in bounds, including
 the last row. [ColumnsProof](ColumnsProof.lean) derives coverage and the
 128-column bound by scanning the alphabet in order. Existing class IDs stay
-stable when new keys arrive. Connecting these map operations to Rust,
-placement of native blocks and
-printing of the final Rust text still need a production correspondence.
+stable when new keys arrive.
+
+[ArrayProof](ArrayProof.lean) recovers the elements written by the
+[Rust array writer](../../gate-codegen/src/selectors.rs) from a declared
+length, leaving the suffix untouched. Both emitters use this writer for
+class IDs. [TableText](TableText.lean) extracts the plain table function
+writer, including the selection of 16-bit or 32-bit cells. Its reader
+recognizes the loop, both uses of the high bit, the EOF column and both
+arrays. Given the 256 class entries and the cell count, `roundtrip`
+restores the four table fields of the executable program and consumes
+exactly the generated function. The driver below supplies the class map and flattened cells.
+
+[TableOnly](TableOnly.lean) supplies a concrete body reader for plain
+selectors entered directly through the table. `selection` consumes
+the entire wrapped function body. For every canonical path it returns
+the specified winner and spans, assuming the writer calls, driver
+entry suffix, graph construction and array layout in `Wrote` and `Rows`.
+The dispatcher is empty. Native branch obligations apply only to actual
+rows requiring native code. The unified reader below also handles mixed plain selectors. Tagged
+selectors still need their own reader.
+
+[StateProof](StateProof.lean), [TargetProof](TargetProof.lean) and
+[RowCells](RowCells.lean) extract the [plain row loops](../../gate-codegen/src/state.rs).
+Successful terminal checks imply a self-loop on every byte in the
+alphabet. Each distinct selected row receives both an ordinary offset
+for native handoff and a table address that may encode the final answer.
+With initially absent addresses and an empty output vector, successful
+writes imply that every representative edge stays in the selected rows.
+The result is exactly the flattened sequence, including EOF words.
+
+[CellLayout](CellLayout.lean) composes those results with `TableOnly`.
+The hypotheses now describe the calls, input rows, ID order, capacities
+and the dictionary adapter. The proof derives cell contents, closure, terminal
+recognition and decoded behavior. `Entry` links the Rust state slice
+to the partition. `Visit.entry` shows that a direct table entry requires
+no native blocks, even when some rows are absent from the table.
+
+[ColumnProof](ColumnProof.lean) extracts the destination signature for
+each input byte. [ClassScan](ClassScan.lean) interprets Rust's
+`entry(key).or_insert(next)` as a functional dictionary. It proves
+the actual loop builds the first representatives in byte order and
+writes the final column indices, including the unused zero entries
+above byte 127. `CellLayout` uses these results directly.
+
+[Driver](Driver.lean) extracts the actual table driver together with
+the [selector writer](../../gate-codegen/src/selectors.rs). A successful
+call either finds no table rows, prepares offsets for native branches
+or emits the entry call `table(path, 0)` after the table function.
+[SelectIds](SelectIds.lean) proves that selection visits each enabled
+row exactly once in ascending order. The [Option clone adapter](Router/FunsExternal.lean)
+supplies standard library semantics for the initially empty addresses.
+The driver proof checks the array length before the mutable slice is
+written back, and the Rust limit before allocating the cell vector.
+
+[Direct](Direct.lean) discharges the writer, driver and layout obligations
+for the direct case. Given a plain graph construction and a successful
+Rust `state::table` call returning no native offsets, `built` recovers
+a selector by reading the wrapped Rust output. `selection` proves its
+result on every canonical path. Neither the table flags nor the set of
+routes is fixed. The graph construction and standard library adapters
+remain separate obligations.
 
 ## Native dispatch and inlining
+
+[PieceProof](PieceProof.lean) extracts the [native fragment writer](../../gate-codegen/src/selectors/native.rs).
+It proves exact output for the fixed constructs, decimal state and route
+identifiers, and the nonempty byte groups written as inclusive ranges.
+The Rust writer streams answers into the existing buffer. These are
+build-time changes only.
+
+[LexProof](LexProof.lean) parses statement heads and byte patterns.
+[TreeProof](TreeProof.lean) reads nested matches and [LoopProof](LoopProof.lean)
+reads the outer dispatcher. The induction threads the output string
+through the extracted fragment calls. Each subtree consumes precisely
+its own text, preserving an arbitrary following suffix. The parser's
+recursion budget comes from the character count of the generated text.
+
+[SourceProof](SourceProof.lean) gives native plain selectors a syntax
+with anonymous nested branches, explicit jumps, early returns and table
+handoffs. A jump must resolve to a branch, including on empty input.
+`simulate` proves agreement with the logical program for every byte
+sequence given the block and label correspondence. `DecisionProof`
+accepts this syntax without inventing labels for inlined states.
+Source recovery and the correspondence remain separate obligations.
+
+[PlainText](PlainText.lean) provides the same reader for plain table,
+native and mixed output. [BindProof](BindProof.lean) tracks each jump
+introduced by an inlined child and each pop from the outer worklist.
+A completed trace provides every required label, including label zero,
+and binds each emitted arm to its logical block. `built` derives source
+recovery and the label correspondence from that trace. The trace relates
+actual writer calls. The unextracted outer loop still has to produce it.
+
+[PrepareProof](PrepareProof.lean) uses the other successful return of
+`state::table`, which provides offsets for native dispatch. It derives
+the row layout for both an empty table partition and a mixed one.
+Every selected target read from the offset vector gives the address of
+the corresponding table row. For empty partitions the proof supplies
+unobservable table fields to the logical program. No table text is emitted.
+`built` needs the native grouping and worklist trace, alongside the graph
+and the successful table preparation.
+
+[TransferProof](TransferProof.lean) extracts the plain native transition
+function. Given the prepared rows and a successful call, it proves
+that a finished transfer writes either a table handoff or an early
+return, a scheduled transfer writes a jump to the pending target and
+an inline continuation still has the original buffer. This holds for
+every sharing decision and nesting depth.
+
+[BucketProof](BucketProof.lean) proves that the extracted grouping loop
+returns exactly the bytes for each destination in ascending order.
+The [dictionary types](Router/TypesExternal.lean) and [entry adapter](Router/FunsExternal.lean)
+model lookup and mutable entry updates using the key comparator.
+The proof relies on this standard library contract. It does not verify
+the implementation of Rust's B-tree or its iterator.
+
+[CollectProof](CollectProof.lean) turns dictionary iteration into the
+grouping invariant. It allows any choice of default and any order of
+the remaining distinct keys. [OuterProof](OuterProof.lean) composes the
+plain emitter proofs. Given the graph and a `Render` trace, `selection`
+holds for every canonical input using a single reader for native, mixed
+and direct table code. In particular, nested calls are justified by
+the extracted transition and the source parser sees no original state
+IDs for inlined branches. Deriving the trace from the complete Rust
+driver, including standard collection iteration, is still required.
 
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including

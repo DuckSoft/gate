@@ -7,8 +7,9 @@ mod plan;
 pub mod policy;
 mod priority;
 mod pruning;
-mod ranges;
+pub mod selectors;
 mod simulation;
+mod state;
 mod tagged;
 mod template;
 mod thompson;
@@ -16,6 +17,7 @@ mod thompson;
 pub use tagged::TaggedReference;
 pub use template::{Piece, Template};
 
+use state::{State, ALPHABET};
 use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fmt::Write;
@@ -89,13 +91,6 @@ type Result<T> = std::result::Result<T, Error>;
 /// Routes accepted for one virtual host.
 pub const MAX_ROUTES: usize = 4096;
 const MAX_STATES: usize = 65_536;
-const ALPHABET: usize = 128;
-
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-struct State {
-    winner: Option<u32>,
-    next: [usize; ALPHABET],
-}
 
 /// Percent-encode every non-ASCII byte, as Gate does for request paths.
 pub fn encode(s: &str) -> Cow<'_, str> {
