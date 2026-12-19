@@ -82,11 +82,11 @@ def check (f : PredicateFn) (ctx : Context n m) (b : Bindings n m α) :
           (f k.val provider s.slots).map fun ok => if ok then .allowed else .denied
         else some .denied
 
-def serve (a : Selector) (b : Bindings n m α) (guards : Fin n → Bool)
+def serveWith (select : Path.Bytes → Option (Routing.Selection n)) (b : Bindings n m α) (guards : Fin n → Bool)
     (authorize : Access m → Option Decision)
     (raw : Path.Bytes) : Option (Outcome n α) := do
   let some p := Path.canon raw | return .invalidPath
-  match ← a.run p n with
+  match ← select p with
   | .miss => return .miss
   | .invalid i => return .invalidCaptures i
   | .hit i spans =>
@@ -94,6 +94,10 @@ def serve (a : Selector) (b : Bindings n m α) (guards : Fin n → Bool)
     let (access,action) := b.routes i
     let d ← authorize access
     return if d = .allowed then .permit i action spans else .refused i d
+
+def serve (a : Selector) (b : Bindings n m α) (guards : Fin n → Bool)
+    (authorize : Access m → Option Decision) (raw : Path.Bytes) : Option (Outcome n α) :=
+  serveWith (fun p => a.run p n) b guards authorize raw
 
 def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Context n m)
     (raw : Path.Bytes) : Option (Outcome n α) :=
@@ -126,7 +130,7 @@ theorem dispatch_correct {site : Site n m α} {a : Selector}
     request a (erase site provider) f ctx raw =
       some (dispatch site ctx (Native.decision arms provider) (Routing.select site.rules p)) := by
   have eq := selection build (Path.canonical_of_success path).1
-  simp only [request,serve,path,eq,Option.bind_eq_bind,Option.bind_some]
+  simp only [request,serve,serveWith,path,eq,Option.bind_eq_bind,Option.bind_some]
   cases Routing.select site.rules p with
   | miss | invalid => rfl
   | hit i xs =>
@@ -180,7 +184,7 @@ theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined
   · intro ctx raw
     simp only [execution,entry,bindings]
     cases path : Path.canon raw with
-    | none => simp [request,serve,decidePath,path]
+    | none => simp [request,serve,serveWith,decidePath,path]
     | some p =>
       rw [dispatch_correct (f := r.predicate program) (site := meaning wf ok j) built (provider wf)
         (arms := generate wf) policy ctx raw p path,generate_dispatch wf ok j ctx raw p path]

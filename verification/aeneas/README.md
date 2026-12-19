@@ -1077,6 +1077,15 @@ liveness and the emitted plan pieces. Thus the checked arity of a winner
 is its actual group count. The correspondence of the Rust closures and
 Arc dereferences with these adapters is trusted.
 
+## Combined request with machine-sized capture offsets
+
+[MachineRequest.requests](MachineRequest.lean) uses the target `usize`
+bound for the tagged register file and cursor. The same request consults
+the decoded host and the extracted snapshot methods. This specialization
+requires the canonical byte slice and session inputs to fit. An invalid
+raw path never needs a selector buffer. These bounds do not restrict
+which configurations the compiler theorem quantifies over.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
