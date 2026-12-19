@@ -89,7 +89,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof SelectorText FrameProof; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls TagDriver SelectorText; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -213,6 +213,11 @@ grep -Fq "'GateStudy.GraphProof.validated' " audit
 grep -Fq "'GateStudy.GraphProof.Check.valid' " audit
 grep -Fq "'GateStudy.FrameProof.emitted' " audit
 grep -Fq "'GateStudy.FrameProof.exactText' " audit
+grep -Fq "'GateStudy.TagCalls.transfer' " audit
+grep -Fq "'GateStudy.TagCalls.block' " audit
+grep -Fq "'GateStudy.TagDriver.sequence' " audit
+grep -Fq "'GateStudy.TagDriver.start' " audit
+grep -Fq "'GateStudy.TagDriver.emitted' " audit
 grep -Fq "'GateStudy.SelectorText.selection' " audit
 grep -Fq "'GateStudy.SelectorText.compiler' " audit
 grep -Fq "'GateStudy.RegisterProof.command' " audit

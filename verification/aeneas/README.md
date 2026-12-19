@@ -701,8 +701,7 @@ the entire wrapped function body. For every canonical path it returns
 the specified winner and spans, assuming the writer calls, driver
 entry suffix, graph construction and array layout in `Wrote` and `Rows`.
 The dispatcher is empty. Native branch obligations apply only to actual
-rows requiring native code. The unified reader below also handles mixed plain selectors. Tagged
-selectors still need their own reader.
+rows requiring native code. The unified reader below also handles mixed plain selectors. See [Reading tagged selectors](#reading-tagged-selectors) for captures.
 
 [StateProof](StateProof.lean), [TargetProof](TargetProof.lean) and
 [RowCells](RowCells.lean) extract the [plain row loops](../../gate-codegen/src/state.rs).
@@ -872,7 +871,7 @@ indexing of the finite Rust array.
 nested tests, jumps, table entry and local loops. The parser checks
 that the table function and entry agree on bank size. Its round trip
 assumes the printed grammar, valid answer pairs and byte patterns.
-Proving that the Rust emitter supplies these derivations remains work.
+The call trace described below supplies these grammar derivations.
 
 [SelectorText](SelectorText.lean) fixes the body reader across all
 hosts. It distinguishes the plain adapter from a tagged declaration by
@@ -880,7 +879,7 @@ its first character. `selection` proves that a body with an `Emitted`
 derivation computes the reference selection on every canonical path.
 `compiler` composes it with the module and policy theorems. The remaining
 frontend obligation includes producing the traces for every accepted
-build, including the tagged label correspondence. Metadata, plan
+build, including the targets of tagged jumps. Metadata, plan
 syntax and Rust backend interpretation remain explicit interfaces.
 
 [RegisterProof](RegisterProof.lean) discharges register bounds on
@@ -907,7 +906,17 @@ the maximum row width instead of assuming a valid optimized graph.
 [FrameProof](FrameProof.lean) proves the literal syntax emitted by
 the extracted tagged native writer. The return and byte-test cases
 compose the existing pair printer with the branch template. The
-surrounding traversal must still be linked to these calls.
+trace below describes the surrounding traversal.
+
+[TagCalls](TagCalls.lean) reconstructs each recursive branch from
+the extracted writer, range compiler and tuple lowering. Induction
+relates the printed branch to its mixed-machine location, including
+the local self-edge. [TagDriver](TagDriver.lean) resolves jumps
+against the emitted label list and reconstructs the complete entry
+and its parsed bank size. The combined theorem takes these calls
+instead of assuming an externally supplied syntax tree and label proof.
+The trace still has to account for target choice, label availability
+and the order of calls. The packed prefix is modeled separately.
 
 ## Replay the generator proofs
 

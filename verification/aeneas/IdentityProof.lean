@@ -3,7 +3,7 @@ import ReductionProof
 open Aeneas Aeneas.Std GateStudy.Loops GateStudy.TDFA GateStudy.Spec
 namespace GateStudy.IdentityProof
 
-private theorem same (op : Slice moves.Source) (j : Usize) (xs : List moves.Source)
+theorem same (op : Slice moves.Source) (j : Usize) (xs : List moves.Source)
     (tail : op.val.drop j.val = xs) (run : moves.identity_loop op j = .ok true) :
     ∀ i x, xs[i]? = some x → MovesProof.decode x = .old (j.val+i) := by
   induction xs generalizing j with

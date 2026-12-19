@@ -1,3 +1,4 @@
+import TagDriver
 import GraphProof
 import TagText
 import OuterProof
@@ -27,13 +28,11 @@ inductive Emitted (rules : Routing.Rules n) : ModuleProof.Host → Prop where
       (render : OuterProof.Render build.locations flags text) (plans : String) :
       Emitted rules ⟨false,text,plans⟩
   | captured {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
-      {a : NativeProof.Mixed code t} {program link text} {g h : TDFA.Machine}
+      {a : NativeProof.Mixed code t} {size text} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
       (layout : HandoffProof.Layout code h)
       (checked : GraphProof.Check h)
-      (printed : TagText.Output program text) (bank : Maximum h program.size)
-      (labels : BranchProof.Labels a program link)
-      (entry : BranchProof.Ready a program link code.entry program.entry)
+      (bank : Maximum h size) (calls : TagDriver.Render a size text)
       (plans : String) : Emitted rules ⟨true,text,plans⟩
 
 theorem built (emit : Emitted rules host) :
@@ -45,7 +44,9 @@ theorem built (emit : Emitted rules host) :
       rfl
     simp only [read,hd,↓reduceIte]
     exact OuterProof.built build render plans
-  | @captured L code t a program link text g h build reduce layout checked printed bank labels entry plans =>
+  | @captured L code t a size text g h build reduce layout checked bank calls plans =>
+    obtain ⟨program,link,printed,same,labels,entry⟩ := TagDriver.emitted calls
+    rw [← same] at bank
     obtain ⟨groups,wf⟩ := checked.valid
     refine ⟨.captured program,?_,.captured build reduce layout wf (capacity bank) labels entry⟩
     have hd : text.toList.head? ≠ some 'f' := by
