@@ -968,6 +968,14 @@ to the source theorem. The caller now supplies one stream invocation,
 a local compilation contract for each host and the final write. The
 optional range observer may carry state but cannot replace either buffer.
 
+[Readback](Readback.lean) extracts the per-row Rust checker. The
+[packed layout](PackedRows.lean) derives the byte and EOF clauses of
+`Packing` from the checked rows, including transitions to terminal
+locations. The remaining inputs describe the class slice, graph edge
+callback, emitted operations, finish numbering and a zero-extended
+little-endian chunk with representable fields. `CellsProof.unpack`
+connects the Rust bit operations to the source decoder.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

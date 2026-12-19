@@ -154,22 +154,21 @@ pub(super) fn emit(
 
         // Decode the final representation for every input, including EOF.
         // Even a transfer entering a terminal row must execute once.
-        let (end, op) = cells.read(i * stride + width);
-        assert_eq!(op, 0);
-        assert_eq!(finishes[end - count], finish);
-        for b in 0..WIDTH {
-            let (to, op) = cells.read(i * stride + class[FIRST + b] as usize);
-            let expected = edge(graph, loc, b);
-            assert_eq!(to, index[expected.to]);
-            if op == 0 {
-                assert!(graph.ops[expected.op]
+        cells::verify(
+            i * stride,
+            width,
+            &class[FIRST..FIRST + WIDTH],
+            ids[finish],
+            |cell| cells.read(cell),
+            |b| {
+                let e = edge(graph, loc, b);
+                let unchanged = graph.ops[e.op]
                     .iter()
                     .enumerate()
-                    .all(|(j, &v)| v == super::Source::Old(j)));
-            } else {
-                assert_eq!(op - 1, expected.op);
-            }
-        }
+                    .all(|(j, &v)| v == super::Source::Old(j));
+                (index[e.to], if unchanged { 0 } else { e.op + 1 })
+            },
+        );
     }
     let mut moves = String::new();
     let mut results = String::new();

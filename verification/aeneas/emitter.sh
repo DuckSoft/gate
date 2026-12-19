@@ -47,7 +47,7 @@ extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
 extract thompson repeat sequence alternatives
-extract cells pack unpack
+extract cells pack unpack verify
 extract live propagate seek
 extract interval restrict route_end dense
 # Supply the real Claims trait to include! for type checking. Only the
@@ -95,7 +95,7 @@ done
 for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
-    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
+    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
@@ -217,6 +217,13 @@ grep -Fq "'GateStudy.BranchProof.simulate' " audit
 grep -Fq "'GateStudy.TagHead.roundtrip' " audit
 grep -Fq "'GateStudy.TagTree.parsed' " audit
 grep -Fq "'GateStudy.TagText.roundtrip' " audit
+grep -Fq "'GateStudy.Readback.column' " audit
+grep -Fq "'GateStudy.Readback.row' " audit
+grep -Fq "'GateStudy.PackedRows.cell' " audit
+grep -Fq "'GateStudy.PackedRows.dispatch' " audit
+grep -Fq "'GateStudy.PackedRows.eof' " audit
+grep -Fq "'GateStudy.PackedRows.byte' " audit
+grep -Fq "'GateStudy.PackedRows.packing' " audit
 grep -Fq "'GateStudy.StreamProof.stream_loop' " audit
 grep -Fq "'GateStudy.StreamProof.stream' " audit
 grep -Fq "'GateStudy.StreamLink.traces' " audit

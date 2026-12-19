@@ -12,11 +12,8 @@ theorem read (h : row.next.index_usize b = .ok x) :
   unfold Aeneas.Std.Array.index_usize at h
   split at h <;> simp_all
 
-theorem add (h : (x + y : Result Usize) = .ok z) : z.val = x.val + y.val := by
-  change UScalar.add x y = Result.ok z at h
-  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
-  split at h <;> simp at h
-  subst z; simp
+theorem add (h : (x + y : Result Usize) = .ok z) : z.val = x.val + y.val :=
+  add_inv h
 
 theorem mul (h : (x * y : Result Usize) = .ok z) : z.val = x.val * y.val := by
   change UScalar.mul x y = Result.ok z at h
