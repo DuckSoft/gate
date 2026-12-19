@@ -960,6 +960,14 @@ traces for all successful builds. No request result appears in that premise.
 `compiler` additionally needs `Implements` to transfer defined source
 observations to a running binary. Neither rustc nor the runtime is verified.
 
+[StreamProof](StreamProof.lean) extracts the production host loop in
+`selectors::stream`. Induction over the remaining slice proves the order,
+host numbers and two-buffer call sequence for every successful run,
+including the empty input. [StreamLink](StreamLink.lean) feeds that sequence
+to the source theorem. The caller now supplies one stream invocation,
+a local compilation contract for each host and the final write. The
+optional range observer may carry state but cannot replace either buffer.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

@@ -35,7 +35,7 @@ aeneas -backend lean -loops-to-rec -use-lean-modules false \
   -split-files -no-progress-bar -dest Generator generator.llbc
 cp "$root/verification/aeneas/Generator/FunsExternal.lean" Generator/
 charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
-  --start-from crate::selectors::append --start-from crate::selectors::finish \
+  --start-from crate::selectors::stream --start-from crate::selectors::append --start-from crate::selectors::finish \
   --start-from crate::selectors::native::groups --start-from crate::selectors::native::transition --start-from crate::selectors::ranges::lower --start-from crate::state::table \
   -- --edition=2021 --crate-type=lib -Adead-code router.rs
 aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
@@ -96,7 +96,7 @@ for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof WalkVec Wa
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -217,6 +217,10 @@ grep -Fq "'GateStudy.BranchProof.simulate' " audit
 grep -Fq "'GateStudy.TagHead.roundtrip' " audit
 grep -Fq "'GateStudy.TagTree.parsed' " audit
 grep -Fq "'GateStudy.TagText.roundtrip' " audit
+grep -Fq "'GateStudy.StreamProof.stream_loop' " audit
+grep -Fq "'GateStudy.StreamProof.stream' " audit
+grep -Fq "'GateStudy.StreamLink.traces' " audit
+grep -Fq "'GateStudy.StreamLink.lowering' " audit
 grep -Fq "'GateStudy.FilesProof.linked' " audit
 grep -Fq "'GateStudy.FilesProof.correct' " audit
 grep -Fq "'GateStudy.FilesProof.domain' " audit
