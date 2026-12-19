@@ -1,3 +1,4 @@
+import PlanText
 import TagDriver
 import GraphProof
 import TagText
@@ -80,20 +81,20 @@ def syntaxOf (site : ByteArray → Option (Metadata.Tables α)) (plans : String 
     the meaning of this restricted Rust subset. -/
 theorem compiler (project : Config → Input α) (patterns : ReadPattern)
     (env : EmitterProof.Environment Config Program) (decoder : Decoder α Program)
-    (site : ByteArray → Option (Metadata.Tables α)) (plans : String → Prop)
+    (site : ByteArray → Option (Metadata.Tables α))
     (policy : EmitterProof.RustMatch env.rustc (execution decoder))
-    (backend : LinkProof.Backend (syntaxOf site plans) env.rustc decoder)
+    (backend : LinkProof.Backend (syntaxOf site PlanText.Closed) env.rustc decoder)
     (lowering : ∀ config files program
       (accepted : RustAccepted project (EmitterProof.build project env) config files program),
       ∃ ok : PatternsDefined patterns (project config),
-        Nonempty (LinkProof.Fragments (syntaxOf site plans) accepted.nix ok files Emitted)) :
+        Nonempty (LinkProof.Fragments (syntaxOf site PlanText.Generated) accepted.nix ok files Emitted)) :
     CodegenCorrect project patterns (EmitterProof.build project env) (execution decoder) := by
-  apply LinkProof.compiler project patterns env decoder (syntaxOf site plans) policy backend
+  apply LinkProof.compiler project patterns env decoder (syntaxOf site PlanText.Closed) policy backend
   intro config files program accepted
   obtain ⟨ok,⟨g⟩⟩ := lowering config files program accepted
   refine ⟨ok,⟨⟨g.hosts,g.length,g.text,g.ranges,g.calls,g.output,g.metadata,?_⟩⟩⟩
   intro j
-  exact ⟨(g.lower j).1,built (g.lower j).2⟩
+  exact ⟨PlanText.closed (g.lower j).1,built (g.lower j).2⟩
 
 end GateStudy.SelectorText
 #print axioms GateStudy.SelectorText.capacity
