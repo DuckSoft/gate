@@ -2,7 +2,7 @@
 //! route that wins if the request path ends at this boundary.
 use super::closure::{accepts_byte, closure, targets, Edge};
 use super::priority::{winner, Predicate};
-use super::pruning::{dominator, keep, Activity};
+use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
 use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -13,24 +13,15 @@ pub(super) const NFA_EDGES: usize = 1_048_576;
 pub(super) const SUBSET_WORK: usize = 200_000_000;
 pub(super) const MINIMIZE_WORK: usize = 200_000_000;
 
-// The part of a rule that created a node. Pruning uses it to discard nodes
-// of rules that can no longer win. Root 0 and shared literal trie nodes have
-// no owner and are never pruned.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Part {
-    Main,
-    Exclusion,
-}
-
 pub(super) struct Nfa {
     remaining: usize,
     edges: Vec<Vec<(Edge, Id)>>,
-    owner: Vec<Option<(usize, Part)>>,
+    owner: Vec<Owner>,
     // Predicates in priority order. A lower index wins.
     tags: Vec<Predicate>,
     trie: Option<Id>,
     children: HashMap<(Id, u8), Id>,
-    current: Option<(usize, Part)>,
+    current: Owner,
     rule: usize,
     prune: bool,
 }
@@ -98,6 +89,7 @@ impl Nfa {
             }
             Kind::Exact | Kind::Prefix => self.literal(rule)?,
         };
+        self.owner[accept] = Some((tag, Part::Accept));
         self.current = Some((tag, Part::Exclusion));
         let exclusions = rule
             .exclude
@@ -105,6 +97,9 @@ impl Nfa {
             .map(|s| self.predicate(&format!(r"\A{}", regex_syntax::escape(&encode(s)))))
             .collect::<Result<_>>()?;
         self.current = None;
+        for &marker in &exclusions {
+            self.owner[marker] = Some((tag, Part::Marker));
+        }
         self.tags.push(Predicate {
             id,
             accept,
@@ -293,25 +288,10 @@ impl Nfa {
             return set;
         }
         let mut states = vec![Activity::default(); self.tags.len()];
-        let is_marker = |t: usize, v: Id| self.tags[t].exclusions.contains(&v);
-        for &v in &set {
-            match self.owner[v] {
-                Some((t, Part::Main)) if v == self.tags[t].accept => states[t].accepted = true,
-                Some((t, Part::Exclusion)) if is_marker(t, v) => states[t].excluded = true,
-                Some((t, Part::Exclusion)) => states[t].pending = true,
-                _ => (),
-            }
-        }
+        summarize(&self.owner, &set, &mut states);
         let cut = dominator(&states);
         set.into_iter()
-            .filter(|&v| match self.owner[v] {
-                None => true,
-                Some((t, part)) => {
-                    let excluded = states[t].excluded;
-                    let marker = excluded && part == Part::Exclusion && is_marker(t, v);
-                    keep(cut, t, excluded, marker)
-                }
-            })
+            .filter(|&v| retain(self.owner[v], &states, cut))
             .collect()
     }
 
@@ -473,4 +453,33 @@ fn closure_respects_anchors_cycles_and_epoch_wrap() {
         assert_eq!(nfa.closure(&mut marks, &[2, 0, 2], start, end), expected);
     }
     assert!(nfa.closure(&mut marks, &[], true, true).is_empty());
+}
+
+#[test]
+fn node_roles_agree_with_priority_rows() {
+    let mut nfa = Nfa::new(true);
+    for (id, kind, path) in [
+        (2, Kind::Exact, "/a"),
+        (0, Kind::Prefix, "/a"),
+        (1, Kind::Regex, "a*"),
+    ] {
+        let rule = Rule {
+            kind,
+            path,
+            exclude: &["/abc", "/ab", "/abc"],
+        };
+        nfa.add(id, &rule).unwrap();
+    }
+    for (rank, tag) in nfa.tags.iter().enumerate() {
+        for (v, owner) in nfa.owner.iter().enumerate() {
+            assert_eq!(
+                matches!(owner, Some((r, Part::Accept)) if *r == rank),
+                tag.accept == v
+            );
+            assert_eq!(
+                matches!(owner, Some((r, Part::Marker)) if *r == rank),
+                tag.exclusions.contains(&v)
+            );
+        }
+    }
 }

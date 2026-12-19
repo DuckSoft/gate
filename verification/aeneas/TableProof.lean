@@ -1,4 +1,5 @@
 import SubsetProof
+import ActivityProof
 
 open Aeneas Aeneas.Std
 open GateStudy.PruningProof GateStudy.SubsetProof
@@ -22,9 +23,31 @@ variable {size : Nat} {g : ClosureProof.Graph} {view : View Usize} {t : Table si
 structure Cut (view : View Usize) (before after : Nodes Usize) where
   summary : Slice pruning.Activity
   cut : Option Usize
-  flags : Summary view before summary
+  owners : ActivityProof.Owners
+  layout : ActivityProof.view owners = view
+  active : Slice Usize
+  read : nodes active.val = before
+  empty : ActivityProof.States
+  blank : ActivityProof.Blank owners empty
+  scan : pruning.summarize owners active empty = .ok summary
   chosen : pruning.dominator summary = .ok cut
-  stored : prune view before summary cut = after
+  filtered : ActivityProof.retained owners before summary cut = after
+
+theorem Cut.flags {before after : Nodes Usize} (c : Cut view before after) :
+    Summary view before c.summary := by
+  have h : Summary (ActivityProof.view c.owners) (nodes c.active.val) c.summary :=
+    ActivityProof.summary_correct c.active c.blank c.scan
+  rw [c.layout,c.read] at h
+  exact h
+
+theorem Cut.stored {before after : Nodes Usize} (c : Cut view before after) :
+    prune view before c.summary c.cut = after := by
+  have flags := c.flags
+  have stored := c.filtered
+  have eq := ActivityProof.retain_correct c.cut (o := c.owners) (s := c.summary)
+    (xs := before) (by rw [c.layout]; exact flags)
+  rw [eq,c.layout] at stored
+  exact stored
 
 structure Initial (g : ClosureProof.Graph) (view : View Usize) (t : Table size) where
   out : Nodes Usize

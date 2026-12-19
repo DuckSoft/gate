@@ -129,12 +129,23 @@ set of nodes after reading one byte must clear that flag. The input to
 `RouteProof.selection` is one table for the host. Canonical paths consist
 of graphic ASCII bytes, so their indices fit the 128 columns.
 
-The builder still owes the local edge constraints, node layout, activity
-summaries, mask coverage, fresh epochs and the correspondence of sorted
+The builder still owes the local edge constraints, node layout,
+zeroed activity buffers, mask coverage, fresh epochs and the correspondence of sorted
 sets and interned IDs with those local calls. No per-path run or expected
 winner is an input to the theorem.
 
 ### Pruning before subset interning
+
+The builder labels each owned node as a main node, an accept node,
+a pending exclusion or an exclusion marker. It does this once, avoiding
+repeated searches through each rule's exclusion list during determinization.
+[`summary_correct`](ActivityProof.lean) shows that scanning the active set
+from a zeroed buffer produces exactly the three activity flags per rank.
+`retain_correct` connects the Rust filter predicate to the mathematical
+cut, including unowned nodes and already excluded rules. These proofs
+assume the buffer covers every rank and the node labels agree with the
+rule layout. Sorting, collection and the builder's assignments to labels
+remain outside the extraction.
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
 [Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction

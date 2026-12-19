@@ -108,6 +108,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`transition_correct`](../aeneas/ClosureProof.lean) | The Rust destination scan and closure follow exactly one matching byte edge and any number of unconditional edges. |
 | [`reachable` and `eof`](../aeneas/SubsetProof.lean) | Local edge constraints and activity summaries suffice for the pruning and EOF invariants on any retained execution of the kernels. |
 | [`class_move`](../aeneas/SubsetProof.lean) and [`walk`](../aeneas/TableProof.lean) | Equal keys over all graph masks give equal moves. One table with local kernel calls for each cell supplies the retained run and correct start flag on every input. |
+| [`summary_correct` and `retain_correct`](../aeneas/ActivityProof.lean) | Given the node roles and a zeroed buffer covering each rank, the extracted activity scan computes the flags and the Rust filter implements the cut. |
 | [`invariant` and `pruned_winner`](../aeneas/PruningProof.lean) | For closed steps with sticky markers, isolated rules and anchored exclusions, the Rust pruning decisions preserve the winner through arbitrarily many cuts. The unpruned NFA must still recognize each rule. |
 | [`ranges_correct`](../aeneas/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
 | [`compile_correct`](../TDFA/Bank.lean) | For every numbered regex program, requested endpoint vector and path, the implicit symbolic TDFA returns the same projected capture bank as the independent backtracking search. |
@@ -144,7 +145,7 @@ position arithmetic open.
    generated subset and the live claim reader, or explicitly trust that
    backend when applying the execution theorem.
 3. Prove that raw DFA construction supplies the per-rule languages,
-   local edge constraints, node layout and activity summaries required by
+   local edge constraints, node layout and blank activity buffers required by
    `RouteProof.Boundary`. Show that the collected masks cover the graph
    and that subset interning implements the local cell construction.
    Relate the Rust priority stack, live-pattern sets, interval grouping

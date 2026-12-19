@@ -26,7 +26,7 @@ extract moves lower projection old
 extract simulation check
 extract priority winner
 extract closure closure targets
-extract pruning dominator keep
+extract pruning dominator keep summarize retain
 extract ranges lower
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
     ./*.lean; then
@@ -48,7 +48,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof SubsetProof TableProof RangeProof RouteProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -72,6 +72,9 @@ done
 grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
 grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
 grep -Fq "'GateStudy.TableProof.walk' " audit
+for name in summary_correct retain_correct; do
+  grep -Fq "'GateStudy.ActivityProof.$name' " audit
+done
 for name in class_move reachable eof CloseRun.exact_image; do
   grep -Fq "'GateStudy.SubsetProof.$name' " audit
 done
