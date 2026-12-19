@@ -94,6 +94,15 @@ recovers each body at its recorded UTF-8 byte range, including the plain
 adapter when present. This uses the string append, decimal and byte
 length adapters. Bodies and template plans enter as raw fragments.
 
+[LinkProof](LinkProof.lean) reduces `Linked` to these calls, the source
+files and local fragment obligations. Its `compiler` theorem quantifies
+over every accepted configuration. The independent `Backend` contract
+connects parsed modules to the Rust decoder. It is a premise alongside
+`RustMatch` for IAP. Proving `Generated` for the production driver still
+requires a concrete fragment reader, metadata correspondence, closed
+plans and a derivation of the local builder facts for each host. Rust
+compilation alone cannot establish those obligations.
+
 ### Priority and exclusions
 
 [`scan_correct`](PriorityProof.lean) interprets the
