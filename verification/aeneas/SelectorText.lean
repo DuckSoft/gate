@@ -1,0 +1,88 @@
+import TagText
+import OuterProof
+import LinkProof
+
+open GateStudy.Spec GateStudy.Contract GateStudy.DecisionProof
+namespace GateStudy.SelectorText
+
+variable {n : Nat} {rules : Routing.Rules n} {host : ModuleProof.Host}
+
+/-- The plain adapter starts with fn. Both forms of tagged entry start
+    with a declaration. The chosen reader must consume the entire body. -/
+def read (text : String) : Option Selector :=
+  if text.toList.head? = some 'f' then PlainText.read text else TagText.read text
+
+inductive Emitted (rules : Routing.Rules n) : ModuleProof.Host → Prop where
+  | plain {flags text} (build : PlainEmitProof.Build rules)
+      (render : OuterProof.Render build.locations flags text) (plans : String) :
+      Emitted rules ⟨false,text,plans⟩
+  | captured {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
+      {a : NativeProof.Mixed code t} {program link text} {g h : TDFA.Machine}
+      (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
+      (layout : HandoffProof.Layout code h)
+      (printed : TagText.Output program text)
+      (labels : BranchProof.Labels a program link)
+      (entry : BranchProof.Ready a program link code.entry program.entry)
+      (plans : String) : Emitted rules ⟨true,text,plans⟩
+
+theorem built (emit : Emitted rules host) :
+    ∃ a, read (ModuleProof.code host) = some a ∧ Built rules a := by
+  cases emit with
+  | @plain flags text build render plans =>
+    have hd : (ModuleProof.code ⟨false,text,plans⟩).toList.head? = some 'f' := by
+      simp only [ModuleProof.code,Bool.false_eq_true,↓reduceIte,String.toList_append]
+      rfl
+    simp only [read,hd,↓reduceIte]
+    exact OuterProof.built build render plans
+  | @captured L code t a program link text g h build reduce layout printed labels entry plans =>
+    refine ⟨.captured program,?_,.captured build reduce layout labels entry⟩
+    have hd : text.toList.head? ≠ some 'f' := by
+      cases printed with
+      | native e =>
+        simp only [String.toList_append,List.append_assoc]
+        change some 'l' ≠ some 'f'
+        decide
+      | packed parts length valid e =>
+        simp only [PackedText.source,ByteText.source,ByteText.literal,String.toList_append,List.append_assoc]
+        change some 's' ≠ some 'f'
+        decide
+    change read text = _
+    simp only [read,hd,↓reduceIte]
+    exact TagText.roundtrip printed
+
+theorem selection (emit : Emitted rules host) (path : Path.Bytes) (valid : Path.Canonical path) :
+    (read (ModuleProof.code host)).bind (fun a => a.run path n) =
+      some (Routing.select rules path) := by
+  obtain ⟨a,parsed,proof⟩ := built emit
+  rw [parsed,Option.bind_some]
+  exact DecisionProof.selection proof valid
+
+variable {α Config Program : Type}
+
+def syntaxOf (site : ByteArray → Option (Metadata.Tables α)) (plans : String → Prop) :
+    LinkProof.Syntax α := ⟨site,read,plans⟩
+
+/-- Use the same source reader for every accepted build, host and request.
+    The frontend still owes the generator traces, and the backend owns
+    the meaning of this restricted Rust subset. -/
+theorem compiler (project : Config → Input α) (patterns : ReadPattern)
+    (env : EmitterProof.Environment Config Program) (decoder : Decoder α Program)
+    (site : ByteArray → Option (Metadata.Tables α)) (plans : String → Prop)
+    (policy : EmitterProof.RustMatch env.rustc (execution decoder))
+    (backend : LinkProof.Backend (syntaxOf site plans) env.rustc decoder)
+    (lowering : ∀ config files program
+      (accepted : RustAccepted project (EmitterProof.build project env) config files program),
+      ∃ ok : PatternsDefined patterns (project config),
+        Nonempty (LinkProof.Fragments (syntaxOf site plans) accepted.nix ok files Emitted)) :
+    CodegenCorrect project patterns (EmitterProof.build project env) (execution decoder) := by
+  apply LinkProof.compiler project patterns env decoder (syntaxOf site plans) policy backend
+  intro config files program accepted
+  obtain ⟨ok,⟨g⟩⟩ := lowering config files program accepted
+  refine ⟨ok,⟨⟨g.hosts,g.length,g.text,g.ranges,g.calls,g.output,g.metadata,?_⟩⟩⟩
+  intro j
+  exact ⟨(g.lower j).1,built (g.lower j).2⟩
+
+end GateStudy.SelectorText
+#print axioms GateStudy.SelectorText.built
+#print axioms GateStudy.SelectorText.selection
+#print axioms GateStudy.SelectorText.compiler

@@ -874,6 +874,15 @@ that the table function and entry agree on bank size. Its round trip
 assumes the printed grammar, valid answer pairs and byte patterns.
 Proving that the Rust emitter supplies these derivations remains work.
 
+[SelectorText](SelectorText.lean) fixes the body reader across all
+hosts. It distinguishes the plain adapter from a tagged declaration by
+its first character. `selection` proves that a body with an `Emitted`
+derivation computes the reference selection on every canonical path.
+`compiler` composes it with the module and policy theorems. The remaining
+frontend obligation includes producing the traces for every accepted
+build, including the tagged label correspondence. Metadata, plan
+syntax and Rust backend interpretation remain explicit interfaces.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
