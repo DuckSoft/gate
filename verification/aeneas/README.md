@@ -747,6 +747,12 @@ remain separate obligations.
 
 ## Native dispatch and inlining
 
+[PieceProof](PieceProof.lean) extracts the [native fragment writer](../../gate-codegen/src/selectors/native.rs).
+It proves exact output for the fixed constructs, decimal state and route
+identifiers, and the nonempty byte groups written as inclusive ranges.
+The Rust writer streams answers into the existing buffer. These are
+build-time changes only.
+
 [SourceProof](SourceProof.lean) gives native plain selectors a syntax
 with anonymous nested branches, explicit jumps, early returns and table
 handoffs. A jump must resolve to a branch, including on empty input.

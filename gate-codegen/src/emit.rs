@@ -1,7 +1,7 @@
 //! Both backends consume the same verified plan. All transitions use safe Rust.
 use super::{plan::Plan, state, Error, Result};
+use crate::selectors::native::{write, Fragment};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write;
 
 /// Generated Rust for the native part of one host's selector.
 pub(super) const SOURCE_LIMIT: usize = 4 * 1024 * 1024;
@@ -14,13 +14,6 @@ fn too_large(plan: &Plan) -> Error {
     Error::NativeTooLarge {
         states: native_states(plan),
         limit: SOURCE_LIMIT,
-    }
-}
-
-fn answer(plan: &Plan, i: usize) -> String {
-    match plan.states[i].winner {
-        None => "None".to_string(),
-        Some(id) => format!("Some(RouteId({id}))"),
     }
 }
 
@@ -38,17 +31,12 @@ impl Native<'_> {
     // single-predecessor chains, with bounded nesting for rustc.
     fn transition(&mut self, src: &mut String, target: usize, depth: usize) -> Result<()> {
         if self.plan.table[target] {
-            writeln!(
-                src,
-                "return table(bytes.as_slice(), {});",
-                self.offsets[target]
-            )
-            .unwrap();
+            write(src, Fragment::Delegate(self.offsets[target]));
         } else if state::terminal(&self.plan.states[target], target) {
-            writeln!(src, "return {};", answer(self.plan, target)).unwrap();
+            write(src, Fragment::Return(self.plan.states[target].winner));
         } else if self.shared[target] || depth >= 12 {
             self.pending.insert(target);
-            writeln!(src, "state = {target}; continue;").unwrap();
+            write(src, Fragment::Jump(target));
         } else {
             self.block(src, target, depth + 1)?;
         }
@@ -58,12 +46,7 @@ impl Native<'_> {
         if src.len() - self.base > SOURCE_LIMIT {
             return Err(too_large(self.plan));
         }
-        writeln!(
-            src,
-            "let Some(&byte) = bytes.next() else {{ return {}; }}; match byte {{",
-            answer(self.plan, i)
-        )
-        .unwrap();
+        write(src, Fragment::Branch(self.plan.states[i].winner));
         let mut groups = BTreeMap::<usize, Vec<usize>>::new();
         for (b, &to) in self.plan.states[i].next.iter().enumerate() {
             groups.entry(to).or_default().push(b);
@@ -71,14 +54,13 @@ impl Native<'_> {
         let default = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&default);
         for (dest, keys) in groups {
-            crate::selectors::ranges::lower(src, &keys);
-            src.push_str(" => {\n");
+            write(src, Fragment::Arm(&keys));
             self.transition(src, dest, depth)?;
-            src.push_str("}\n");
+            write(src, Fragment::Close);
         }
-        src.push_str("_ => {\n");
+        write(src, Fragment::Default);
         self.transition(src, default, depth)?;
-        src.push_str("}\n}\n");
+        write(src, Fragment::EndBranch);
         Ok(())
     }
 }
@@ -115,16 +97,16 @@ pub(super) fn render(plan: &Plan) -> Result<String> {
         base,
     };
     let mut emitted = BTreeSet::new();
-    src.push_str("let mut bytes = path.iter(); let mut state = 0usize;\nloop { match state {\n");
+    write(&mut src, Fragment::Start);
     while let Some(i) = native.pending.pop_first() {
         if !emitted.insert(i) {
             continue;
         }
-        writeln!(src, "{i} => {{").unwrap();
+        write(&mut src, Fragment::Label(i));
         native.block(&mut src, i, 0)?;
-        src.push_str("}\n");
+        write(&mut src, Fragment::Close);
     }
-    src.push_str("_ => unreachable!(),\n} }\n");
+    write(&mut src, Fragment::Finish);
     if src.len() - base > SOURCE_LIMIT {
         return Err(too_large(plan));
     }
