@@ -152,7 +152,7 @@ pkgs.testers.runNixOSTest {
         assert 'gate_request_duration_seconds_count{listener="test",host="edge.test"}' in metrics
         assert 'gate_upstream_requests_total{pool="app",outcome="response"}' in metrics
         assert edge.succeed(base + "/metrics -o /dev/null -w '%{http_code}' -X POST") == "405"
-        assert edge.succeed(base + "/metrics/") == "from backend"
+        assert edge.succeed(base + "/metrics/ -o /dev/null -w '%{http_code}'") == "404"
         assert edge.succeed(base + "/subset").count("gate_requests_total{") == 6
         edge.succeed("curl -sS --resolve words.test:8099:127.0.0.1 http://words.test:8099/caf%C3%A9")
         subset = edge.succeed(base + "/subset")
