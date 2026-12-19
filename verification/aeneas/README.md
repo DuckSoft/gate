@@ -165,6 +165,11 @@ an extracted target scan and a pruning result. Other columns copy an
 earlier destination. The mask collection may discard duplicates and
 change order as long as it preserves membership.
 
+[RepresentativeProof](RepresentativeProof.lean) derives the first byte position
+for each of the 128 signatures from an ordered map history for
+`entry(key).or_insert(byte)`. Every row uses the same representative array
+and history. Positions can skip indices when signatures repeat.
+
 [RowProof](RowProof.lean) extracts the Rust loop filling the transition
 array. From a successful run it recovers an ordered trace of the direct
 calls and proves that every copied column agrees with its earlier
@@ -180,7 +185,7 @@ zero, even if the initial subset reappears. This derives the initial
 and transition equations used by `walk` from one construction history.
 
 The Rust caller must still realize that history, including the standard
-collection semantics, first-insertion order, callback state and row
+collection semantics, the map trace, callback state and row
 reads. Other obligations include local edge constraints, node layout,
 zeroed activity buffers, mark-buffer history and membership-preserving sorting.
 No per-path run or expected winner is an input to the theorem.

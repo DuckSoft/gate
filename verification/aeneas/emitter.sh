@@ -76,7 +76,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
@@ -156,6 +156,7 @@ grep -Fq "'GateStudy.MaskProof.class_mask' " audit
 grep -Fq "'GateStudy.RepeatProof.emitted' " audit
 grep -Fq "'GateStudy.RepeatProof.correct' " audit
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
+grep -Fq "'GateStudy.RepresentativeProof.slot' " audit
 for name in trace Row.copied Row.used; do
   grep -Fq "'GateStudy.RowProof.$name' " audit
 done

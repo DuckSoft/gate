@@ -1,4 +1,4 @@
-import ClassesProof
+import RepresentativeProof
 
 open Aeneas Aeneas.Std GateStudy.Loops
 namespace GateStudy.RowProof
@@ -113,7 +113,7 @@ theorem Scan.cell {invariant : S → Prop} {fact : Usize → Usize → Prop}
 
 open GateStudy.ClassesProof
 
-structure Row (tests : List U128) (next : Fin 128 → Nat) (fact : Usize → Usize → Prop) where
+structure Row (columns : Slice Usize) (next : Fin 128 → Nat) (fact : Usize → Usize → Prop) where
   State : Type
   Error : Type
   cb : Callback State Error
@@ -122,17 +122,18 @@ structure Row (tests : List U128) (next : Fin 128 → Nat) (fact : Usize → Usi
   init : invariant initial
   step : ∀ x i z y, invariant x → cb.call_mut x i = .ok (.Ok z,y) →
     invariant y ∧ fact i z
-  columns : Slice Usize
-  slots : ∀ b : Fin 128, ∃ j, columns.val[b.val]? = some j ∧ j.val = (rep tests b).val
   result : Aeneas.Std.Array Usize 128#usize
   call : closure.transitions 128#usize cb columns initial = .ok (.Ok result)
   values : ∀ b : Fin 128, ∃ v, result.val[b.val]? = some v ∧ v.val = next b
 
-variable {tests : List U128} {next : Fin 128 → Nat} {fact : Usize → Usize → Prop}
+variable {columns : Slice Usize} {d : RepresentativeProof.Dictionary}
+    {tests : List U128} {next : Fin 128 → Nat} {fact : Usize → Usize → Prop}
 
-theorem Row.copied (row : Row tests next fact) (b : Fin 128) (prior : rep tests b < b) :
+theorem Row.copied (row : Row columns next fact)
+    (history : RepresentativeProof.History (signatures tests) columns.val d)
+    (b : Fin 128) (prior : rep tests b < b) :
     next b = next (rep tests b) := by
-  obtain ⟨j,read,hj⟩ := row.slots b
+  obtain ⟨j,read,hj⟩ := RepresentativeProof.slot history b
   have copy := ((trace row.call).cell row.step row.init (Nat.zero_le _) b.isLt read).1
     (hj.symm ▸ prior : j.val < b.val)
   obtain ⟨x,left,hx⟩ := row.values b
@@ -141,9 +142,11 @@ theorem Row.copied (row : Row tests next fact) (b : Fin 128) (prior : rep tests 
   obtain rfl := Option.some.inj copy
   exact hx.symm.trans hy
 
-theorem Row.used (row : Row tests next fact) (b : Fin 128) (fixedPoint : rep tests b = b) :
+theorem Row.used (row : Row columns next fact)
+    (history : RepresentativeProof.History (signatures tests) columns.val d)
+    (b : Fin 128) (fixedPoint : rep tests b = b) :
     ∃ i z, i.val = b.val ∧ z.val = next b ∧ fact i z := by
-  obtain ⟨j,read,hj⟩ := row.slots b
+  obtain ⟨j,read,hj⟩ := RepresentativeProof.slot history b
   rw [fixedPoint] at hj
   obtain ⟨i,z,hi,written,ok⟩ :=
     ((trace row.call).cell row.step row.init (Nat.zero_le _) b.isLt read).2 (by omega)

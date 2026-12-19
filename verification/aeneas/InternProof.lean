@@ -99,7 +99,10 @@ structure Construction (g : ClosureProof.Graph) (view : View Usize) (t : Table s
   dest : Fin size → Fin 128 → List Usize
   scan : ∀ q b, rep tests b = b → Direct g (mask b) (t.active q) (out q b)
   cut : ∀ q b, rep tests b = b → Cut view (out q b) (nodes (dest q b))
-  rows : ∀ q, RowProof.Row tests (fun b => (t.next q b).val) fun i z =>
+  columns : Slice Usize
+  dictionary : RepresentativeProof.Dictionary
+  entries : RepresentativeProof.History (signatures tests) columns.val dictionary
+  rows : ∀ q, RowProof.Row columns (fun b => (t.next q b).val) fun i z =>
     ∀ b : Fin 128, i.val = b.val → rep tests b = b → (dest q b,z.val) ∈ calls
 
 def Construction.init (c : Construction g view t) : Initial g view t where
@@ -118,9 +121,9 @@ def Construction.cell (c : Construction g view t) (q : Fin size) (b : Fin 128) :
   have step : t.next q b = t.next q r := by
     rcases Nat.eq_or_lt_of_le (bound c.tests b) with eq | lt
     · rw [show r = b from Fin.ext eq]
-    · exact Fin.ext ((c.rows q).copied b lt)
+    · exact Fin.ext ((c.rows q).copied c.entries b lt)
   have used : (c.dest q r,(t.next q r).val) ∈ c.calls := by
-    obtain ⟨i,z,hi,hz,call⟩ := (c.rows q).used r fixedPoint
+    obtain ⟨i,z,hi,hz,call⟩ := (c.rows q).used c.entries r fixedPoint
     rw [← hz]
     exact call r hi fixedPoint
   have result := resolve c.log _ _ used
