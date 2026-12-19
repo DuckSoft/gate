@@ -78,7 +78,9 @@ impl Manifest {
                     format!("{dir}/{index}")
                 };
                 entry = self.find(&name);
-                if entry.is_some() && !path.ends_with('/') {
+                // A slash redirect only makes sense on a subtree. An exact
+                // mount must serve its index at the single declared URL.
+                if entry.is_some() && r.matcher == RouteMatch::Prefix && !path.ends_with('/') {
                     if r.signed.is_some() {
                         return crate::proxy::reply(s, 404, &[], "").await;
                     }

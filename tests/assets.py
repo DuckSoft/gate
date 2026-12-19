@@ -22,6 +22,7 @@ request("/one/", 404)
 request("/private/", 403)
 assert request("/pub/sub/hello%20world.js")[1] == b"hello\n"
 raw = b"gate" * 2000
+assert request("/start")[1] == raw
 assert request("/template")[1] == raw
 assert request("/pub/")[1] == raw
 assert request("/pub/path", Accept="text/html")[1] == raw
@@ -39,6 +40,11 @@ for coding in ["identity", "br", "gzip", "zstd"]:
     assert len(data) == int(h["Content-Length"])
     assert h["ETag"] == '"' + sha256(data).hexdigest() + '"'
     assert h["ETag"] not in tags
+    if coding == "identity":
+        original_tag = h["ETag"]
+    else:
+        request("/pub/", **fields, **{"If-None-Match": original_tag})
+        request("/pub/", 412, **fields, **{"If-Match": original_tag})
     tags.add(h["ETag"])
     if coding == "gzip":
         assert gzip.decompress(data) == raw

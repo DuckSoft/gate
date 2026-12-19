@@ -32,7 +32,8 @@ Nix store. Use only public build inputs there, even for protected routes.
 
 - `/version` serves one file. `/app/` serves the directory's `index.html`.
   Gate redirects `/app` to `/app/` and preserves the query. Set
-  `index = null;` to disable index lookup. Use the final URL for signed links.
+  `index = null;` to disable index lookup. An exact location serves the
+  index at the declared path without adding a slash. Use the final URL for signed links.
 - `fallback` is optional. An extensionless miss such as `/app/account`
   can return the HTML shell when the client explicitly accepts `text/html`.
   A missing `.js` file still returns 404. The fallback stays within the same

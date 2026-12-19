@@ -38,18 +38,18 @@ let
     })) null "Redirect the client to another URL and preserve the request query string.";
     file = opt (types.nullOr (types.submodule ({ config, ... }: {
       options = {
-      root = req (types.coercedTo (types.either types.package types.path) (x: "${x}") types.nonEmptyStr)
-        "Nix-built web directory or single file, or an absolute runtime directory. Gate always indexes and precompresses store inputs at build time.";
-      relative = optionalText "Template below the root. Use `{path}` or regex captures such as `$1`. Required for runtime directories and regex routes. Omit to mount a store input directly.";
-      index = (opt (types.nullOr types.nonEmptyStr) (if config.relative == null then "index.html" else null)
-        "Directory index filename for a store mount. Null disables it.") // { defaultText = lib.literalExpression ''"index.html" for mounts, null for templates''; };
-      fallback = optionalText "HTML file relative to a store mount for missing extensionless HTML navigations.";
-      encodings = (opt (types.listOf (types.enum [ "br" "gzip" "zstd" ]))
-        (if stored config.root then [ "br" "gzip" ] else [ ])
-        "Precompression preference for store files. Keep only smaller variants. An empty list disables precompression.") // {
-          defaultText = lib.literalExpression ''[ "br" "gzip" ] for store files, [ ] for runtime files'';
-        };
-      downloadNameParameter = text "Query parameter supplying an attachment filename. Leave empty to serve the file inline.";
+        root = req (types.coercedTo (types.either types.package types.path) (x: "${x}") types.nonEmptyStr)
+          "Nix-built web directory or single file, or an absolute runtime directory. Gate always indexes and precompresses store inputs at build time.";
+        relative = optionalText "Template below the root. Use `{path}` or regex captures such as `$1`. Required for runtime directories and regex routes. Omit to mount a store input directly.";
+        index = (opt (types.nullOr types.nonEmptyStr) (if config.relative == null then "index.html" else null)
+          "Directory index filename for a store mount. Null disables it.") // { defaultText = lib.literalExpression ''"index.html" for mounts, null for templates''; };
+        fallback = optionalText "HTML file relative to a store mount for missing extensionless HTML navigations.";
+        encodings = (opt (types.listOf (types.enum [ "br" "gzip" "zstd" ]))
+          (if stored config.root then [ "br" "gzip" ] else [ ])
+          "Precompression preference for store files. Keep only smaller variants. An empty list disables precompression.") // {
+            defaultText = lib.literalExpression ''[ "br" "gzip" ] for store files, [ ] for runtime files'';
+          };
+        downloadNameParameter = text "Query parameter supplying an attachment filename. Leave empty to serve the file inline.";
       };
     }))) null "Serve a store input or a file below a fixed runtime directory for GET and HEAD requests.";
     signedLink = optionalText "Name of the signing key used to verify the `md5` and `expires` query parameters.";

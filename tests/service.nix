@@ -61,6 +61,10 @@ pkgs.testers.runNixOSTest {
           encodings = [ "br" "gzip" "zstd" ];
           fallback = "index.html";
         };
+        locations."/start" = {
+          match = "exact";
+          file.root = frontend;
+        };
         locations."/one".file.root = pkgs.writeText "example.txt" "hello";
         locations."/template".file = { root = frontend; relative = "index.html"; };
         locations."/private" = {
