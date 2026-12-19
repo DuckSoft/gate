@@ -155,6 +155,9 @@ attribute key. An asterisk denotes a list element.
 [`excludePrefix`](options.md#servicesgatevirtualhostsnamelocationsnameexcludeprefix) ·
 [`file`](options.md#servicesgatevirtualhostsnamelocationsnamefile) ·
 [`file.downloadNameParameter`](options.md#servicesgatevirtualhostsnamelocationsnamefiledownloadnameparameter) ·
+[`file.encodings`](options.md#servicesgatevirtualhostsnamelocationsnamefileencodings) ·
+[`file.fallback`](options.md#servicesgatevirtualhostsnamelocationsnamefilefallback) ·
+[`file.index`](options.md#servicesgatevirtualhostsnamelocationsnamefileindex) ·
 [`file.relative`](options.md#servicesgatevirtualhostsnamelocationsnamefilerelative) ·
 [`file.root`](options.md#servicesgatevirtualhostsnamelocationsnamefileroot) ·
 [`match`](options.md#servicesgatevirtualhostsnamelocationsnamematch) ·
@@ -187,6 +190,9 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 [`excludePrefix`](options.md#servicesgatevirtualhostsnamepatternsexcludeprefix) ·
 [`file`](options.md#servicesgatevirtualhostsnamepatternsfile) ·
 [`file.downloadNameParameter`](options.md#servicesgatevirtualhostsnamepatternsfiledownloadnameparameter) ·
+[`file.encodings`](options.md#servicesgatevirtualhostsnamepatternsfileencodings) ·
+[`file.fallback`](options.md#servicesgatevirtualhostsnamepatternsfilefallback) ·
+[`file.index`](options.md#servicesgatevirtualhostsnamepatternsfileindex) ·
 [`file.relative`](options.md#servicesgatevirtualhostsnamepatternsfilerelative) ·
 [`file.root`](options.md#servicesgatevirtualhostsnamepatternsfileroot) ·
 [`maxBodyBytes`](options.md#servicesgatevirtualhostsnamepatternsmaxbodybytes) ·
