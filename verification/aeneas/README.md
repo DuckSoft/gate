@@ -334,12 +334,26 @@ every winner on a canonical path has an empty projection. This permits
 dead capture rules. The two extracted simulation checks relate the raw,
 minimized and prefix-partitioned states in their respective directions.
 
+[`LiveProof.propagate`](LiveProof.lean) proves the extracted
+[reverse traversal](../../gate-codegen/src/tagged/live.rs) appends the
+current ID exactly once at each reachable state and leaves every other
+list unchanged. The budget may reject the build. The theorem applies to
+successful calls for any budget implementation. [`LiveSetProof`](LiveSetProof.lean)
+lifts this to an arbitrary sequence of distinct IDs from empty lists and
+derives `NoTags` when the root list is empty. The caller must still supply
+the predecessor edges, coverage of capture-using EOF seeds and the call
+sequence. Initializing the graph and choosing those jobs remain outside
+the extracted loop.
+
 [`PlainEmitProof`](PlainEmitProof.lean) models native blocks, direct
 returns and table rows. A tagged table destination can terminate before
 EOF. The extra one stored with each route ID keeps route zero distinct
 from a miss. The proof requires local output and edge correspondence for
-each represented location. The backward propagation loop, the layout
-builder and the field widths of plain tables still need verification.
+each represented location. [`PlainLayoutProof`](PlainLayoutProof.lean)
+derives that correspondence from stored cells, correct grouping of native
+keys and terminal self-loops. It bounds addresses and tagged destinations
+under the 4,194,304-cell and 4,096-route limits. Constructing the
+layout, assigning the IDs and rendering the Rust text remain open.
 
 [`DecisionProof.compiler`](DecisionProof.lean) brings plain and tagged
 hosts under one execution contract. The decoder reads a selector,

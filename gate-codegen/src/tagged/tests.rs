@@ -5,6 +5,24 @@ use regex::Regex as Re;
 use std::{fmt::Write, fs, process::Command};
 
 #[test]
+fn live_winners_survive_cycles_and_duplicate_predecessors() {
+    let pred = vec![vec![1, 2, 2], vec![0], vec![1], vec![3]];
+    let mut sets = vec![vec![]; pred.len()];
+    let mut budget = Budget::new();
+    live::propagate(&pred, &mut sets, 0, &[0, 0], &mut budget).unwrap();
+    assert_eq!(sets, [vec![0], vec![0], vec![0], vec![]]);
+    assert_eq!(budget.bytes, MEMORY - 3 * size_of::<usize>());
+    assert_eq!(budget.work, WORK - 8);
+    live::propagate(&pred, &mut sets, 2, &[2, 3], &mut budget).unwrap();
+    assert_eq!(sets, [vec![0, 2], vec![0, 2], vec![0, 2], vec![2]]);
+    for (bytes, work) in [(0, WORK), (MEMORY, 0)] {
+        let mut budget = Budget { bytes, work };
+        assert!(live::propagate(&pred, &mut sets, 3, &[0], &mut budget).is_err());
+        assert_eq!(sets[0], [0, 2]);
+    }
+}
+
+#[test]
 fn route_projection_observes_only_winners_and_canonical_bytes() {
     let mut tagged = Row {
         count: 1,

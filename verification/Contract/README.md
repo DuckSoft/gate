@@ -174,7 +174,9 @@ The decoder also needs a link to execution of the emitted Rust.
    local edge constraints, node layout and blank activity buffers required by
    `RouteProof.Boundary`. Show that the collected masks cover the graph
    and that subset interning implements the local cell construction.
-   Relate the Rust priority stack, live-pattern sets, interval grouping
+   Supply predecessor and seed coverage for the [extracted backward
+   propagation](../aeneas/LiveSetProof.lean). Relate the Rust priority stack,
+   interval grouping
    and row interning to the implicit tagged machine. Link the optimization
    checks and native, packed and mixed emitters to that machine. The
    [per-machine checker](../TDFA/README.md) is a separate diagnostic.

@@ -3,6 +3,7 @@
 mod build;
 mod control;
 mod emit;
+mod live;
 mod moves;
 mod reduce;
 mod reference;
