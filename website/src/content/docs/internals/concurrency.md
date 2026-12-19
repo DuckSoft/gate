@@ -45,7 +45,7 @@ Four subsystems run on small OS threads outside the async executor:
   connection tasks (`accept_endpoint`), and each connection maintains a
   `JoinSet` of per-stream request tasks (`serve`).
 - **Blocking I/O (`tokio::task::spawn_blocking`):**
-  - Static file `openat2(2)` and `metadata()` calls (`src/routes.rs`).
+  - Runtime file `openat2(2)` and `metadata()` calls (`src/routes.rs`).
   - All `redb` read and write transactions (`Auth::storage`, `src/auth.rs`).
 
 ## Shared state and synchronization primitives
@@ -58,7 +58,7 @@ Rust/Tokio synchronization primitives (no `ArcSwap` is used):
 | `SITE` & compiled `SELECTORS` | Immutable `'static` data | Lock-free reads on every request. |
 | `proxy::Balancer` | `Single` or `AtomicUsize` (`Relaxed`) | Lock-free round-robin across upstream endpoints. |
 | `tls::Certificates` | `RwLock<HashMap<Text, Arc<Pair>>>` + `Mutex<()>` `refresh_lock` | Read-locked briefly on TLS SNI handshake; write-locked only when applying refreshed cert pairs. |
-| `routes::Rules` | `Arc<Rules>` with per-root `tokio::sync::OnceCell<Arc<File>>` | Root directory opened lazily once per `file` route. |
+| `routes::Rules` | `Arc<Rules>` with per-root `tokio::sync::OnceCell<Arc<File>>` | Runtime directories open once per root on first use. Store manifests load once per asset set at startup. |
 | `device::STATES` | `Mutex<BTreeMap<(Text, Text), State>>` | Accessed only on device state changes, readiness polls, and `gate status`. |
 | `auth::Auth` discovery | Per-provider `tokio::sync::Mutex<Option<Discovery>>` | Serializes concurrent discovery/JWKS fetches under a 10s deadline. |
 | `auth::refresh::Flights` | `Mutex<HashMap<String, watch::Receiver<()>>>` | Deduplicates concurrent refreshes for the same session; never held across network or DB I/O. |

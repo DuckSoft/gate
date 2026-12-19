@@ -46,16 +46,22 @@ interface).
 - **Logout protection:** `POST /_gate/oidc/logout` enforces `Origin ==
   host.publicOrigin`, a 1,024-byte body limit, and a per-session CSRF token.
 
-## Static file containment (`openat2`)
+## Static file containment
 
-Routes with `file = { root = "..."; relative = "..."; }` resolve files using
+For [Nix store inputs](/gate/reference/virtual-hosts/actions/#serving-files),
+the builder rejects symlinks and special files. Gate looks up the requested
+name in the embedded manifest and opens only the selected entry. Access
+policies apply to HTTP requests. Anyone with access to the Nix store can
+read the files there.
+
+For runtime directories such as `/srv/downloads`, Gate resolves files using
 Linux's `openat2(2)` system call with `RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS |
 O_NONBLOCK | O_CLOEXEC`. Symlinks escaping `root`, `..` traversals, `/proc`
 magic links, directories, FIFOs, and device nodes are rejected (`404`).
 
 :::caution[Kernel requirement]
 `openat2` requires Linux 5.6 or newer. If a kernel does not support `openat2`,
-Gate logs a one-time warning and static file opens fail.
+Gate logs a one-time warning and runtime file opens fail.
 :::
 
 ## TLS and OIDC hardening

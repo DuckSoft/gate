@@ -52,11 +52,12 @@ Or run an individual check with `nix build .#checks.<system>.<name>`:
 | `claims-example` | Eval | Evaluates `tests/claims-example.nix` into `gateSource` |
 | `render` | Eval | Tests option descriptions, invalid config rejections, systemd hardening, Rust literal escaping, and compiled claim predicates vs. a Nix interpreter |
 | `build-failure` | Build | Uses `pkgs.testers.testBuildFailure` to verify `^/word\b` fails with expected `explain()` output |
-| `service` | KVM VM | End-to-end HTTP/1.1, HTTP/2, HTTP/3, WebSockets, static files, signed links, redirects, timeouts, and reloads |
+| `service` | KVM VM | End-to-end HTTP/1.1, HTTP/2, HTTP/3, WebSockets, metrics, precompressed files, signed links, redirects, timeouts, and reloads |
 | `login` | KVM VM | Native OIDC login, typed claims, session renewal, shared callbacks, and logout |
 | `kanidm` | KVM VM | Native OIDC integration against a real Kanidm server |
 | `keycloak` | KVM VM | Native OIDC integration against a real Keycloak server |
 | `tailscale` | KVM VM | Device-bound Tailscale transport and certificate renewal unit |
+| `http01` | KVM VM | Pebble issuance for a host and alias on port 80, challenge paths and HTTPS redirects |
 | `dns01` | KVM VM | ACME DNS-01 certificate issuance and hot reload |
 
 ## 3. Continuous integration (`.github/workflows/`)

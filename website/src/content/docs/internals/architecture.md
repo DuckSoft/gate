@@ -44,7 +44,7 @@ built on Cloudflare Pingora `0.9.1`.
 | Device-bound listeners (`SO_BINDTODEVICE`) & interface recovery | Gate (`src/device.rs`) | Hands sockets to per-device Pingora `listening::Service` via a private `Fds` table. |
 | Systemd readiness (`sd_notify`) | Gate (`src/ready.rs`) | Inspects `/proc/self/fd`, `/proc/self/net/tcp{,6}`, and `device::STATES`. |
 | Host binding, path canonicalization, route selection & captures | Gate (`src/routing*`, `gate-codegen/`) | Compiled DFA / TDFA selectors with zero runtime fallback. |
-| Request policy checks, signed links, static files (`openat2`), forward auth, native OIDC & `redb` sessions | Gate (`src/proxy*`, `src/routes.rs`, `src/auth*`) | Runs inside Pingora's `ProxyHttp::request_filter` and `request_body_filter`. |
+| Request policy checks, signed links, store manifests, runtime files (`openat2`), metrics, forward auth, native OIDC & `redb` sessions | Gate (`src/proxy*`, `src/routes.rs`, `src/auth*`) | Runs inside Pingora's `ProxyHttp::request_filter` and `request_body_filter`. |
 | Upstream peer selection, DNS lookup, connect retries, header/cookie filtering | Gate (`src/proxy.rs`) | Runs inside `upstream_peer`, `fail_to_connect`, `upstream_request_filter`, `upstream_response_filter`. |
 
 ## Source layout

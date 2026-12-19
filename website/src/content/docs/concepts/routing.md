@@ -124,7 +124,8 @@ Every route must specify exactly one action:
 | `proxyTo` | Forward to a named upstream pool. Supports `stripPrefix` (literal locations only; `/` preserves the path) or `rewritePath` (mutually exclusive). |
 | `returnStatus` | Return a local empty response with status `204` or `400`–`599`. |
 | `redirect` | Return a `301`, `302`, `303`, `307`, or `308` response to a path template or fixed `http(s)://` origin + path template. |
-| `file` | Serve a regular file beneath `root` resolved safely with `openat2`. Supports `ETag`, `If-None-Match`, single-range `Range`/`If-Range`, and optional `downloadNameParameter`. |
+| [`file`](/gate/reference/virtual-hosts/actions/#serving-files) | Serve a precomputed Nix store asset or a file beneath a runtime directory. Both support conditional requests and single byte ranges. |
+| [`metrics`](/gate/reference/virtual-hosts/locations/#prometheus-metrics) | Expose a Prometheus view at an exact location. |
 
 ## Native vs. table compilation (`routing.tablePrefixes`)
 
