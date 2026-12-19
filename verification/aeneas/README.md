@@ -747,6 +747,14 @@ remain separate obligations.
 
 ## Native dispatch and inlining
 
+[SourceProof](SourceProof.lean) gives native plain selectors a syntax
+with anonymous nested branches, explicit jumps, early returns and table
+handoffs. A jump must resolve to a branch, including on empty input.
+`simulate` proves agreement with the logical program for every byte
+sequence given the block and label correspondence. `DecisionProof`
+accepts this syntax without inventing labels for inlined states.
+Source recovery and the correspondence remain separate obligations.
+
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including
 those nested inside inlined blocks. The proof allows repeated insertion
