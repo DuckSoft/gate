@@ -158,6 +158,7 @@ attribute key. An asterisk denotes a list element.
 [`file.encodings`](options.md#servicesgatevirtualhostsnamelocationsnamefileencodings) ·
 [`file.fallback`](options.md#servicesgatevirtualhostsnamelocationsnamefilefallback) ·
 [`file.index`](options.md#servicesgatevirtualhostsnamelocationsnamefileindex) ·
+[`file.preprocess`](options.md#servicesgatevirtualhostsnamelocationsnamefilepreprocess) ·
 [`file.relative`](options.md#servicesgatevirtualhostsnamelocationsnamefilerelative) ·
 [`file.root`](options.md#servicesgatevirtualhostsnamelocationsnamefileroot) ·
 [`match`](options.md#servicesgatevirtualhostsnamelocationsnamematch) ·
@@ -193,6 +194,7 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 [`file.encodings`](options.md#servicesgatevirtualhostsnamepatternsfileencodings) ·
 [`file.fallback`](options.md#servicesgatevirtualhostsnamepatternsfilefallback) ·
 [`file.index`](options.md#servicesgatevirtualhostsnamepatternsfileindex) ·
+[`file.preprocess`](options.md#servicesgatevirtualhostsnamepatternsfilepreprocess) ·
 [`file.relative`](options.md#servicesgatevirtualhostsnamepatternsfilerelative) ·
 [`file.root`](options.md#servicesgatevirtualhostsnamepatternsfileroot) ·
 [`maxBodyBytes`](options.md#servicesgatevirtualhostsnamepatternsmaxbodybytes) ·

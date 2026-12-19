@@ -25,10 +25,19 @@ separate check.
 
 ## Serving files
 
-Pass a directory or a single file directly to `file.root`. Nix builds a
-sorted manifest and precompresses eligible files once per input and
-encoding list. The binary contains the index. The bodies stay in the
-Nix store. Use only public build inputs there, even for protected routes.
+Pass a Nix package, a store subdirectory or a single file to `file.root`.
+With the default `preprocess = true` for store inputs, Nix builds one
+asset package per source and encoding list. It contains ordinary files,
+smaller compressed variants and a sorted manifest. Gate embeds the manifest
+and reads the selected bytes from that package. Changing the mount point,
+fallback or access policy reuses the same package.
+
+Choose a root intended for publication. Nix follows file and directory
+symlinks inside the source output's dependency closure, including links in
+the root itself. Each link keeps its name in the URL. A linked directory
+includes its whole subtree. For example, `pkgs.linkFarm` can select just
+the web directories of a larger package. Anyone with local store access
+can read these files, even on protected routes.
 
 - `/version` serves one file. `/app/` serves the directory's `index.html`.
   Gate redirects `/app` to `/app/` and preserves the query. Set
@@ -49,10 +58,18 @@ Nix store. Use only public build inputs there, even for protected routes.
   assets use `private, no-store`.
 
 Store paths must retain their Nix context, as in `"${site}/dist"` for
-a package with a `dist` subdirectory. Use regular files and directories.
-Symlinks, special files and names containing control characters, percent
+a package with a `dist` subdirectory. Broken links, cycles, targets outside
+the closure, special files and names containing control characters, percent
 signs or backslashes fail the build.
 
-For a runtime directory such as `/srv/docs`, specify `relative` to select
-a file at request time. Regex routes also need `relative` to say how captures
-map to filenames. When given a template, Gate skips index and fallback lookup.
+### Direct file reads
+
+For a runtime directory such as `/srv/docs`, `preprocess` is always false.
+You can also set `preprocess = false` on a store directory to skip the
+entire build step. That directory must have no symlink components. Gate
+opens files beneath it at request time and derives ETags from file metadata.
+Supply `relative` and leave `index`, `fallback` and `encodings` unset.
+To skip compression alone, keep preprocessing enabled and set `encodings = [ ];`.
+
+Regex routes also need `relative` to say how captures map to filenames.
+Templates skip index and fallback lookup even when preprocessed.

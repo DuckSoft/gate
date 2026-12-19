@@ -21,7 +21,13 @@ assert request("/one")[1] == b"hello"
 request("/one/", 404)
 request("/private/", 403)
 assert request("/pub/sub/hello%20world.js")[1] == b"hello\n"
+assert request("/pub/alias/hello%20world.js")[1] == b"hello\n"
+direct, body = request("/direct")
+assert body == b"hello\n" and direct["Cache-Control"] == "private, no-store"
 raw = b"gate" * 2000
+plain, body = request("/original/", **{"Accept-Encoding": "br, gzip"})
+assert body == raw and not plain.get("Content-Encoding")
+assert plain["ETag"] == '"' + sha256(raw).hexdigest() + '"'
 assert request("/start")[1] == raw
 assert request("/template")[1] == raw
 assert request("/pub/")[1] == raw

@@ -531,7 +531,20 @@ session records and requires another sign-in.
 
 ## Routing and qualification
 
-Gate opens each configured file root on first use and keeps the directory handle until restart. Changes to files inside it are visible immediately. Restart Gate if you replace the root directory, change its symlink target or mount a different filesystem over it. Gate serves a single byte range on GET and sends the full representation for a multi-range request. HEAD returns the headers for the full file.
+Nix preprocesses store inputs by default. It follows symlinks within the
+source output's dependency closure and builds a regular file tree, a manifest
+and compressed variants. Check which linked directories you publish when
+upgrading. Set `file.encodings = [ ];` to skip compression alone.
+
+Runtime directories always use direct reads. To read a store directory
+directly, set `file.preprocess = false;` and supply `file.relative`.
+Gate opens a direct root on first use and keeps the directory handle until
+restart. Changes inside runtime directories are visible immediately.
+Restart Gate if you replace a runtime root, change its symlink target or
+mount a different filesystem over it.
+
+Gate serves a single byte range on GET and sends the full representation
+for a multi-range request. HEAD returns the headers for the full file.
 
 For resumable downloads, send the original strong ETag in `If-Range`. A stale
 or weak tag, a date or multiple validators cause Gate to ignore the range and

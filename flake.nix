@@ -88,6 +88,7 @@
           cargoClippyExtraArgs = "--workspace --all-targets -- -D clippy::all";
         };
         inherit (self.packages.${system}) gate docs;
+        assets = import ./tests/assets.nix { inherit pkgs; };
         claims-example = (pkgs.nixos {
           imports = [ self.nixosModules.gate ./tests/claims-example.nix ];
         }).config.system.build.gateSource;

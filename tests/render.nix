@@ -189,6 +189,19 @@ let
         websocketIoTimeout = "2h";
       };
       listeners.edge.http2IdleTimeout = "5m";
+      virtualHosts."render.test".locations = {
+        "/direct".file = {
+          # Opting out must avoid walking unrelated entries.
+          root = pkgs.runCommand "gate-direct-root" { } ''
+            mkdir "$out"
+            echo hello > "$out/readme"
+            ln -s missing "$out/unused"
+          '';
+          preprocess = false;
+          relative = "readme";
+        };
+        "/dynamic".file = { root = "/srv/runtime"; relative = "readme"; };
+      };
       oidc.providers.external = {
         claimsRequest = "always";
         claims."org.roles" = { source = "userInfo"; type = "stringList"; };
@@ -208,6 +221,11 @@ let
   };
   customized = (evaluate overrides).config.system.build.gateSource;
   invalid = [
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = "/srv"; preprocess = true; relative = "home"; }; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; preprocess = false; }; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; preprocess = false; relative = "home"; encodings = [ "br" ]; }; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; preprocess = false; relative = "home"; index = "index.html"; }; }
+    { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; preprocess = false; relative = "home"; fallback = "index.html"; }; }
     { services.gate.virtualHosts."render.test".locations."/a".file.root = "/srv/assets"; }
     { services.gate.virtualHosts."render.test".locations."/a".file.root = "/nix/store/untracked"; }
     { services.gate.virtualHosts."render.test".locations."/a".file = { root = asset; index = "../up"; }; }
@@ -412,6 +430,14 @@ let
         let policy = site.providers[provider.0].session;
         assert_eq!((policy.max_age, policy.idle, policy.refresh_before), (604800, 86400, Some(120)));
         let Action::File(ref file) = routes[0].action else { panic!("file action") };
+        assert!(file.root.ends_with("/identity"));
+        assert!(file.bundle.as_ref().unwrap().directory.ends_with("/encoded"));
+        for path in ["/direct", "/dynamic"] {
+            let route = customized::SITE.hosts[0].routes.iter().find(|r| r.path == path).unwrap();
+            let Action::File(ref direct) = route.action else { panic!("file action") };
+            assert!(direct.bundle.is_none());
+            assert_eq!(direct.relative, "readme");
+        }
         assert_eq!(file.relative.as_bytes(), include_bytes!("${pkgs.writeText "value" literal}"));
         assert_eq!(std::fs::read_to_string(std::path::Path::new(file.root).join("example.txt")).unwrap(), "rendered file root");
         assert!(matches!(routes[1].action, Action::Proxy { pool, .. } if site.pools[pool.0].name == r#"pool "A""#));

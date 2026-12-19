@@ -41,6 +41,7 @@ consistent assertion messages.
 | Responsibility | Owner | Contract |
 | --- | --- | --- |
 | Merge declarations and validate references | [NixOS module](nix/module.nix) | Each route selects one action. A host can use several policies for one native provider or use forward authentication. Aliases must be unique on each listener. |
+| Prepare immutable files | [Asset derivation](nix/assets/default.nix) and [builder](nix/assets/prepare.py) | Nix resolves links within the input closure, materializes the logical tree under `identity/` and stores compressed bytes under `encoded/` by hash. The renderer embeds the sorted manifest. Direct reads skip the derivation. |
 | Resolve durations | [Timeout options](nix/timeouts.nix) | Each listener and upstream inherits defaults per field. The renderer converts durations, including OIDC session settings, to integer seconds. Equivalent spellings such as `60s` and `1m` produce the same Rust source. |
 | Render configuration as data | [Site renderer](nix/render.nix) and [Rust syntax helpers](nix/rust.nix) | Attribute sets render in key order. Lists retain declaration order. Configuration strings pass through one Rust literal encoder that preserves Nix store references. |
 | Define the compiled representation | [Rust model](src/model.rs) | Enum variants carry the data for a match, an action, or an authentication backend. The compiler checks the handlers and the CLI inventory against these variants. |

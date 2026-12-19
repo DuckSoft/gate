@@ -1089,7 +1089,7 @@ string
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.encodings
 
-Precompression preference for store files\. Keep only smaller variants\. An empty list disables precompression\.
+Precompression preference\. Keep only smaller variants\. An empty list skips compression while retaining the manifest when preprocessing is enabled\.
 
 *Type:*
 list of (one of “br”, “gzip”, “zstd”)
@@ -1097,7 +1097,7 @@ list of (one of “br”, “gzip”, “zstd”)
 *Default:*
 
 ```nix
-[ "br" "gzip" ] for store files, [ ] for runtime files
+[ "br" "gzip" ] when preprocessing, [ ] otherwise
 ```
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.fallback
@@ -1126,9 +1126,22 @@ null or non-empty string
 "index.html" for mounts, null for templates
 ```
 
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.preprocess
+
+Build a self-contained asset tree, manifest and optional compressed variants\. Follows links within the source output’s Nix closure\. Disable to read a directory directly using ` relative `\. Runtime directories cannot enable this\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+true for Nix store inputs, false for runtime directories
+```
+
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.relative
 
-Template below the root\. Use ` {path} ` or regex captures such as ` $1 `\. Required for runtime directories and regex routes\. Omit to mount a store input directly\.
+Template below the root\. Use ` {path} ` or regex captures such as ` $1 `\. Required for direct reads and regex routes\. Omit to mount a preprocessed input directly\.
 
 *Type:*
 null or string
@@ -1141,7 +1154,7 @@ null
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.file\.root
 
-Nix-built web directory or single file, or an absolute runtime directory\. Gate always indexes and precompresses store inputs at build time\.
+Nix-built web directory or single file, or an absolute runtime directory\. Choose only files intended for this site\.
 
 *Type:*
 non-empty string or (package or absolute path) convertible to it
@@ -1571,7 +1584,7 @@ string
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.encodings
 
-Precompression preference for store files\. Keep only smaller variants\. An empty list disables precompression\.
+Precompression preference\. Keep only smaller variants\. An empty list skips compression while retaining the manifest when preprocessing is enabled\.
 
 *Type:*
 list of (one of “br”, “gzip”, “zstd”)
@@ -1579,7 +1592,7 @@ list of (one of “br”, “gzip”, “zstd”)
 *Default:*
 
 ```nix
-[ "br" "gzip" ] for store files, [ ] for runtime files
+[ "br" "gzip" ] when preprocessing, [ ] otherwise
 ```
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.fallback
@@ -1608,9 +1621,22 @@ null or non-empty string
 "index.html" for mounts, null for templates
 ```
 
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.preprocess
+
+Build a self-contained asset tree, manifest and optional compressed variants\. Follows links within the source output’s Nix closure\. Disable to read a directory directly using ` relative `\. Runtime directories cannot enable this\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+true for Nix store inputs, false for runtime directories
+```
+
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.relative
 
-Template below the root\. Use ` {path} ` or regex captures such as ` $1 `\. Required for runtime directories and regex routes\. Omit to mount a store input directly\.
+Template below the root\. Use ` {path} ` or regex captures such as ` $1 `\. Required for direct reads and regex routes\. Omit to mount a preprocessed input directly\.
 
 *Type:*
 null or string
@@ -1623,7 +1649,7 @@ null
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.file\.root
 
-Nix-built web directory or single file, or an absolute runtime directory\. Gate always indexes and precompresses store inputs at build time\.
+Nix-built web directory or single file, or an absolute runtime directory\. Choose only files intended for this site\.
 
 *Type:*
 non-empty string or (package or absolute path) convertible to it

@@ -1,8 +1,10 @@
 { pkgs, module }:
 let
+  page = pkgs.writeText "page" (builtins.concatStringsSep "" (builtins.genList (_: "gate") 2000));
   frontend = pkgs.runCommand "gate-frontend" { } ''
     mkdir -p "$out/sub"
-    printf 'gate%.0s' {1..2000} > "$out/index.html"
+    ln -s ${page} "$out/index.html"
+    ln -s sub "$out/alias"
     echo 'hello' > "$out/sub/hello world.js"
   '';
 in
@@ -67,6 +69,12 @@ pkgs.testers.runNixOSTest {
         };
         locations."/one".file.root = pkgs.writeText "example.txt" "hello";
         locations."/template".file = { root = frontend; relative = "index.html"; };
+        locations."/original".file = { root = frontend; encodings = [ ]; };
+        locations."/direct" = {
+          match = "exact";
+          file = { root = frontend; preprocess = false; relative = "sub/hello world.js"; };
+          clientNetworks = [ "127.0.0.1/32" ];
+        };
         locations."/private" = {
           clientNetworks = [ "192.0.2.0/24" ];
           file.root = frontend;

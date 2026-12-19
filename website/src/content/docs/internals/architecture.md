@@ -51,6 +51,8 @@ built on Cloudflare Pingora `0.9.1`.
 
 - **`nix/`**: NixOS module definitions (`nix/modules/*/default.nix`), lowering helpers
   (`routes.nix`, `claims.nix`, `timeouts.nix`, `render.nix`, `rust.nix`),
+  the [immutable asset builder](/gate/reference/virtual-hosts/actions/#serving-files)
+  (`assets/default.nix`, `assets/prepare.py`),
   Tailscale cert units (`tailscale-certs.nix`), Crane packaging
   (`package.nix`), and documentation generators (`options.nix`, `manual.nix`).
 - **`gate-codegen/`**: Build-time route compiler crate (`automaton.rs`,

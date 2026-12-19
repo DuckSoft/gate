@@ -48,13 +48,17 @@ interface).
 
 ## Static file containment
 
-For [Nix store inputs](/gate/reference/virtual-hosts/actions/#serving-files),
-the builder rejects symlinks and special files. Gate looks up the requested
-name in the embedded manifest and opens only the selected entry. Access
-policies apply to HTTP requests. Anyone with access to the Nix store can
-read the files there.
+For [preprocessed Nix store inputs](/gate/reference/virtual-hosts/actions/#serving-files),
+Nix materializes files and directories reached through symlinks in the
+source output's dependency closure. Review the entire tree you publish,
+including linked directories. Broken links, cycles, links outside the
+closure and special files fail the build. Gate looks up the requested
+name in the embedded manifest and opens only the selected entry.
+Access policies apply to HTTP requests. Anyone with access to the Nix
+store can read the files there.
 
-For runtime directories such as `/srv/downloads`, Gate resolves files using
+For direct reads (`preprocess = false`), including runtime directories
+such as `/srv/downloads`, Gate resolves files using
 Linux's `openat2(2)` system call with `RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS |
 O_NONBLOCK | O_CLOEXEC`. Symlinks escaping `root`, `..` traversals, `/proc`
 magic links, directories, FIFOs, and device nodes are rejected (`404`).

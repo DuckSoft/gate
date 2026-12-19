@@ -4,6 +4,7 @@
 let
   inherit (lib) types;
   access = host: route: if route.access == null then host.access else route.access;
+  restricted = host: r: access host r != "public" || r.signedLink != null || r.clientNetworks != [ ];
   stored = root: lib.hasPrefix "${builtins.storeDir}/" root;
   relativePath = s: s != "" && !lib.hasPrefix "/" s
     && builtins.all (x: !builtins.elem x [ "" "." ".." ]) (lib.splitString "/" s)
@@ -39,15 +40,19 @@ let
     file = opt (types.nullOr (types.submodule ({ config, ... }: {
       options = {
         root = req (types.coercedTo (types.either types.package types.path) (x: "${x}") types.nonEmptyStr)
-          "Nix-built web directory or single file, or an absolute runtime directory. Gate always indexes and precompresses store inputs at build time.";
-        relative = optionalText "Template below the root. Use `{path}` or regex captures such as `$1`. Required for runtime directories and regex routes. Omit to mount a store input directly.";
-        index = (opt (types.nullOr types.nonEmptyStr) (if config.relative == null then "index.html" else null)
+          "Nix-built web directory or single file, or an absolute runtime directory. Choose only files intended for this site.";
+        preprocess = (opt types.bool (stored config.root)
+          "Build a self-contained asset tree, manifest and optional compressed variants. Follows links within the source output's Nix closure. Disable to read a directory directly using `relative`. Runtime directories cannot enable this.") // {
+            defaultText = lib.literalExpression ''true for Nix store inputs, false for runtime directories'';
+          };
+        relative = optionalText "Template below the root. Use `{path}` or regex captures such as `$1`. Required for direct reads and regex routes. Omit to mount a preprocessed input directly.";
+        index = (opt (types.nullOr types.nonEmptyStr) (if config.preprocess && config.relative == null then "index.html" else null)
           "Directory index filename for a store mount. Null disables it.") // { defaultText = lib.literalExpression ''"index.html" for mounts, null for templates''; };
         fallback = optionalText "HTML file relative to a store mount for missing extensionless HTML navigations.";
         encodings = (opt (types.listOf (types.enum [ "br" "gzip" "zstd" ]))
-          (if stored config.root then [ "br" "gzip" ] else [ ])
-          "Precompression preference for store files. Keep only smaller variants. An empty list disables precompression.") // {
-            defaultText = lib.literalExpression ''[ "br" "gzip" ] for store files, [ ] for runtime files'';
+          (if config.preprocess then [ "br" "gzip" ] else [ ])
+          "Precompression preference. Keep only smaller variants. An empty list skips compression while retaining the manifest when preprocessing is enabled.") // {
+            defaultText = lib.literalExpression ''[ "br" "gzip" ] when preprocessing, [ ] otherwise'';
           };
         downloadNameParameter = text "Query parameter supplying an attachment filename. Leave empty to serve the file inline.";
       };
@@ -114,23 +119,25 @@ let
   check = host: path: pattern: r:
     let
       f = r.file;
-      protected = access host r != "public" || r.signedLink != null || r.clientNetworks != [ ];
+      mount = f.preprocess && f.relative == null && !pattern;
     in lib.optionals (f != null) [
       (rule (lib.hasPrefix "/" f.root && !(builtins.elem ".." (lib.splitString "/" f.root)))
         "${path}.file.root needs an absolute path without parent traversal")
       (rule (!stored f.root || builtins.hasContext f.root)
         "${path}.file.root must retain a Nix store reference")
-      (rule (f.relative != null || (stored f.root && !pattern))
-        "${path}.file.relative is required for runtime roots and regex patterns")
-      (rule (f.index == null || (f.relative == null && relativePath f.index && !(lib.hasInfix "/" f.index)))
-        "${path}.file.index requires a single filename on a store mount")
-      (rule (f.fallback == null || (f.relative == null && relativePath f.fallback))
-        "${path}.file.fallback requires a relative HTML path on a store mount")
-      (rule ((stored f.root || f.encodings == [ ]) && f.encodings == lib.unique f.encodings)
-        "${path}.file.encodings requires distinct encodings and a store root")
+      (rule (!f.preprocess || stored f.root)
+        "${path}.file.preprocess requires an immutable Nix store input")
+      (rule (f.relative != null || mount)
+        "${path}.file.relative is required for direct reads and regex patterns")
+      (rule (f.index == null || (mount && relativePath f.index && !(lib.hasInfix "/" f.index)))
+        "${path}.file.index requires a single filename on a preprocessed mount")
+      (rule (f.fallback == null || (mount && relativePath f.fallback))
+        "${path}.file.fallback requires a relative HTML path on a preprocessed mount")
+      (rule ((f.preprocess || f.encodings == [ ]) && f.encodings == lib.unique f.encodings)
+        "${path}.file.encodings requires distinct encodings and file.preprocess")
       (rule (!stored f.root || (!r.websocket && builtins.all (k:
         !(builtins.elem (lib.toLower k) ([ "content-type" "content-length" "vary" "content-encoding" "accept-ranges" "content-range" "etag" ]
-          ++ lib.optional protected "cache-control")))
+          ++ lib.optional (restricted host r) "cache-control")))
         (builtins.attrNames r.responseHeaders)))
         "${path}.file store assets control representation headers and protected caching, and cannot upgrade")
     ] ++ [
@@ -178,6 +185,8 @@ let
 in
 {
   inherit stored access validPath redirectOrigin;
+  directStore = r: r.file != null && !r.file.preprocess && stored r.file.root;
+  inherit restricted;
   renderMetrics = metrics.render;
   location = { config, ... }: { options = common // {
     metrics = metrics.option;

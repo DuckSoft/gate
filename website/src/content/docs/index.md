@@ -31,7 +31,7 @@ The routes, backend pools and access rules travel with the system generation.
 | Build your first site (or migrate from nginx / Caddy) | [Your first local site](/gate/guides/first-site/) |
 | Understand what Nix compiles vs. what changes at runtime | [Architecture](/gate/overview/architecture/) |
 | Check supported protocols, transports and platforms | [Compatibility](/gate/overview/compatibility/) |
-| Browse all 144 NixOS options with checked examples | [Configuration structure](/gate/configuration/) |
+| Browse the NixOS options with checked examples | [Configuration structure](/gate/configuration/) |
 | Learn how routing, TLS, OIDC and sessions work | [Request lifecycle](/gate/concepts/request-lifecycle/) |
 | Operate, inspect and troubleshoot `gate.service` | [Deployment and upgrades](/gate/operations/deployment/) |
 | Dive into the TDFA compiler, HTTP/3 and concurrency | [Internals](/gate/internals/architecture/) |

@@ -8,6 +8,10 @@ in
     "/ready" = { match = "exact"; returnStatus = 204; };
     "/legacy" = { redirect.target = "/docs"; };
     "/app".file = { root = site; fallback = "index.html"; };
+    "/direct" = {
+      match = "exact";
+      file = { root = site; preprocess = false; relative = "index.html"; };
+    };
     "/version".file.root = pkgs.writeText "version.txt" "1.0";
     "/manual" = { file = { root = "/srv/docs"; relative = "index.html"; }; };
   };

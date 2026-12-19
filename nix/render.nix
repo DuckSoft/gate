@@ -10,6 +10,7 @@
 }:
 let
   rust = import ./rust.nix { inherit lib; };
+  assets = import ./assets { inherit pkgs lib; };
   inherit (rust) array struct;
   quote = rust.string;
   inherit (lib) boolToString;
@@ -147,16 +148,18 @@ let
         target = quote (lib.removePrefix origin r.redirect.target);
         status = toString r.redirect.status;
       }
-    else
+    else let
+      prepared = assets.mkAssets { src = r.file.root; inherit (r.file) encodings; };
+      manifest = assets.checkedManifest prepared r.file.fallback;
+    in
       "Action::File(${
         struct "FileAction" {
-          root = quote r.file.root;
+          root = quote (if r.file.preprocess then "${prepared}/identity" else r.file.root);
           relative = quote (lib.defaultTo "" r.file.relative);
-          bundle = if !routes.stored r.file.root then "None" else
-            let prepared = import ./assets.nix { inherit pkgs lib; file = r.file; };
-            in "Some(" + struct "Bundle" {
-              directory = quote (toString prepared.directory);
-              manifest = "include_bytes!(" + quote (toString prepared.manifest) + ")";
+          bundle = if !r.file.preprocess then "None" else
+            "Some(" + struct "Bundle" {
+              directory = quote "${prepared}/encoded";
+              manifest = "include_bytes!(" + quote (toString manifest) + ")";
               mount = if r.file.relative == null then "Some(encoded_len(${quote path}))" else "None";
               index = optionalString r.file.index;
               fallback = optionalString r.file.fallback;
@@ -186,7 +189,11 @@ let
       networks = array (map (n: networkIds.${n}) r.clientNetworks);
       exclude = strings r.excludePrefix;
       req_headers = headers r.requestHeaders;
-      res_headers = headers r.responseHeaders;
+      # The direct reader has no manifest from which to infer a cache policy.
+      res_headers = headers (r.responseHeaders // lib.optionalAttrs
+        (routes.directStore r && routes.restricted host r) {
+          "Cache-Control" = "private, no-store";
+        });
       cross = boolToString r.rejectCrossSite;
       origin_policy = {
         default = "OriginPolicy::Default";
@@ -284,8 +291,22 @@ let
     policies = table policy cfg.accessPolicies;
     networks = strings (builtins.attrNames networkIds);
   };
+  # Validate only the directory itself for opt-outs. Never inspect runtime paths.
+  directRoots = lib.unique (lib.concatMap (h:
+    map (r: r.file.root) (lib.filter routes.directStore (builtins.attrValues h.locations ++ h.patterns))
+  ) (builtins.attrValues cfg.virtualHosts));
 in
-pkgs.writeText "gate-site.rs" ''
-  use crate::model::*;
-  pub static SITE: Site = ${site};
-''
+pkgs.writeTextFile {
+  name = "gate-site.rs";
+  text = ''
+    use crate::model::*;
+    pub static SITE: Site = ${site};
+  '';
+  checkPhase = lib.concatMapStrings (root: ''
+    root=${lib.escapeShellArg root}
+    if ! test -d "$root" || [[ $(realpath -e "$root") != "$(realpath -ms "$root")" ]]; then
+      echo "Gate file.preprocess = false requires a directory without symlink components: $root" >&2
+      exit 1
+    fi
+  '') directRoots;
+}
