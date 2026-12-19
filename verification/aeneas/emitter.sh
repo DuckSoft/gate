@@ -40,6 +40,7 @@ cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
@@ -48,7 +49,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof TaggedProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -87,6 +88,9 @@ for name in selection request; do
 done
 for name in raw_answers checked minimized projected selection request; do
   grep -Fq "'GateStudy.DfaProof.$name' " audit
+done
+for name in materialized from_subset Build.select request; do
+  grep -Fq "'GateStudy.TaggedProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1

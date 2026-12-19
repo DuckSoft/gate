@@ -200,6 +200,23 @@ to plain columns 33–126. `request` combines the minimized winner with
 the implicit capture semantics and the IAP token program emitted for the
 same input. The winner-only comparison cannot establish capture offsets.
 
+### Materialized captures and IAP
+
+[`TaggedProof.Build.select`](TaggedProof.lean) combines the two map
+checks with the [tracker theorem](../TDFA/Materialize.lean). A single
+`Build` describes the host before any request is supplied. It connects
+the projection's rows to the materialized graph by ID, destination and
+EOF winner. The proof derives the winner needed by the trackers, then
+decodes the actual bank output to recover the route and capture spans.
+
+`TaggedProof.request` combines that result with the IAP token program
+for the same accepted input. It does not consume a per-machine certificate
+or a per-request answer. It still requires the builder to establish the
+local subset layout, graph invariants, per-pattern tracker equations,
+empty operands where appropriate and the parser's capture discipline.
+This covers the materialized graph before register optimizations. The
+connection to the final emitted Rust selectors remains open.
+
 ### Changes of register layout
 
 When removing dead cells or sharing equal cells, the old and new programs
