@@ -146,10 +146,10 @@ structure Emission (v : View S (Option U32)) (rows : Slice S) (a : Program) wher
     plan.winner q = (v.output r).map UScalar.val
   destination : ∀ (q : Usize) r, rows.val[q.val]? = some r → ∀ b, Path.graphic b →
     packed.dest q b = (v.edge r (column 0 b)).1
-  terminal : ∀ (q : Usize), plan.terminal q = true →
+  terminal : ∀ (q : Usize) r, rows.val[q.val]? = some r → plan.terminal q = true →
     ∀ b, Path.graphic b → packed.dest q b = q
-  answer : ∀ q, plan.table q = false → a.answer q.val = plan.winner q
-  native : ∀ q, plan.table q = false →
+  answer : ∀ (q : Usize) r, rows.val[q.val]? = some r → plan.table q = false → a.answer q.val = plan.winner q
+  native : ∀ (q : Usize) r, rows.val[q.val]? = some r → plan.table q = false →
     GroupProof.Grouped 0 128 (a.block q.val) Prod.fst
       (fun k => packed.dest q (UInt8.ofNat k)) (jump plan)
 
@@ -158,7 +158,7 @@ theorem Emission.compiled (e : Emission v rows a) :
   entry := e.entry
   winner := e.winner
   terminal q r read stop b graphic :=
-    (e.destination q r read b graphic).symm.trans (e.terminal q stop b graphic)
+    (e.destination q r read b graphic).symm.trans (e.terminal q r read stop b graphic)
   answer := e.answer
   native := by
     intro q r read mode b graphic
@@ -166,7 +166,7 @@ theorem Emission.compiled (e : Emission v rows a) :
     have bound : b.toNat < 128 := by
       simp [Path.graphic,UInt8.le_iff_toNat_le] at graphic
       omega
-    simpa using (e.native q mode).choose_correct b.toNat (Nat.zero_le _) bound
+    simpa using (e.native q r read mode).choose_correct b.toNat (Nat.zero_le _) bound
   flag := by rw [e.packed.length,e.packed.flag]
   limit := by rw [e.packed.length]; exact e.packed.limit
   inside _ h := e.packed.inside h

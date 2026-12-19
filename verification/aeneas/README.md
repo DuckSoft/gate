@@ -697,6 +697,15 @@ exactly the generated function. The table writer receives the class
 map and flattened cells as inputs. The caller must still supply their
 construction and placement in the larger selector.
 
+[TableOnly](TableOnly.lean) supplies a concrete body reader for plain
+selectors entered directly through the table. `selection` consumes
+the entire wrapped function body. For every canonical path it returns
+the specified winner and spans, assuming the writer calls, driver
+entry suffix, graph construction and array layout in `Wrote` and `Rows`.
+The dispatcher is empty. Native branch obligations apply only to actual
+rows requiring native code. Mixed and tagged selectors still require
+their own source readers.
+
 ## Native dispatch and inlining
 
 [DispatchProof](DispatchProof.lean) describes the worklist of outer

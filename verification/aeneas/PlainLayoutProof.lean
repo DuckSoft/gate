@@ -52,7 +52,7 @@ structure Compiled (p : Plan) (v : View S (Option U32)) (rows : Slice S) (a : Pr
   winner : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.winner q = (v.output r).map UScalar.val
   terminal : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.terminal q = true →
     ∀ b, Path.graphic b → (v.edge r (column 0 b)).1 = q
-  answer : ∀ q, p.table q = false → a.answer q.val = p.winner q
+  answer : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.table q = false → a.answer q.val = p.winner q
   native : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.table q = false →
     ∀ b, Path.graphic b →
       let block := a.block q.val
@@ -73,7 +73,7 @@ def layout {p : Plan} (c : Compiled p v rows a) : Layout v rows a := by
     rw [← c.winner q r read]
     rcases h with rfl | ⟨_,rfl⟩
     · cases mode : p.table q
-      · simp [location,mode,eof,c.answer q mode]
+      · simp [location,mode,eof,c.answer q r read mode]
       · simp [location,mode,eof,c.output q mode,decode]
     · rfl
   · intro q l r h read b hb
