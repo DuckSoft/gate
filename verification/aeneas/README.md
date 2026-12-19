@@ -776,6 +776,15 @@ and binds each emitted arm to its logical block. `built` derives source
 recovery and the label correspondence from that trace. The trace relates
 actual writer calls. The unextracted outer loop still has to produce it.
 
+[PrepareProof](PrepareProof.lean) uses the other successful return of
+`state::table`, which provides offsets for native dispatch. It derives
+the row layout for both an empty table partition and a mixed one.
+Every selected target read from the offset vector gives the address of
+the corresponding table row. For empty partitions the proof supplies
+unobservable table fields to the logical program. No table text is emitted.
+`built` needs the native grouping and worklist trace, alongside the graph
+and the successful table preparation.
+
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including
 those nested inside inlined blocks. The proof allows repeated insertion
