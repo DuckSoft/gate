@@ -311,6 +311,15 @@ epsilon padding preserves byte-prefix matching, including an empty
 prefix. The caller supplies the structural link from the escaped HIR
 to those atoms. The direct incoming-edge proof remains available.
 
+[IndexProof](IndexProof.lean) shows that extending the graph with new
+literal or regex rules preserves incoming arcs at existing trie nodes.
+[HostProof](HostProof.lean) composes the per-rule results across an
+arbitrary list of rules covering a host. It derives the final language
+layout from the construction calls, even when literal locations and
+exclusions are interleaved with regex patterns. The trace must identify
+the path reached by each trie lookup and the HIR fragments for each
+pattern and exclusion.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
