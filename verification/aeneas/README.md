@@ -97,8 +97,13 @@ encoded prefix length. The specification uses the distance from that
 length to the length of the input. These orderings agree on eligible
 rules, with the original route ID breaking ties.
 
-The caller supplies the stable permutation, original IDs and `Frontier`.
-The latter requires the acceptance and exclusion marks to give the right
+[RankProof](RankProof.lean) computes the permutation using a stable sort of
+the original IDs. It derives coverage, the tie order and consecutive
+owner ranks from that sort and the size of the actual predicate slice.
+The remaining correspondence is that Rust's `sort_by_key` with the same
+encoded lengths produces these rows with their original IDs.
+
+The scan theorem's `Frontier` premise requires the acceptance and exclusion marks to give the right
 eligibility bit through the first eligible rule. A pruned subset may have
 discarded the marks of lower-priority rules.
 

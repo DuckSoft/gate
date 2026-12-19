@@ -70,7 +70,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Reader/Types Reader/FunsExternal Reader/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
+for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
@@ -94,6 +94,9 @@ for name in rename_correct projection_correct finish_correct; do
 done
 for name in check_sound all_paths canonical; do
   grep -Fq "'GateStudy.ControlProof.$name' " audit
+done
+for name in covers indices ordered; do
+  grep -Fq "'GateStudy.RankProof.$name' " audit
 done
 for name in scan_correct winner_correct; do
   grep -Fq "'GateStudy.PriorityProof.$name' " audit

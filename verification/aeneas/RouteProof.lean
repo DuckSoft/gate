@@ -1,3 +1,4 @@
+import RankProof
 import OwnerProof
 import LanguageProof
 import EmitterProof
@@ -29,29 +30,25 @@ structure Boundary {n : Nat} (rules : Routing.Rules n) where
   terminal : Fin size → Nodes Usize
   finish : ∀ q, CloseRun graph (table.start q) true (table.active q) (terminal q)
   row : Fin n → priority.Predicate
-  slot : Fin n → Usize
   language : ∀ i, LanguageProof.RuleLayout graph (row i) (rules i)
   marks : Fin size → Marks
   reads : ∀ q v, marks q v = true ↔ terminal q v
   rows : Slice priority.Predicate
-  ids : List (Fin n)
-  layout : rows.val = ids.map row
+  layout : rows.val = (RankProof.ranked rules).map row
   original : ∀ i, (row i).id.val = i.val
-  ordered : ids.Pairwise (earlier rules)
-  covers : ∀ i, i ∈ ids
-  indices : ids.map (fun i => (slot i).val) = List.range' 0 ids.length
-
-  labels : OwnerProof.Layout view ids slot row
+  labels : OwnerProof.Layout view (RankProof.ranked rules) (RankProof.slot rules rows layout) row
 
 variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
 
+def Boundary.slot (b : Boundary rules) := RankProof.slot rules b.rows b.layout
+
 theorem Boundary.accepts (input : Boundary rules) (i : Fin n) (q : Usize) :
     q = (input.row i).accept ↔ input.view.owner q = some (input.slot i) ∧ input.view.accept q :=
-  (input.labels.endpoints input.covers input.indices i q).1
+  (input.labels.endpoints (RankProof.covers rules) (RankProof.indices rules input.rows input.layout) i q).1
 
 theorem Boundary.excludes (input : Boundary rules) (i : Fin n) (q : Usize) :
     q ∈ (input.row i).exclusions.val ↔ input.view.owner q = some (input.slot i) ∧ input.view.marker q :=
-  (input.labels.endpoints input.covers input.indices i q).2
+  (input.labels.endpoints (RankProof.covers rules) (RankProof.indices rules input.rows input.layout) i q).2
 
 theorem bytes_columns (h : Path.Canonical p) : TrieProof.bytes (columns p h) = p := by
   simp [TrieProof.bytes,columns,Function.comp_def,TrieProof.char]
@@ -110,8 +107,8 @@ theorem scan_winner (input : Boundary rules) (h : Path.Canonical p) :
     rw [(input.finish q).exact_image, List.isEmpty_map, show input.table.start q = _ from start]
   obtain ⟨out,scan,win⟩ := pruned_winner rules p (input.marks q) input.row input.slot
     (reachable input.edges run) (SubsetProof.eof input.edges (path.map mask))
-    (input.raw p h) (by intro i; rw [visible_iff,finish]) input.rows input.ids input.layout
-    input.original input.ordered input.covers input.indices
+    (input.raw p h) (by intro i; rw [visible_iff,finish]) input.rows (RankProof.ranked rules) input.layout
+    input.original (RankProof.ordered rules) (RankProof.covers rules) (RankProof.indices rules input.rows input.layout)
   unfold q path at scan
   exact ⟨out,scan,win⟩
 
