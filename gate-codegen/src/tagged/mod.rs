@@ -3,7 +3,10 @@
 mod build;
 mod control;
 mod emit;
+mod moves;
 mod reduce;
+mod reference;
+pub use reference::TaggedReference;
 #[cfg(test)]
 mod relations;
 mod search;
@@ -14,6 +17,7 @@ mod tests;
 mod verify;
 
 use super::{Error, Result, Rule, State, Template, MAX_STATES};
+use moves::Source;
 use std::{collections::HashMap, sync::Arc};
 
 const FIRST: usize = b'!' as usize;
@@ -74,15 +78,6 @@ impl Budget {
             .ok_or(limit("tagged compiler bytes", MEMORY))?;
         Ok(())
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum Source {
-    Unset,
-    Old(usize),
-    // On a consuming edge the boundary is before the byte. At EOF it
-    // denotes the full input length, including after an early return.
-    Boundary,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -169,6 +164,7 @@ pub(super) fn compile(
     rules: &[Rule<'_>],
     plans: &[Option<Template>],
     hints: &[&str],
+    inspect: impl FnOnce(TaggedReference<'_>),
 ) -> Result<Option<String>> {
     if !plans.iter().flatten().any(|t| !t.groups.is_empty()) {
         return Ok(None);
@@ -178,6 +174,10 @@ pub(super) fn compile(
         return Ok(None);
     };
     raw.graph.check(plans);
+    inspect(TaggedReference {
+        graph: &raw.graph,
+        plans,
+    });
     let graph = reduce::reduce(raw, &mut budget)?;
     graph.check(plans);
     emit::render(&graph, hints).map(Some)

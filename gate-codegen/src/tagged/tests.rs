@@ -1,3 +1,4 @@
+mod export;
 use super::*;
 use crate::{compile_host, machine as routes, template, tests::reference, Kind::*};
 use regex::Regex as Re;
@@ -219,7 +220,13 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         .unwrap()
         .unwrap();
     sharing::compare(&raw.graph);
+    let groups: Vec<_> = plans
+        .iter()
+        .map(|t| t.as_ref().map_or(0, |p| p.groups.len()))
+        .collect();
+    export::graph("host", "raw", &raw.graph, &groups);
     let reduced = reduce::reduce(raw, &mut budget).unwrap();
+    export::graph("host", "reduced", &reduced, &groups);
     verify::check(&reduced, &rules, &plans).unwrap();
     let regexes: Vec<_> = rules
         .iter()
@@ -296,7 +303,59 @@ fn emitted_register_programs_compose_across_handoffs() {
             }
         }
     }
+    export::graph("moves", "raw", &g, &[2]);
     check_emitted("moves", &cases, |hints| emit::render(&g, hints).unwrap());
+}
+
+// Two route-equivalent terminal states. Cell 3 is dead, cells 0 and 1
+// agree, and cell 2 is always missing. The end of group 0 uses the full
+// path length even when the emitted selector returns after its first byte.
+#[test]
+#[ignore = "manual TDFA certificate fixture"]
+fn emitted_quotient_preserves_end_and_missing() {
+    use Source::*;
+    let mut edges = [Edge { to: 1, op: 0 }; WIDTH];
+    edges[b'/' as usize - FIRST].to = 2;
+    let terminal = |to| Row {
+        count: 4,
+        finish: Finish {
+            winner: Some(0),
+            values: vec![Old(0), Boundary, Old(1), Old(1), Old(2), Old(2)],
+        },
+        edges: [Edge { to, op: 1 }; WIDTH],
+    };
+    let graph = Graph {
+        rows: vec![
+            Row {
+                count: 0,
+                finish: Finish {
+                    winner: None,
+                    values: vec![],
+                },
+                edges,
+            },
+            terminal(1),
+            terminal(2),
+        ],
+        ops: vec![
+            Arc::from([Boundary, Boundary, Unset, Boundary]),
+            Arc::from([Old(0), Old(1), Old(2), Old(3)]),
+        ],
+    };
+    export::graph("quotient", "raw", &graph, &[3]);
+    let raw = build::Raw {
+        graph,
+        route: vec![0, 1, 1],
+    };
+    let reduced = reduce::reduce(raw, &mut Budget::new()).unwrap();
+    assert_eq!(reduced.rows.len(), 2);
+    assert_eq!(reduced.rows[1].count, 1);
+    export::graph("quotient", "reduced", &reduced, &[3]);
+    check_emitted(
+        "quotient",
+        "0 [1, 2, 1, 1, 0, 0]\t/\n0 [1, 8, 1, 1, 0, 0]\t/ap/abc\n",
+        |hints| emit::render(&reduced, hints).unwrap(),
+    );
 }
 
 fn check_emitted(name: &str, cases: &str, generate: impl Fn(&[&str]) -> String) {
@@ -307,15 +366,16 @@ fn check_emitted(name: &str, cases: &str, generate: impl Fn(&[&str]) -> String) 
         impl Spans {fn new(pairs:&[(usize,usize)])->Self{Self(pairs.iter().flat_map(|&(a,b)|[a,b]).collect())}}
     "#,
     );
-    for (name, hints) in [
+    for (backend, hints) in [
         ("native", &[][..]),
         ("mixed", &["/ap", "/cache", "/ap/nested"][..]),
         ("table_only", &["/"][..]),
     ] {
         let body = generate(hints);
+        export::body(name, backend, &body);
         writeln!(
             src,
-            "fn {name}(path:&[u8])->Option<(RouteId,Spans)>{{{body}}}"
+            "fn {backend}(path:&[u8])->Option<(RouteId,Spans)>{{{body}}}"
         )
         .unwrap();
     }

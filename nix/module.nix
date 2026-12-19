@@ -130,6 +130,10 @@ in
     system.build.gate = package;
     system.build.gateSource = site;
     # Opt in at build time. The ordinary service has no Lean dependency.
+    system.build.gateWithTdfaCheck = import ../verification/TDFA/checked.nix {
+      inherit pkgs package;
+      hostCount = builtins.length hosts;
+    };
     system.build.gateWithPolicyCheck = package.overrideAttrs (_: {
       GATE_POLICY_REFERENCE = import ../verification/reference.nix { inherit pkgs cfg; };
     });

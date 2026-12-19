@@ -49,11 +49,11 @@ fn parallel(src: &mut String, op: &[Source]) {
     // Distinct old symbols independently check the omitted assignments.
     // All right-hand sides still refer to the same pre-edge bank.
     let mut result: Vec<_> = (0..op.len()).map(Source::Old).collect();
-    for (j, &v) in op.iter().enumerate().filter(|&(j, v)| *v != Source::Old(j)) {
+    super::moves::lower(op, &mut |j, v| {
         write!(lhs, "r[{j}],").unwrap();
         write!(rhs, "{},", operand(v, "i")).unwrap();
         result[j] = v;
-    }
+    });
     assert_eq!(result, op);
     if !lhs.is_empty() {
         writeln!(src, "({lhs})=({rhs});").unwrap();

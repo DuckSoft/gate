@@ -1,0 +1,152 @@
+# The Nix to Rust decision contract
+
+**Every successful build of a Nix-valid configuration must preserve its
+routing and access decisions.** Gate may reject a configuration during
+compilation. Once compilation succeeds, every required observation of
+that program must agree with the source.
+
+The full production theorem is **open**. The IAP generator now has a
+[separate universal proof](../aeneas/EmitterProof.lean). [`CodegenCorrect` and `Universal`](Compiler.lean)
+state the goal. The [completed proofs](#completed-proofs) cover parts of
+the generator and the relationship between the two domains.
+
+## 1. The Nix contract
+
+[`NixValid`](Input.lean) describes the decision-bearing part of a
+configuration after module merging and before [the renderer](../../nix/render.nix)
+replaces names with indices. The projection keeps the order of hosts,
+providers, fields and policy declarations. Each host has a default access
+policy, literal locations followed by ordered patterns, and table hints.
+A route retains its optional policy override, exclusions, original key or
+pattern, replacement string and action.
+
+The Nix contract checks names, scopes, planned claim fields, references,
+location layout and effective access. Protected routes on a host share an
+identity source. Every `all` or `any` has a first child. The depth and
+node limits apply before folding. Regexes remain strings. No Rust parser,
+automaton, compiler result or proof certificate enters this contract.
+
+The frontend obligation is to show that each configuration exported by
+Nix satisfies `NixValid` under this projection. Other settings such as
+listeners stay in the full build input. Two configurations with the same
+decision rules can produce different `site.rs` files.
+
+## 2. The Rust restriction
+
+[`RustAccepted`](Rust.lean) adds two success conditions to `NixValid`.
+For a fixed build context, generation produces the exact bytes of
+`site.rs`, `selectors.rs` and `policies.rs` together. The target compiler
+then accepts those same files and returns a program.
+
+```text
+RustAccepted(c, files, program) =
+    NixValid(project(c))
+    ∧ codegen(c) = ok(files)
+    ∧ rustc(files) = ok(program)
+```
+
+[`accepted_iff`](Rust.lean) proves that hiding the intermediate files
+gives exactly `NixValid(project(c)) ∧ build(c) = ok(program)`.
+A failure in either stage excludes the build. This restriction uses the
+actual compiler checks, so it needs no second implementation of their
+limits. It makes no claim that every Nix-valid input will build.
+
+For example, Nix can render [a pattern containing a word boundary](../../tests/build-failure.nix)
+that Gate rejects in its build script. A very long exact location can
+also exceed the state budget. [`Budget.lean`](Budget.lean) studies that
+limit independently. Neither failure supplies a program to verify.
+
+## 3. What must be proved
+
+Fix the projection, independent regex and replacement semantics, build
+pipeline and program semantics before quantifying over configurations.
+The [compiler obligation](Compiler.lean) is
+
+```text
+for every configuration c, files f and program p
+    if RustAccepted(c, f, p) then
+        the source interpretation is defined for every declared pattern
+        and for every policy ID, client ID and snapshot, the predicate agrees
+        and for every host and canonical path, the selector agrees
+        and for every host, context and raw path, the request decision agrees
+```
+
+A missing source interpretation for an accepted regex leaves a proof
+obligation. It cannot exclude the configuration. `ReadPattern` is still
+a parameter. The target receives only the compiled program and request
+inputs. A trap or missing output fails the agreement requirement. A miss
+or refusal has its own result. Selector equality includes the winning
+route ID and ordered optional capture spans even if access is later denied.
+
+The contract covers ordinary dispatch on a bound host. It ends when
+Gate decides whether to permit the selected action with those spans.
+The trust boundary includes the real renderer, build script and toolchain
+used to instantiate `Build`. A successful comparison against an example
+or a filtered set of outputs cannot stand in for that instantiation.
+
+## Completed proofs
+
+| Result | Quantified inputs and conclusion |
+| --- | --- |
+| [`accepted_iff`](Rust.lean) and [`codegen_iff`](Compiler.lean) | The two-stage restriction covers every successful composed build on the Nix domain. Stating correctness with explicit files or just the final program is equivalent. |
+| [`combine`](Compiler.lean) | The Nix projection obligation and the compiler obligation together imply the end-to-end statement for every successful build. Both premises remain open for production. |
+| [`resolve_total` and `lower_total`](Link.lean) | Every declared selector resolves. An undeclared field in a short-circuited child is still invalid. |
+| [`forward_gap` and `native_binding`](Link.lean) | Every position in every well-formed table retains its meaning, including external policies and provider indices. |
+| [`access_binding`](Link.lean) | Mapping effective policy names to numeric IDs preserves the host's identity source across inherited policies and route overrides. |
+| [`generate_dispatch`](Compiler.lean) | For every source host, using the generated Lean policy arms preserves the ordinary request decision with the specification's selector. |
+| [`generate_total` and `named_oidc`](Predicate.lean) | The infix token generator prints the Lean reference module and its stack evaluator yields the named decision for all matching sessions. It handles changes of connective and all client IDs. |
+| [`necessary` and `exact_location`](Budget.lean) | Every correct byte DFA with EOF output satisfies the prefix bound. An exact location of the form `/a…a` needs at least one more state than the number of copies of `a`. |
+| [`expression_correct`](../aeneas/IAP/Expression.lean) | The extracted Rust generator resolves named leaves and emits correctly grouped predicates for every original n-ary selector, including singletons. |
+| [`module_correct`](../aeneas/IAP/Dispatch.lean) | For every input representation, the extracted Rust generator terminates and emits exactly the reference module, including IDs, literals and default denial. |
+| [`accepted_source` and `named_claims`](../aeneas/EmitterProof.lean) | Every accepted build in the typed model emits the token program's bytes. Its decisions agree with the named source for all subjects, verified documents and grants. |
+| [`iap_correct` and `request`](../aeneas/EmitterProof.lean) | Under the explicit Rust subset assumption the predicate clause of `Correct` follows. The token result also composes with the reference selector. |
+| [`lower_correct` and `every_path`](../aeneas/MovesProof.lean) | For any operand slice the production TDFA traversal emits exactly the required parallel register updates. With the original transitions and EOF actions, this preserves execution on every path for all graphs within the register bound. |
+
+The [Rust generator](../../gate-codegen/src/policy/emitter.rs) takes
+unresolved declarations directly. It performs provider and field lookup,
+traverses the selectors and prints the whole module. The validator and
+comparison tape may reject inputs but cannot rewrite them. The
+[typed projection](../aeneas/IAP/Marshal.lean) constructs the two input
+slices from the named configuration, checking Rust representation sizes.
+Nothing in this process asks whether a generated answer is correct.
+
+The token semantics uses pure total claim reads. It proves the Boolean
+value and leaves the number and timing of reads outside the contract.
+[The extraction notes](../aeneas/README.md) describe the trusted
+standard-library operations and build glue.
+
+The TDFA proof extracts [the loop](../../gate-codegen/src/tagged/moves.rs)
+that chooses which assignments both Rust backends emit. It records the
+calls to the writer and interprets them as a simultaneous assignment.
+It leaves tuple formatting, the physical register array and bounded
+position arithmetic open.
+
+## Remaining proof work
+
+1. Fix the Nix projection and prove that exports satisfy `NixValid`.
+   Fix the independent regex and replacement semantics and show that
+   they cover every successful build, including unused patterns.
+2. Relate the real Nix renderer and host build glue to the typed IAP
+   projection and the string adapter. Discharge `RustMatch` for the
+   generated subset and the live claim reader, or explicitly trust that
+   backend when applying the execution theorem.
+3. Prove raw DFA construction implements rule priority and exclusions.
+   For tagged paths prove the ordered search and register invariant for
+   all prefixes, including missing captures. Prove each optimization and
+   the native, packed and mixed emitters preserve the invariant. The
+   [per-machine checker](../TDFA/README.md) is a separate diagnostic.
+4. Connect the files to actual Rust execution, including integer widths,
+   host and action bindings, claim readers and denial behavior. Bind the
+   abstract frontend, generator and execution parameters to the actual
+   implementations. Keep trusted compiler and extraction tools explicit.
+
+## Manual replay
+
+```sh
+nix build --no-link -L .#decision-contract
+CHARON_TOOLCHAIN_IS_IN_PATH=1 ./verification/aeneas/emitter.sh
+```
+
+The second command needs the [Aeneas environment](../aeneas/README.md).
+The contract, the extraction and the optional machine comparison do not
+run in Gate CI.

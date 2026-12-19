@@ -17,8 +17,10 @@ fn main() {
     for file in ["src/model.rs", "src/site.rs", "src/fixture.rs"] {
         println!("cargo:rerun-if-changed={file}");
     }
-    generate(&site::SITE, "selectors.rs");
-    generate(&fixture::SITE, "fixture_selectors.rs");
+    println!("cargo:rerun-if-env-changed=GATE_TDFA_DIR");
+    let dump = env::var_os("GATE_TDFA_DIR").map(PathBuf::from);
+    generate(&site::SITE, "selectors.rs", dump.as_deref());
+    generate(&fixture::SITE, "fixture_selectors.rs", None);
     let native = policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
     println!("cargo:rerun-if-env-changed=GATE_POLICY_REFERENCE");
     if let Some(reference) = env::var_os("GATE_POLICY_REFERENCE") {
@@ -66,7 +68,8 @@ fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -
     path
 }
 
-fn generate(site: &model::Site, filename: &str) {
+fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) {
+    let mut ranges = Vec::new();
     let mut source = String::new();
     let mut selectors = Vec::new();
     for (i, host) in site.hosts.iter().enumerate() {
@@ -99,7 +102,13 @@ fn generate(site: &model::Site, filename: &str) {
             .collect::<Vec<_>>();
         // Every host gets a compiled selector. There is no runtime fallback:
         // a host that can't compile fails the build with an explanation.
-        match gate_codegen::compile_host(&rules, &templates, prefixes) {
+        let compiled = gate_codegen::compile_host_observed(&rules, &templates, prefixes, |raw| {
+            if let Some(dir) = dump {
+                let out = fs::File::create(dir.join(format!("{i}.json"))).unwrap();
+                raw.write_json(std::io::BufWriter::new(out)).unwrap();
+            }
+        });
+        match compiled {
             Ok(compiled) => {
                 let body = if compiled.tagged {
                     compiled.body
@@ -108,9 +117,15 @@ fn generate(site: &model::Site, filename: &str) {
                 };
                 writeln!(
                     source,
-                    "#[allow(unused_mut, unused_variables, unused_assignments, clippy::never_loop, clippy::question_mark)]\nfn host_{i}(path: &[u8]) -> Option<(RouteId,Spans)> {{\n{body}}}"
+                    "#[allow(unused_mut, unused_variables, unused_assignments, clippy::never_loop, clippy::question_mark)]\nfn host_{i}(path: &[u8]) -> Option<(RouteId,Spans)> {{"
                 )
                 .unwrap();
+                let start = source.len();
+                source.push_str(&body);
+                if dump.is_some() {
+                    ranges.push((compiled.tagged, start..source.len()));
+                }
+                source.push_str("}\n");
                 let mut plans = String::new();
                 if compiled.plans.iter().any(Option::is_some) {
                     for plan in compiled.plans {
@@ -143,9 +158,21 @@ fn generate(site: &model::Site, filename: &str) {
         selectors.join(", ")
     )
     .unwrap();
-    fs::write(
-        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(filename),
-        source,
-    )
-    .unwrap();
+    let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(filename);
+    fs::write(&path, source).unwrap();
+    if let Some(dir) = dump {
+        // Read back the bodies from the file included by the serving binary.
+        let artifact = fs::read(path).unwrap();
+        assert_eq!(ranges.len(), site.hosts.len());
+        let mut manifest = String::new();
+        for (i, (tagged, bytes)) in ranges.into_iter().enumerate() {
+            if tagged {
+                fs::write(dir.join(format!("{i}.rs")), &artifact[bytes]).unwrap();
+                manifest.push_str("tagged\n");
+            } else {
+                manifest.push_str("plain\n");
+            }
+        }
+        fs::write(dir.join("hosts"), manifest).unwrap();
+    }
 }
