@@ -194,7 +194,13 @@ labels and predicate rows from an allocation and write history.
 Allocations may be interleaved with other writes. Each terminal write
 must be in bounds and target a node without a prior terminal label.
 The proof uses the order of the rank list to distinguish predicate IDs.
-The Rust builder must still supply this history and the collection layout.
+
+[MarkProof](MarkProof.lean) constructs that history from the extracted
+allocator and terminal label writes. A rule allocates all its vertices
+before assigning the accept and marker labels. The endpoint IDs must be
+fresh for this rule and strictly increasing in allocation order. Together
+with successful Rust indexing, these facts exclude duplicate writes.
+The outer builder still supplies the call sequence and rank layout.
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
 [Rust pruning decisions](../../gate-codegen/src/pruning.rs). The induction

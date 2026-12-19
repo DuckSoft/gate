@@ -89,17 +89,14 @@ impl Nfa {
             }
             Kind::Exact | Kind::Prefix => self.literal(rule)?,
         };
-        self.owner[accept] = Some((tag, Part::Accept));
         self.current = Some((tag, Part::Exclusion));
-        let exclusions = rule
+        let exclusions: Vec<Id> = rule
             .exclude
             .iter()
             .map(|s| self.predicate(&format!(r"\A{}", regex_syntax::escape(&encode(s)))))
             .collect::<Result<_>>()?;
         self.current = None;
-        for &marker in &exclusions {
-            self.owner[marker] = Some((tag, Part::Marker));
-        }
+        super::pruning::label(&mut self.owner, tag, accept, &exclusions);
         self.tags.push(Predicate {
             id,
             accept,
