@@ -7,28 +7,20 @@ Gate never issues or renews certificates itself; instead it validates and
 hot-reloads PEM files managed by NixOS ACME, `tailscale cert`, or external
 tooling.
 
-## ACME (`tls.useACMEHost`)
+## ACME
 
-When a virtual host sets `tls.useACMEHost = "<certName>"`:
+For DNS-01, set `tls.enableACME = true` after configuring the provider
+and credentials in `security.acme.defaults` or on the individual certificate.
+Gate declares the host and its aliases. Without a DNS provider, the same
+switch uses HTTP-01. Attach a public HTTP listener on port 80 to the host,
+set `forceSSL = true`, and allow the CA to reach that listener. Gate answers
+the challenge before redirecting ordinary requests to HTTPS. Use `tls.useACMEHost` instead for
+an existing certificate, including shared wildcard certificates.
 
-- Gate reads `fullchain.pem` and `key.pem` from
-  `security.acme.certs.<certName>.directory`.
-- The NixOS module automatically adds `security.acme.certs.<certName>.group` to
-  `gate.service`'s `SupplementaryGroups`.
-
-:::note[Optional immediate reload hook]
-Gate does **not** automatically set `security.acme.certs.<certName>.reloadServices`.
-Renewed ACME certificates are picked up automatically within 60 seconds by
-Gate's background refresh loop. To reload immediately upon renewal, add
-`reloadServices = [ "gate.service" ];` to your ACME certificate definition:
-:::
-
-```nix
-# Configuration fragment for immediate ACME reload
-{
-  security.acme.certs."app.example.net".reloadServices = [ "gate.service" ];
-}
-```
+Both options read `fullchain.pem` and `key.pem` from the certificate
+directory, grant the Gate service its read group and add `gate.service`
+to the effective reload list. You can remove manual reload entries.
+The 60-second polling loop remains active.
 
 ## Tailscale (`tls.tailscale = true`)
 

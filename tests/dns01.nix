@@ -10,7 +10,6 @@ pkgs.testers.runNixOSTest (
       security.acme.certs."example.test" = {
         domain = lib.mkForce "example.test";
         extraDomainNames = [ "*.example.test" ];
-        reloadServices = [ "gate.service" ];
         validMinDays = 3650;
       };
       services.gate = {
@@ -20,6 +19,15 @@ pkgs.testers.runNixOSTest (
           port = 9443;
           protocol = "https";
           http3 = true;
+        };
+        virtualHosts."example.test" = {
+          publicOrigin = "https://example.test:9443";
+          listeners = [ "edge" ];
+          access = "public";
+          serverAliases = [ "alias.example.test" ];
+          tls.enableACME = true;
+          tls.trustBundleFile = "/run/pebble-root.pem";
+          locations."/".returnStatus = 204;
         };
         virtualHosts."app.example.test" = {
           publicOrigin = "https://app.example.test:9443";
@@ -45,12 +53,16 @@ pkgs.testers.runNixOSTest (
       get = "${pkgs.curl}/bin/curl -fsS --cacert /run/pebble-root.pem --resolve app.example.test:9443:127.0.0.1 https://app.example.test:9443/ -o /dev/null -w '%{http_version}:%{http_code}' "
       for proto, result in [("--http1.1", "1.1:204"), ("--http2", "2:204"), ("--http3-only", "3:204")]:
           assert client.succeed(get + proto) == result
+      client.succeed("openssl s_client -connect 127.0.0.1:9443 -servername alias.example.test </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep -F DNS:alias.example.test")
       serial = "openssl s_client -connect 127.0.0.1:9443 -servername app.example.test </dev/null 2>/dev/null | openssl x509 -noout -serial"
       client.succeed("systemd-run --unit=gate-hold ${pkgs.python3}/bin/python ${./hold.py}")
       client.wait_for_file("/run/held")
       first = client.succeed(serial)
       pid = client.succeed("systemctl show gate -p MainPID --value")
+      reloads = "journalctl -u gate.service --no-pager -g 'Reloaded ' | wc -l"
+      before = int(client.succeed(reloads))
       client.succeed("systemctl start acme-order-renew-example.test.service")
+      client.wait_until_succeeds(f"test $({reloads}) -gt {before}", timeout=30)
       client.wait_until_succeeds("test \"$(" + serial + ")\" != " + shlex.quote(first.strip()), timeout=120)
       client.succeed("touch /run/rotated")
       client.wait_for_file("/run/survived")

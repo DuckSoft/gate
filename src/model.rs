@@ -50,6 +50,7 @@ pub struct Host {
     pub origin: Text,
     pub aliases: &'static [Text],
     pub certificate: Option<Certificate>,
+    pub acme_webroot: Option<Text>,
     pub redirect_http: bool,
     pub redirect_unsafe: bool,
     pub redirect_status: u16,
