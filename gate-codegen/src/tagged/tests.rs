@@ -5,6 +5,21 @@ use regex::Regex as Re;
 use std::{fmt::Write, fs, process::Command};
 
 #[test]
+fn shared_byte_runs_stop_at_gaps_and_route_changes() {
+    let mut bytes = 33..127;
+    assert!(!interval::restrict(&mut bytes, 64, 80));
+    assert_eq!(bytes, 33..64);
+    assert!(interval::restrict(&mut bytes, 0, u8::MAX));
+    assert_eq!(bytes, 33..64);
+    let mut next = [3; crate::ALPHABET];
+    assert_eq!(interval::route_end(&bytes, &next), 64);
+    next[38] = 4;
+    assert_eq!(interval::route_end(&bytes, &next), 38);
+    assert!(interval::restrict(&mut bytes, 33, 33));
+    assert_eq!(interval::route_end(&bytes, &next), 34);
+}
+
+#[test]
 fn live_winners_survive_cycles_and_duplicate_predecessors() {
     let pred = vec![vec![1, 2, 2], vec![0], vec![1], vec![3]];
     let mut sets = vec![vec![]; pred.len()];

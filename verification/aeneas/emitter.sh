@@ -11,7 +11,7 @@ cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
-cp "$root/gate-codegen/src/tagged/"{moves,live}.rs .
+cp "$root/gate-codegen/src/tagged/"{moves,live,interval}.rs .
 cp "$root/gate-codegen/src/tagged/moves/render.rs" .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
 extract() {
@@ -32,6 +32,7 @@ extract pruning dominator keep summarize retain
 extract ranges lower
 extract cells pack unpack
 extract live propagate
+extract interval restrict route_end
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
     ./*.lean; then
   echo 'Incomplete translation of an emitter' >&2
@@ -44,18 +45,18 @@ cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
-    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing \
+    TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Moves Simulation Priority Pruning Closure Ranges Cells Live; do
+    Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
     ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof \
-    PlainProof LiveProof LiveSetProof LiveTrackProof TaggedProof \
+    PlainProof IntervalProof LiveProof LiveSetProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
@@ -145,6 +146,9 @@ for name in at_finish before_step tracker Analysis.labelled; do
 done
 for name in members noTags Plain.info; do
   grep -Fq "'GateStudy.LiveSetProof.$name' " audit
+done
+for name in restrict sparse route_end; do
+  grep -Fq "'GateStudy.IntervalProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1

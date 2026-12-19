@@ -185,10 +185,7 @@ pub(super) fn machine(
                 ids.insert(dst, id);
                 id
             };
-            let mut end = byte + 1;
-            while end < bytes.end as usize && q.next[end] == next {
-                end += 1;
-            }
+            let end = super::interval::route_end(&bytes, &q.next);
             edges[byte - FIRST..end - FIRST].fill(Edge { to, op });
             byte = end;
         }

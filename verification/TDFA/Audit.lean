@@ -1,4 +1,5 @@
 import TDFA.Pairing
+import TDFA.Stack
 
 #print axioms GateStudy.TDFA.Ordered.dfs_correct
 #print axioms GateStudy.TDFA.Ordered.pack_correct
@@ -10,6 +11,9 @@ import TDFA.Pairing
 #print axioms GateStudy.TDFA.Tracking.captures
 #print axioms GateStudy.TDFA.Tracking.represents
 #print axioms GateStudy.TDFA.Pairing.paired
+#print axioms GateStudy.TDFA.Stack.fused
+#print axioms GateStudy.TDFA.Stack.omit_last
+#print axioms GateStudy.TDFA.Stack.execute_correct
 #print axioms GateStudy.TDFA.Tracking.optimized
 
 #print axioms GateStudy.TDFA.early_return

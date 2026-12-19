@@ -222,7 +222,7 @@ predecessor on the path also contains the pattern. A tracker therefore
 needs to supply search and layout equations only at live entries.
 The proof does not assume a tracker at each point along a request.
 
-[`Pairing.paired`](../TDFA/Pairing.lean) reduces the last condition to
+[`Pairing.paired`](../TDFA/Pairing.lean) reduces the capture requirement to
 local facts about the numbered program. Each requested group starts
 absent. A left endpoint starts a new interval and a right endpoint
 completes an active one. A new iteration can overwrite a previous pair.
@@ -230,6 +230,22 @@ At acceptance a group must be complete or absent, with absence forbidden
 for group zero. Induction over the backtracking search proves both bounds
 and ordering, even for unanchored attempts and empty matches. The builder
 still needs to establish the allowed phases at each instruction.
+
+[`Stack.execute_correct`](../TDFA/Stack.lean) connects the explicit
+priority stack to the recursive ordered search. Each previously unseen
+instruction can increase stack depth by at most one after binary lowering.
+Twice the number of unvisited instructions plus the stack length decreases
+on every step. A closed region with no accepting or consuming exit justifies
+omitting an anchored start away from position zero. This proof uses the
+stack algorithm. The Rust collections, NFA instruction adapter and
+anchoring flag still need a correspondence proof.
+
+[`IntervalProof`](IntervalProof.lean) extracts the [interval operations](../../gate-codegen/src/tagged/interval.rs).
+Given the first candidate transition ending at or after the current byte,
+the shortened window is nonempty and agrees on that transition or gap.
+The final scan also stops before any change of the plain DFA successor.
+The sparse partition search, dense transition lookup and coverage of every
+visited instruction are separate obligations.
 
 This covers the materialized graph before register optimizations. The
 connection to the final emitted Rust selectors remains open.

@@ -1,3 +1,4 @@
+import TDFA.Stack
 import LiveSetProof
 import TDFA.Pairing
 
@@ -90,17 +91,20 @@ theorem before_step (p : Projection v w src dst m g) (j : Jobs inst pred sets jo
     in a live list. Backward closure and coverage of winners are derived. -/
 structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
     (r : Regex.Program) (slots : Fin width → Nat) (g : Machine) where
+  anchored : Bool
+  silent : anchored = true → ∀ look,
+    Stack.Silent (selected r slots Source.boundary false look) r.entry
   label : ∀ q, Present sets m id q → Label r
   root : ∀ h, (label 0 h).start = true ∧ (label 0 h).control = ⟨[],false⟩
   finish : ∀ q h, (row g q).winner = some id.val →
     let l := label q h
-    ∃ t, (symbolic r slots l.start none (load l.base width l.control)).saved = some t ∧
+    ∃ t, (Stack.execute r slots anchored l.start none (load l.base width l.control)).saved = some t ∧
       (row g q).values = List.ofFn t
   step : ∀ q (b : UInt8), Path.graphic b →
     let e := edge g q (b.toNat - 33)
     ∀ h h', let src := label q h
             let dst := label e.target h'
-            let out := symbolic r slots src.start (some b) (load src.base width src.control)
+            let out := Stack.execute r slots anchored src.start (some b) (load src.base width src.control)
             dst.start = false ∧ dst.control = shape out ∧
             ∃ pre post, dst.base = pre.length ∧ e.moves = pre ++ flatten out ++ post
 
@@ -118,13 +122,16 @@ noncomputable def tracker (p : Projection v w src dst m g)
   · intro q winner
     have live := at_finish p j q winner
     obtain ⟨t,saved,values⟩ := data.finish q live winner
+    rw [Stack.execute_correct r slots _ _ _ _ (fun h _ => data.silent h _)] at saved
     exact ⟨_,t,dite_eq_left live,saved,values⟩
   · intro q b hb e dest atDest
     split at atDest
     · rename_i h
       obtain rfl := Option.some.inj atDest
       have prior := before_step p j q b hb h
-      exact ⟨_,dite_eq_left prior,data.step q b hb prior h⟩
+      have step := data.step q b hb prior h
+      simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => data.silent h _)] at step
+      exact ⟨_,dite_eq_left prior,step⟩
     · contradiction
 
 /-- One analysis of the minimized DFA is shared by every tracker. -/
