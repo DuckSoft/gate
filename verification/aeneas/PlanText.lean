@@ -20,16 +20,19 @@ def pieces : Nat → Reader Plan
     let (ps,rest) ← pieces fuel ys
     return (p::ps,rest)
 
-def rows : Nat → List Char → Option Plans
+def rows : Nat → Reader Plans
   | 0, _ => none
-  | _+1, [] => some []
-  | fuel+1, 'N'::'o'::'n'::'e'::','::rest => (rows fuel rest).map (none :: ·)
+  | _+1, ']'::' '::'}'::rest => some ([],rest)
+  | fuel+1, 'N'::'o'::'n'::'e'::','::rest => (rows fuel rest).map fun (ps,ys) => (none :: ps,ys)
   | fuel+1, 'S'::'o'::'m'::'e'::'('::'&'::'['::xs => do
     let (ps,rest) ← pieces fuel xs
-    return some ps :: (← rows fuel rest)
+    let (ts,ys) ← rows fuel rest
+    return (some ps :: ts,ys)
   | _, _ => none
 
-def read (text : String) := rows (text.length + 1) text.toList
+def read (text : String) : Option Plans := do
+  let (ts,[]) ← rows (text.length + 1) (text.toList ++ [']',' ','}']) | none
+  return ts
 
 theorem item_ok (p : Piece) (rest : List Char) :
     item ((argument p).toList ++ (')'::','::rest)) = some (p,rest) := by
@@ -70,8 +73,8 @@ theorem pieces_ok (ps : Plan) (fuel : Nat) (room : (items ps).length < fuel) (ta
       simp only [show "),".toList = [')',','] from rfl,List.cons_append,List.nil_append,
         item_ok,Option.bind_eq_bind,Option.bind_some,ih n (by omega),pure]
 
-theorem rows_ok (ts : Plans) (fuel : Nat) (room : (render ts).length < fuel) :
-    rows fuel (render ts).toList = some ts := by
+theorem rows_ok (ts : Plans) (fuel : Nat) (room : (render ts).length < fuel) (tail : List Char) :
+    rows fuel ((render ts).toList ++ (']'::' '::'}'::tail)) = some (ts,tail) := by
   induction ts generalizing fuel with
   | nil => cases fuel with
     | zero => omega
@@ -83,8 +86,8 @@ theorem rows_ok (ts : Plans) (fuel : Nat) (room : (render ts).length < fuel) :
       cases p with
       | none =>
         simp only [render,String.length_append,show "None,".length = 5 from rfl] at room
-        simp only [render,String.toList_append]
-        change (rows n (render ts).toList).map (none :: ·) = _
+        simp only [render,String.toList_append,List.append_assoc]
+        change ((rows n ((render ts).toList ++ (']'::' '::'}'::tail))).map fun (ps,ys) => (none :: ps,ys)) = _
         rw [ih n (by omega)]
         rfl
       | some ps =>
@@ -92,16 +95,27 @@ theorem rows_ok (ts : Plans) (fuel : Nat) (room : (render ts).length < fuel) :
           show "]),".length = 3 from rfl] at room
         simp only [render,String.toList_append,List.append_assoc]
         change (do
-          let (v,rest) ← pieces n ((items ps).toList ++ (']'::')'::','::(render ts).toList))
-          return some v :: (← rows n rest)) = _
+          let (v,rest) ← pieces n ((items ps).toList ++ (']'::')'::','::((render ts).toList ++ (']'::' '::'}'::tail))))
+          let (ts,ys) ← rows n rest
+          return (some v :: ts,ys)) = _
         simp only [pieces_ok ps n (by omega),Option.bind_eq_bind,Option.bind_some,ih n (by omega),pure]
 
-theorem roundtrip (ts : Plans) : read (render ts) = some ts :=
-  rows_ok _ _ (by omega)
+theorem roundtrip (ts : Plans) : read (render ts) = some ts := by
+  unfold read
+  rw [rows_ok _ _ (by omega)]
+  rfl
 
 inductive Generated : String → Prop where
   | write {out} (s : Aeneas.Std.Slice (Option generator.plans.Template))
       (call : generator.plans.write EmitterProof.writer "" s = .ok out) : Generated out
+
+theorem framed {out : String} (h : Generated out) (tail : List Char) :
+    ∃ ts, rows ((out.toList ++ (']'::' '::'}'::tail)).length + 1) (out.toList ++ (']'::' '::'}'::tail)) =
+      some (ts,tail) := by
+  cases h with
+  | write s call =>
+    rw [emitted call]
+    exact ⟨_,rows_ok _ _ (by simp [String.length_toList]) _⟩
 
 def Closed (s : String) : Prop := (read s).isSome
 
@@ -112,3 +126,4 @@ theorem closed {out : String} (h : Generated out) : Closed out := by
 end GateStudy.PlanText
 #print axioms GateStudy.PlanText.roundtrip
 #print axioms GateStudy.PlanText.closed
+#print axioms GateStudy.PlanText.framed

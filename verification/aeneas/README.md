@@ -943,6 +943,13 @@ proves that the same selector is recovered for every following suffix,
 including subsequent functions and the static selector array. The readers
 use the syntax of the generated loops and tables to find the boundary.
 
+The whole-module parser `ModuleText.read` takes bytes and a function-body
+reader. It checks sequential host numbers, matching table references,
+the number of slots, the complete plan syntax and the end of input.
+`ModuleText.roundtrip` recovers the indexed selectors without receiving
+any host count, byte ranges or declaration as input. This theorem checks
+plan framing. It does not assert that a replacement uses the right groups.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
