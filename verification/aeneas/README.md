@@ -976,6 +976,16 @@ callback, emitted operations, finish numbering and a zero-extended
 little-endian chunk with representable fields. `CellsProof.unpack`
 connects the Rust bit operations to the source decoder.
 
+[Runtime.accepted](IAP/Runtime.lean) runs the parsed policy tokens
+against the extracted `Snapshot` methods. Every successful modeled build
+yields representable arguments for every test, including skipped operands.
+Results of the Rust calls determine which tests execute next. The theorem
+proves the decision and ordered read trace for every pair of Rust indices
+and every snapshot. `Runtime.claims` relates that execution to the named
+policy for any snapshot satisfying the claim extraction contract. The
+control-token interpreter models Rust short-circuiting. It does not
+extract the compiled machine code or verify session construction.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

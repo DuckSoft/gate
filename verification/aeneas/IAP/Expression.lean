@@ -19,11 +19,11 @@ inductive Encodes : input.Expr → Allow → Prop where
       (each : ∀ j (h : j < (x::xs).length), Encodes (cs.val.get ⟨j, by omega⟩) ((x::xs)[j])) :
       Encodes (if op then .All cs else .Any cs) (.branch op x xs)
 
-private def fold (op : Bool) (x : Expr) : List Expr → Expr
+def fold (op : Bool) (x : Expr) : List Expr → Expr
   | [] => x
   | y :: ys => if op then .both x (fold op y ys) else .either x (fold op y ys)
 
-private theorem resolve_list (c : Client) (op : Bool) (x : Allow) (xs : List Allow)
+theorem resolve_list (c : Client) (op : Bool) (x : Allow) (xs : List Allow)
     {q : Expr} (h : resolve c (branch op x.named (xs.map Allow.named)) = some q) :
     ∃ a as', List.Forall₂ (fun e p => resolve c e.named = some p) (x::xs) (a::as') ∧
       q = fold op a as' := by

@@ -92,7 +92,7 @@ for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
@@ -217,6 +217,15 @@ grep -Fq "'GateStudy.BranchProof.simulate' " audit
 grep -Fq "'GateStudy.TagHead.roundtrip' " audit
 grep -Fq "'GateStudy.TagTree.parsed' " audit
 grep -Fq "'GateStudy.TagText.roundtrip' " audit
+grep -Fq "'GateStudy.Arguments.expression' " audit
+grep -Fq "'GateStudy.Arguments.tokens' " audit
+grep -Fq "'GateStudy.Arguments.generated' " audit
+grep -Fq "'GateStudy.Invoke.recover' " audit
+grep -Fq "'GateStudy.Invoke.read' " audit
+grep -Fq "'GateStudy.Runtime.tokens' " audit
+grep -Fq "'GateStudy.Runtime.dispatch' " audit
+grep -Fq "'GateStudy.Runtime.accepted' " audit
+grep -Fq "'GateStudy.Runtime.claims' " audit
 grep -Fq "'GateStudy.Readback.column' " audit
 grep -Fq "'GateStudy.Readback.row' " audit
 grep -Fq "'GateStudy.PackedRows.cell' " audit
