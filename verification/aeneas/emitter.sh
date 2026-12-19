@@ -75,7 +75,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof NetworkProof EdgeProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof NetworkProof EdgeProof NumberedProof AlgebraProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
@@ -153,6 +153,8 @@ for name in recorded Layout.endpoints; do
 done
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
 grep -Fq "'GateStudy.EdgeProof.recognize' " audit
+grep -Fq "'GateStudy.NumberedProof.recognizes' " audit
+grep -Fq "'GateStudy.AlgebraProof.accepts' " audit
 for name in bit select singleton all; do
   grep -Fq "'GateStudy.BitProof.$name' " audit
 done

@@ -261,6 +261,15 @@ edges. Outgoing branches at the shared root are allowed. The proof
 distinguishes start, ordinary closure and end-only edges, including
 a search that begins at EOF.
 
+[NumberedProof](NumberedProof.lean) relates local instruction targets in
+the numbered search program to the same wiring model. As an alternative
+to a union basis, [AlgebraProof](AlgebraProof.lean) relates the two
+layouts by structural laws such as splitting a byte class, associating
+concatenation and exchanging alternatives. The result concerns whether
+a match exists. Capture order still comes from the ordered program.
+Deriving the layouts and rewrite witnesses from the Rust builders is
+a separate obligation.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
