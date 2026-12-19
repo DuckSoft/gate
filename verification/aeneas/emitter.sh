@@ -9,11 +9,12 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
-mkdir selectors Router
+mkdir selectors Router Generator
+cp "$root/gate-codegen/src/"{source,plans}.rs .
 cp "$root/gate-codegen/src/selectors.rs" .
 cp "$root/gate-codegen/src/selectors/"{ranges,native}.rs selectors/
 printf '%s\n' 'pub mod state;' 'pub mod selectors;' >router.rs
-printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
+printf '%s\n' 'pub mod input;' 'pub mod emitter;' 'pub mod source;' 'pub mod plans;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
@@ -27,7 +28,12 @@ extract() {
     -- --edition=2021 --crate-type=lib -Adead-code "$name.rs"
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
-extract generator emitter::module
+charon rustc --preset aeneas --sysroot default --dest-file generator.llbc \
+  --start-from crate::emitter::module --start-from crate::plans::write \
+  -- --edition=2021 --crate-type=lib -Adead-code generator.rs
+aeneas -backend lean -loops-to-rec -use-lean-modules false \
+  -split-files -no-progress-bar -dest Generator generator.llbc
+cp "$root/verification/aeneas/Generator/FunsExternal.lean" Generator/
 charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
   --start-from crate::selectors::append --start-from crate::selectors::finish \
   --start-from crate::selectors::native::groups --start-from crate::selectors::native::transition --start-from crate::selectors::ranges::lower --start-from crate::state::table \
@@ -49,6 +55,7 @@ extract interval restrict route_end dense
 cp -r "$root/gate-codegen/src/policy" policy
 rustc --edition=2021 -Adead-code -Aunused-imports -o interface - <<'RS'
 mod policy;
+mod source;
 fn main() {
     print!("{}", policy::generate(&[], &[], &[]).unwrap());
 }
@@ -64,7 +71,7 @@ cp "$root/verification/aeneas/Walk/FunsExternal.lean" Walk/
 aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files   -no-progress-bar -dest Reader reader.llbc
 cp "$root/verification/aeneas/Reader/FunsExternal.lean" Reader/
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
-    ./*.lean Router/TypesExternal.lean {Reader,Walk,Router}/{Types,Funs,FunsExternal}.lean; then
+    ./*.lean Router/TypesExternal.lean {Reader,Walk,Router,Generator}/{Types,Funs,FunsExternal}.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
@@ -81,11 +88,11 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Loops Generator Router/TypesExternal Router/Types Router/FunsExternal Router/Funs IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof PlanProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
@@ -93,6 +100,8 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
+grep -Fq "'GateStudy.PlanProof.borrowed' " audit
+grep -Fq "'GateStudy.PlanProof.emitted' " audit
 for name in literal_correct index_correct expression_correct module_correct policy_module \
     accepted_source accepted_bytes accepted_calls named_claims iap_correct request; do
   grep -Fq "'GateStudy.EmitterProof.$name' " audit

@@ -2,6 +2,7 @@
 // the compiler's other output for an independent comparison in Lean.
 #[allow(dead_code, unused_imports)]
 mod policy;
+mod source;
 use policy::input as policy_input;
 #[allow(dead_code, unused_imports)]
 mod model;

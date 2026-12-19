@@ -1,6 +1,7 @@
 //! Native generator extracted in verification/aeneas. Inputs are immutable
 //! Nix declarations. Only standard string operations cross the Writer boundary.
 use super::input::{Claim, Condition, Expr, NativeV1};
+use crate::source::{literal, Writer};
 
 #[derive(Clone, Copy)]
 pub struct Client {
@@ -8,18 +9,6 @@ pub struct Client {
     pub name: &'static str,
     pub fields: &'static [Claim],
     pub scopes: &'static [&'static str],
-}
-
-pub(super) trait Writer {
-    type Chars;
-    fn same(a: &str, b: &str) -> bool;
-    fn code(ch: char) -> u32;
-    fn chars(value: &'static str) -> Self::Chars;
-    fn next(iter: &mut Self::Chars) -> Option<char>;
-    fn text(&mut self, value: &str);
-    fn decimal(&mut self, index: usize);
-    fn character(&mut self, c: char);
-    fn unicode(&mut self, c: char);
 }
 
 trait Named {
@@ -39,7 +28,7 @@ impl Named for Claim {
 
 // The earlier validation checked presence and uniqueness. A missing
 // name here is an internal error and must never fall through to a default.
-fn index<W: Writer, T: Named>(entries: &[T], key: &str) -> usize {
+fn index<W: Writer<'static>, T: Named>(entries: &[T], key: &str) -> usize {
     let mut i = 0;
     while i < entries.len() && !W::same(entries[i].name(), key) {
         i += 1;
@@ -48,23 +37,7 @@ fn index<W: Writer, T: Named>(entries: &[T], key: &str) -> usize {
     i
 }
 
-fn literal<W: Writer>(out: &mut W, value: &'static str) {
-    out.character('"');
-    let mut chars = W::chars(value);
-    while let Some(ch) = W::next(&mut chars) {
-        if W::code(ch) == 34 || W::code(ch) == 92 {
-            out.text("\\");
-            out.character(ch);
-        } else if 32 <= W::code(ch) && W::code(ch) <= 126 {
-            out.character(ch);
-        } else {
-            out.unicode(ch);
-        }
-    }
-    out.character('"');
-}
-
-fn member<W: Writer>(out: &mut W, fields: &[Claim], key: &str, value: &'static str) {
+fn member<W: Writer<'static>>(out: &mut W, fields: &[Claim], key: &str, value: &'static str) {
     out.text("_claims.contains(");
     out.decimal(index::<W, _>(fields, key));
     out.text(", ");
@@ -72,7 +45,7 @@ fn member<W: Writer>(out: &mut W, fields: &[Claim], key: &str, value: &'static s
     out.character(')');
 }
 
-fn expression<W: Writer>(out: &mut W, client: Client, expr: Expr, parent: Option<bool>) {
+fn expression<W: Writer<'static>>(out: &mut W, client: Client, expr: Expr, parent: Option<bool>) {
     match expr {
         Expr::Claim(key, value) => {
             if W::same(key, "sub") {
@@ -96,19 +69,25 @@ fn wrapped(parent: Option<bool>, all: bool) -> bool {
     }
 }
 
-fn paren<W: Writer>(out: &mut W, parent: Option<bool>, all: bool, ch: char) {
+fn paren<W: Writer<'static>>(out: &mut W, parent: Option<bool>, all: bool, ch: char) {
     if wrapped(parent, all) {
         out.character(ch);
     }
 }
 
-fn separator<W: Writer>(out: &mut W, all: bool, i: usize) {
+fn separator<W: Writer<'static>>(out: &mut W, all: bool, i: usize) {
     if i != 0 {
         out.text(if all { " && " } else { " || " });
     }
 }
 
-fn branch<W: Writer>(out: &mut W, client: Client, xs: &[Expr], parent: Option<bool>, all: bool) {
+fn branch<W: Writer<'static>>(
+    out: &mut W,
+    client: Client,
+    xs: &[Expr],
+    parent: Option<bool>,
+    all: bool,
+) {
     if xs.len() == 1 {
         expression(out, client, xs[0], parent);
     } else {
@@ -121,7 +100,7 @@ fn branch<W: Writer>(out: &mut W, client: Client, xs: &[Expr], parent: Option<bo
 
 // Validation bounds the whole expression to 256 nodes, including siblings.
 // Iterate over policies separately since their number has no such limit.
-fn siblings<W: Writer>(out: &mut W, client: Client, xs: &[Expr], all: bool, i: usize) {
+fn siblings<W: Writer<'static>>(out: &mut W, client: Client, xs: &[Expr], all: bool, i: usize) {
     if i < xs.len() {
         separator(out, all, i);
         expression(out, client, xs[i], Some(all));
@@ -129,7 +108,7 @@ fn siblings<W: Writer>(out: &mut W, client: Client, xs: &[Expr], all: bool, i: u
     }
 }
 
-fn arm<W: Writer>(out: &mut W, clients: &[Client], row: NativeV1) {
+fn arm<W: Writer<'static>>(out: &mut W, clients: &[Client], row: NativeV1) {
     let provider = index::<W, _>(clients, row.provider);
     out.character('(');
     out.decimal(row.id);
@@ -148,17 +127,17 @@ fn arm<W: Writer>(out: &mut W, clients: &[Client], row: NativeV1) {
 // a row. Charon can then translate the loop and the row independently.
 trait Row: Copy {
     type Context;
-    fn write<W: Writer>(self, out: &mut W, context: &[Self::Context]);
+    fn write<W: Writer<'static>>(self, out: &mut W, context: &[Self::Context]);
 }
 
 impl Row for NativeV1 {
     type Context = Client;
-    fn write<W: Writer>(self, out: &mut W, context: &[Client]) {
+    fn write<W: Writer<'static>>(self, out: &mut W, context: &[Client]) {
         arm(out, context, self)
     }
 }
 
-fn rows<W: Writer, T: Row>(out: &mut W, ctx: &[T::Context], inputs: &[T]) {
+fn rows<W: Writer<'static>, T: Row>(out: &mut W, ctx: &[T::Context], inputs: &[T]) {
     let mut i = 0;
     while i < inputs.len() {
         inputs[i].write(out, ctx);
@@ -166,7 +145,7 @@ fn rows<W: Writer, T: Row>(out: &mut W, ctx: &[T::Context], inputs: &[T]) {
     }
 }
 
-pub(super) fn module<W: Writer>(out: &mut W, clients: &[Client], inputs: &[NativeV1]) {
+pub(super) fn module<W: Writer<'static>>(out: &mut W, clients: &[Client], inputs: &[NativeV1]) {
     out.text("#[allow(dead_code)]\npub trait Claims {\nfn subject(&self, value: &str) -> bool;\nfn contains(&self, slot: usize, value: &str) -> bool;\n}\n");
     if inputs.is_empty() {
         out.text("pub fn decide<C: Claims>(_: usize, _: usize, _: &C) -> bool { false }\n");

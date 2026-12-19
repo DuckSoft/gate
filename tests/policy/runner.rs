@@ -3,6 +3,7 @@
 // models every possible sequence of predicate results.
 #[allow(dead_code, unused_imports)]
 mod policy;
+mod source;
 use policy::{Atom, Edge, Test};
 
 fn extend(code: &mut Vec<Test>, left: usize, answers: &mut String) {

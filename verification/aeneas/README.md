@@ -924,6 +924,14 @@ emission order. Byte escaping, the low-bit mask calculation and
 the outer calls connecting these inputs to the packed graph remain
 explicit boundaries.
 
+[PlanProof](PlanProof.lean) extracts the complete capture-plan writer,
+including the case where every plan is absent. When at least one plan
+exists, each missing entry consumes one route index. Text pieces use
+the same proved string literal routine as IAP. [The string adapter](Generator/FunsExternal.lean)
+models a borrow of owned UTF-8 bytes, bounded by the target word size.
+This covers serialization of the given plan. Parsing a replacement into
+a plan and assigning capture slots still require a frontend proof.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

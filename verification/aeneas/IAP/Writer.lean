@@ -1,4 +1,4 @@
-import Generator
+import Generator.Funs
 import Loops
 import Contract.Predicate
 
@@ -48,7 +48,7 @@ def scalar (ch : Char) : U32 := ⟨ch.val.toBitVec⟩
 
 /-- Interpretation of the standard library adapter implemented on String.
     The extractor still sees every branch that decides what to append. -/
-def writer : emitter.Writer String (List Char) where
+def writer : source.Writer String (List Char) where
   same a b := .ok (decode a == decode b)
   code ch := .ok (scalar ch)
   chars s := .ok (decode s).toList
@@ -69,12 +69,12 @@ def writer : emitter.Writer String (List Char) where
 @[simp] theorem same (a b : Str) : writer.same a b = .ok (decode a == decode b) := rfl
 
 private theorem chars_correct (cs : List Char) (out : String) :
-    emitter.literal_loop writer cs out =
+    source.literal_loop writer cs out =
       .ok (cs.foldl (fun s ch => s ++ Native.escape ch) out) := by
   induction cs generalizing out with
-  | nil => rw [emitter.literal_loop.eq_def]; simp [writer]
+  | nil => rw [source.literal_loop.eq_def]; simp [writer]
   | cons ch cs ih =>
-    rw [emitter.literal_loop.eq_def]
+    rw [source.literal_loop.eq_def]
     have quote : scalar ch = 34#u32 ↔ ch = '"' :=
       ⟨fun e => Char.toNat_inj.mp (congrArg UScalar.val e), fun e => by subst ch; rfl⟩
     have slash : scalar ch = 92#u32 ↔ ch = '\\' :=
@@ -89,7 +89,7 @@ private theorem chars_correct (cs : List Char) (out : String) :
       split <;> simp_all <;> split <;> simp_all
 
 theorem literal_correct (out : String) (value : Str) :
-    emitter.literal writer out value = .ok (out ++ Native.quote (decode value)) := by
+    source.literal writer out value = .ok (out ++ Native.quote (decode value)) := by
   have pre (cs : List Char) (s : String) :
       cs.foldl (fun st c => st ++ Native.escape c) (out ++ s) =
         out ++ cs.foldl (fun st c => st ++ Native.escape c) s := by
@@ -97,7 +97,7 @@ theorem literal_correct (out : String) (value : Str) :
     | nil => rfl
     | cons c cs ih => simp only [List.foldl_cons, String.append_assoc]; exact ih _
   have q : String.singleton '"' = "\"" := rfl
-  simp [emitter.literal, show writer.chars value = .ok (decode value).toList from rfl,
+  simp [source.literal, show writer.chars value = .ok (decode value).toList from rfl,
     chars_correct, pre, Native.quote, String.foldl_eq_foldl_toList, -String.append_singleton,
     String.push_eq_append, String.append_assoc, q]
 
