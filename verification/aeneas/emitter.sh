@@ -277,6 +277,9 @@ grep -Fq "'GateStudy.RegisterProof.branch' " audit
 grep -Fq "'GateStudy.FiniteProof.assign_ok' " audit
 grep -Fq "'GateStudy.FiniteProof.table_ok' " audit
 grep -Fq "'GateStudy.FiniteProof.run_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.cursor' " audit
+grep -Fq "'GateStudy.FiniteProof.execute_ok' " audit
+grep -Fq "'GateStudy.FiniteProof.usize' " audit
 grep -Fq "'GateStudy.FiniteProof.selection' " audit
 grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do

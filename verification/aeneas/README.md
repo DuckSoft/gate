@@ -986,6 +986,16 @@ policy for any snapshot satisfying the claim extraction contract. The
 control-token interpreter models Rust short-circuiting. It does not
 extract the compiled machine code or verify session construction.
 
+The cursor, EOF boundary and register contents in `FiniteProof` now
+have a finite unsigned range. Each consumed byte advances the cursor
+with overflow checking. An early return and a packed handoff both keep
+the original end offset. The source interpreter uses the smallest upper
+bound that represents the full length plus one, keeping the specification
+total on arbitrary finite paths. `FiniteProof.usize` proves identical
+raw outputs with the target `usize` bound for paths up to half its maximum
+value, the size limit for a Rust byte slice. Table address arithmetic is
+separate from this offset result.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
