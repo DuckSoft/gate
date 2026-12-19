@@ -69,31 +69,31 @@ module. For every successful Rust build, the resulting program must
 preserve those decisions. A build error leaves no program to check.
 A runtime failure after compilation violates the contract.
 
-The [IAP generator proof](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/README.md)
-extracts the Rust code that generates `policies.rs`. Starting with named
-declarations, Lean checks provider and claim lookup, literal escaping,
-expression grouping and the entire match table. For every accepted build
-in the model, the printed program's decisions agree with the specification
-for every policy ID, provider ID and snapshot. This proof requires no
-configuration-specific certificate.
+The [IAP generator proof](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/IAP/Runtime.lean)
+starts with named declarations and follows the extracted Rust generator
+through provider and claim lookup, escaping and expression grouping.
+Lean reads the resulting `policies.rs` and evaluates it using the
+extracted Rust snapshot methods. For every accepted build in the model,
+the decision and the sequence of claim reads agree with the specification
+for all representable policy IDs, provider IDs and snapshots. For example,
+once an `any` branch succeeds, later branches read no claims.
 
-For routing, Lean relates the EOF scan to the priority specification and
-proves when pruning a partial match preserves the winner. This depends on
-the unpruned NFA recognizing each rule. It checks how native match arms
-combine adjacent bytes into ranges and how tagged states project to the
-plain DFA. Lean also checks the Rust loops that validate changes of control
-state and register layout, and the parallel assignments shared by both
-TDFA backends. A successful control-map check preserves the sequence of
-register program IDs and the final output on every path. When registers
-are removed or shared, a separate proof relates their values throughout
-the path.
+The [routing proofs](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/README.md)
+cover rule priority, pruning and the selection of the winner at the end
+of a path. The [symbolic TDFA proof](https://github.com/peigongdsd/gate/blob/main/verification/TDFA/README.md)
+starts with an arbitrary numbered regex program. It proves that keeping
+the first thread at each instruction, saving a fallback and issuing
+parallel register updates preserves the captures of the reference search.
+Further proofs cover register sharing, early returns and transitions
+between native branches and packed tables.
 
-The [symbolic TDFA proof](https://github.com/peigongdsd/gate/blob/main/verification/TDFA/README.md)
-starts from an arbitrary numbered regex program. It proves that keeping
-the first thread at each instruction, saving a fallback and emitting
-parallel register updates preserves every requested capture from the
-reference search. The full compiler theorem remains open. In particular,
-the Rust builder and renderers still need to be linked to that machine.
+The [combined source theorem](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/Producer.lean)
+connects the policy and selector readers to the same build. It requires
+the site metadata to match the declarations and each host compiler call
+to supply the construction steps used by the proofs. Under those
+conditions, the request for `/reports/42` above reaches the correct
+policy with exactly the two captured digits. The theorem quantifies
+over all accepted configurations and requests.
 
 **The separate TDFA comparison runs per build.** For any pair of
 tagged machines and any certificate that passes the checker, the machines
@@ -112,27 +112,27 @@ decisions across all successful builds.
 | `policy` and `policy-proof` | Run the generated Rust on fixtures, compare with independent evaluators and reject deliberately altered outputs. |
 | `gateWithPolicyCheck` | Compare the native policy source for your specific NixOS configuration with the Lean reference. |
 
-The [composition theorem](https://github.com/peigongdsd/gate/blob/main/verification/Proof/Composition.lean)
-starts with a bound host on the ordinary routing path. It assumes the
-selector agrees with the specification on the winning route and capture
-spans. The [TDFA proof](https://github.com/peigongdsd/gate/blob/main/verification/TDFA/README.md)
-checks that optimization and code generation preserve the behavior of the
-original machine under the decoder's interpretation of the Rust body.
-The original machine's agreement with the ordered regex rules and the
-decoder's agreement with Rust execution remain open. TLS negotiation,
-ACME challenges, issuer responses and upstream I/O are outside this model.
-
 ## From generated source to execution
 
-The proof models the typed inputs produced by Nix and trusts the build
-glue, standard string operations and extraction tools. To apply the result
-to the compiled binary, `RustMatch` assumes that Rust executes the printed
-subset as modeled and that the snapshot reader supplies the right answers.
-The [Aeneas experiment](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/README.md)
-translates **one generated Rust module** to Lean and proves agreement for
-all policy IDs, provider IDs and snapshots in that example. It assumes
-that the subject comparison and claim membership operations return the
-specified answers. The experiment runs separately from `nix flake check`.
+**The full production proof is still open.** In particular, the Rust
+compiler accepting a generated file establishes that it compiles.
+The following [obligations](https://github.com/peigongdsd/gate/blob/main/verification/Contract/README.md#remaining-proof-work)
+concern what it does.
+
+1. Show that the Nix module and renderer produce the modeled inputs and
+   preserve the order of hosts, routes, clients and policies.
+2. Connect the remaining Rust build code to the construction proofs.
+   This includes interpreting regex and replacement text and showing
+   that the graph builder and emitters supply the required steps.
+3. Establish that the compiled program implements the source readers.
+   The proof makes the [backend contract](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/FilesProof.lean)
+   explicit and relies on the extraction tools and library models.
+
+The [request specification](https://github.com/peigongdsd/gate/blob/main/verification/Proof/Composition.lean)
+starts after host selection and ends with a decision, action and capture
+spans. It takes an authenticated session or an authentication outcome as
+input. TLS negotiation, ACME challenges, issuer responses, template
+expansion and upstream I/O are outside this model.
 
 See the [verification directory](https://github.com/peigongdsd/gate/tree/main/verification)
 for the theorem statements and reproduction instructions, or
