@@ -1,6 +1,8 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
-use super::closure::{accepts_byte, bit, closure, literal_edges, next_epoch, targets, Edge};
+use super::closure::{
+    accepts_byte, bit, class_mask, closure, literal_edges, next_epoch, targets, Edge,
+};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
@@ -167,21 +169,13 @@ impl Nfa {
                 self.edge(a, Always, to)?;
             }
             H::Class(class) => {
-                let mut mask = 0;
-                for b in 0..=127u8 {
-                    let ok = match class {
-                        Class::Unicode(c) => c
-                            .ranges()
-                            .iter()
-                            .any(|r| r.start() <= b as char && b as char <= r.end()),
-                        Class::Bytes(c) => {
-                            c.ranges().iter().any(|r| r.start() <= b && b <= r.end())
-                        }
-                    };
-                    if ok {
-                        mask |= bit(b);
-                    }
-                }
+                let mask = class_mask(|b| match class {
+                    Class::Unicode(c) => c
+                        .ranges()
+                        .iter()
+                        .any(|r| r.start() <= b as char && b as char <= r.end()),
+                    Class::Bytes(c) => c.ranges().iter().any(|r| r.start() <= b && b <= r.end()),
+                });
                 self.edge(from, Bytes(mask), to)?;
             }
             // Routed paths never contain line breaks, so multiline anchors

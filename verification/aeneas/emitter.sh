@@ -27,7 +27,7 @@ extract generator emitter::module
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
-extract closure closure targets next_epoch bit literal_edges
+extract closure closure targets next_epoch bit literal_edges class_mask
 extract pruning dominator keep summarize retain
 extract ranges lower
 extract cells pack unpack
@@ -75,7 +75,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof NetworkProof EdgeProof NumberedProof AlgebraProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
+    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof MaskProof NetworkProof EdgeProof NumberedProof AlgebraProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DispatchProof PlacementProof DecisionProof; do
@@ -151,6 +151,7 @@ done
 for name in recorded Layout.endpoints; do
   grep -Fq "'GateStudy.OwnerProof.$name' " audit
 done
+grep -Fq "'GateStudy.MaskProof.class_mask' " audit
 grep -Fq "'GateStudy.NetworkProof.accepts' " audit
 grep -Fq "'GateStudy.EdgeProof.recognize' " audit
 grep -Fq "'GateStudy.NumberedProof.recognizes' " audit

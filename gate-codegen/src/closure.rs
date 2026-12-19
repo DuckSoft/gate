@@ -120,3 +120,16 @@ pub fn literal_edges(prefix: bool, trailing_slash: bool) -> (Edge, Option<Edge>)
         (true, false) => (Edge::End, Some(Edge::Bytes(bit(b'/')))),
     }
 }
+
+/// Restrict a byte or Unicode class to the route DFA's ASCII alphabet.
+pub fn class_mask(contains: impl Fn(u8) -> bool) -> u128 {
+    let mut mask = 0;
+    let mut b = 0;
+    while b < 128 {
+        if contains(b) {
+            mask |= bit(b);
+        }
+        b += 1;
+    }
+    mask
+}

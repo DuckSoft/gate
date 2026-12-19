@@ -270,6 +270,11 @@ a match exists. Capture order still comes from the ordered program.
 Deriving the layouts and rewrite witnesses from the Rust builders is
 a separate obligation.
 
+[MaskProof](MaskProof.lean) proves the extracted Rust class loop sets
+exactly the ASCII bits accepted by its membership callback. Interpreting
+the Unicode or byte ranges supplied by regex-syntax is the caller's
+obligation.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive
