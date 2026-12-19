@@ -848,6 +848,16 @@ routine, executing the recovered assignments on the original register
 bank gives the specified transfer. The surrounding tuple delimiters
 and the choice to omit an empty assignment are modeled in `statement`.
 
+[ByteText](ByteText.lean) reads the escaped byte literal and checks the
+repeated chunk size and address mask. All 256 byte values are covered
+by kernel reduction. The encoder models Rust's `ascii::escape_default`.
+[DispatchText](DispatchText.lean) reads operation IDs and numbered exits.
+[PackedText](PackedText.lean) composes these with the class map reader.
+For 128 classes and well-formed exit values, it recovers the entire
+table function and leaves an arbitrary suffix untouched. The surrounding
+Rust template and its connection to the packed data still require a
+production linkage proof.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
