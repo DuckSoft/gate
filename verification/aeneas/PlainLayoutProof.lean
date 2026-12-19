@@ -56,7 +56,7 @@ structure Compiled (p : Plan) (v : View S (Option U32)) (rows : Slice S) (a : Pr
   native : ∀ (q : Usize) r, rows.val[q.val]? = some r → p.table q = false →
     ∀ b, Path.graphic b →
       let block := a.block q.val
-      (NativeProof.fill b.toNat block.fallback block.arms).1 = jump p (v.edge r (column 0 b)).1
+      (NativeProof.choose b.toNat block.fallback block.arms).1 = jump p (v.edge r (column 0 b)).1
   flag : a.tag = tag a.data.length
   limit : a.data.length ≤ 4 * 1024 * 1024
   inside : ∀ q, p.table q = true → p.offset q < a.data.length
@@ -83,7 +83,7 @@ def layout {p : Plan} (c : Compiled p v rows a) : Layout v rows a := by
       | false =>
         refine ⟨jump p t,?_,?_⟩
         · simp only [location,mode,Bool.false_eq_true,ite_false,next,
-            NativeProof.disjoint _ _ _ (a.block q.val).apart,c.native q r read mode b hb]
+            c.native q r read mode b hb]
           rfl
         · change denotes p t (jump p t)
           cases ht : p.table t <;> cases he : p.terminal t <;> simp [denotes,jump,location,ht,he]

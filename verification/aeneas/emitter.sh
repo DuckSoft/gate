@@ -73,7 +73,7 @@ done
 for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
-    ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
+    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
@@ -170,7 +170,10 @@ done
 for name in roundtrip read_cell suffix table_selection; do
   grep -Fq "'GateStudy.PackedProof.$name' " audit
 done
-for name in disjoint mixed selection; do
+for name in push Grouped.correct Grouped.choose_correct; do
+  grep -Fq "'GateStudy.GroupProof.$name' " audit
+done
+for name in disjoint Mixed.choice mixed selection; do
   grep -Fq "'GateStudy.NativeProof.$name' " audit
 done
 for name in pack unpack roundtrip; do

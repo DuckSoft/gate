@@ -458,9 +458,13 @@ when the loop stops early. Local obligations cover the class lookup,
 the stored edge and program, EOF rows and closure of the table region.
 
 [`NativeProof.selection`](NativeProof.lean) joins the two backends. For
-disjoint arms, filling slots in order gives the same result as taking
-the first matching emitted range. The range expansion uses the extracted
-Rust grouping loop. The path proof covers entry into a packed suffix at
+both the plain and tagged alphabets, [GroupProof](GroupProof.lean)
+models collecting bytes by destination or by destination and command ID.
+One group becomes the fallback. The choice of fallback and the order of
+the remaining groups do not affect the result. Distinct keys give
+disjoint byte sets, so filling slots in order agrees with taking the first
+matching emitted range. [ArmsProof](ArmsProof.lean) uses the extracted
+Rust range loop to recover those bytes. The path proof covers entry into a packed suffix at
 any byte, including immediately before EOF.
 
 [`CellsProof`](CellsProof.lean) extracts the [bit-field operations](../../gate-codegen/src/tagged/emit/table/cells.rs)
