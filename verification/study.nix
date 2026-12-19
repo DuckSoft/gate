@@ -9,7 +9,7 @@ let
     "TDFA.Ordered" "TDFA.Language" "TDFA.Recognize" "TDFA.Search" "TDFA.Symbolic" "TDFA.Bank" "TDFA.Selection"
     "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing" "TDFA.Stack" "TDFA.Inspect" "TDFA.Layout"
   ] else [
-    "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Predicate"
+    "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Metadata" "Contract.Predicate"
   ];
   audit = if tagged then ./TDFA/Audit.lean else ./Contract/Audit.lean;
 in

@@ -1,7 +1,9 @@
+import Contract.Metadata
 import Contract.Predicate
 import Contract.Budget
 open GateStudy.Contract
 
+#print axioms Metadata.decode_render
 #print axioms resolve_total
 #print axioms lower_total
 #print axioms provider_name

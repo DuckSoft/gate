@@ -155,6 +155,13 @@ successful build. For each host, the builder must supply the following.
 - The access index and action for each route, and the provider and schema
   for each native policy, in the original declaration order.
 
+[Metadata.decode_render](Metadata.lean) proves that reading the generated
+indices gives the specified bindings for every valid input. It includes
+inherited access, public routes, external policies interleaved with native
+ones, and provider schema lookup. The remaining table obligation concerns
+the ordered lists emitted by Nix and read from the program. It does not
+assume the result of resolving any request.
+
 The conclusion quantifies over all paths and contexts. It includes
 the selector even when access is denied, as well as the final decision
 on raw input. No example configuration or expected decision is supplied.

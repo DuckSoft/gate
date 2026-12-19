@@ -482,12 +482,14 @@ layout, assigning the IDs and rendering the Rust text remain open.
 
 [`DecisionProof.compiler`](DecisionProof.lean) brings plain and tagged
 hosts under one execution contract. The decoder reads a selector,
-route bindings and predicates from a program. It has no access to the
+raw metadata tables and predicates from a program. It has no access to the
 configuration. A missing observation propagates as failure. In particular,
 a predicate failure cannot satisfy the theorem by returning denial.
 The theorem derives the selector and whole request clauses of
 [`Correct`](../Contract/Compiler.lean) from the local builder obligations,
-binding correspondence and the Rust policy backend contract. Proving the
+table correspondence and the Rust policy backend contract.
+[Metadata.decode_render](../Contract/Metadata.lean) derives all route and
+policy bindings from the table contents, checking lengths and indices. Proving the
 remaining `lowering` premise for the production generator is still required.
 
 ## Replay the generator proofs

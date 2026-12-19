@@ -46,7 +46,7 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Stack TDFA/Inspect TDFA/Layout \
-    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Predicate; do
+    Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
@@ -182,6 +182,7 @@ done
 for name in partition constant reuse Shared.same; do
   grep -Fq "'GateStudy.ReuseProof.$name' " audit
 done
+grep -Fq "'GateStudy.Contract.Metadata.decode_render' " audit
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then
   exit 1
 fi

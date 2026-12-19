@@ -1,3 +1,4 @@
+import Contract.Metadata
 import PlainEmitProof
 
 open GateStudy.Spec GateStudy.Spec.IAP GateStudy.Contract
@@ -28,13 +29,7 @@ theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
   | plain build => exact PlainEmitProof.selection build valid
   | tagged build reduce layout => exact NativeProof.selection build reduce layout _ valid
 
-inductive Kind where
-  | external
-  | oidc (provider : Nat) (schema : Schema)
-
-structure Bindings (n m : Nat) (α : Type) where
-  routes : Fin n → Access m × α
-  policies : Fin m → Kind
+open GateStudy.Contract.Metadata
 
 abbrev PredicateFn := Nat → Nat → Policy.Snapshot → Option Bool
 
@@ -64,12 +59,6 @@ def request (a : Selector) (b : Bindings n m α) (f : PredicateFn) (ctx : Contex
     let (access,action) := b.routes i
     let d ← check f ctx b access
     return if d = .allowed then .permit i action spans else .refused i d
-
-def erase (site : Site n m α) (provider : Fin m → Nat) : Bindings n m α where
-  routes i := ((site.routes i).access,(site.routes i).action)
-  policies k := match site.policies k with
-    | .forwardAuth => .external
-    | .oidc b => .oidc (provider k) b.client.schema
 
 variable {f : PredicateFn} {arms : List Native.Arm}
 
@@ -112,9 +101,12 @@ theorem dispatch_correct {site : Site n m α} {a : Selector}
 structure Decoder (α Program : Type) where
   predicate : Program → PredicateFn
   selector : Program → Nat → Option Selector
-  bindings : Program → Nat → (n m : Nat) → Option (Bindings n m α)
+  tables : Program → Option (Metadata.Tables α)
 
 variable {Program Config : Type} {d : Input α} {read : ReadPattern}
+
+def Decoder.bindings (r : Decoder α Program) (p : Program) (j n m : Nat) :=
+  (r.tables p).bind fun t => Metadata.decode t j n m
 
 def execution (r : Decoder α Program) : Execution α Program where
   predicate := r.predicate
@@ -128,9 +120,8 @@ def execution (r : Decoder α Program) : Execution α Program where
     snapshot, route result or access decision occurs in the premises. -/
 def Linked (r : Decoder α Program) (wf : NixValid d) (ok : PatternsDefined read d)
     (program : Program) : Prop :=
+  r.tables program = some (Metadata.render d) ∧
   ∀ j : HostId d, let site := meaning wf ok j
-    r.bindings program j.val (routeCount d j) d.policies.length =
-      some (erase site (provider wf)) ∧
     ∃ a, r.selector program j.val = some a ∧ Built site.rules a
 
 theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined read d}
@@ -138,7 +129,11 @@ theorem correct {r : Decoder α Program} {wf : NixValid d} {ok : PatternsDefined
     (policy : PredicateCorrect (execution r) wf program) : Correct (execution r) wf ok program := by
   refine ⟨policy,?_⟩
   intro j
-  obtain ⟨bindings,a,entry,built⟩ := link j
+  obtain ⟨a,entry,built⟩ := link.2 j
+  have bindings : r.bindings program j.val (routeCount d j) d.policies.length =
+      some (erase (meaning wf ok j) (provider wf)) := by
+    rw [Decoder.bindings,link.1,Option.bind_some]
+    exact Metadata.decode_render wf ok j
   constructor
   · intro p valid
     simp only [execution,entry,Option.bind_some]
@@ -165,6 +160,7 @@ theorem compiler (project : Config → Input α) (read : ReadPattern)
   exact ⟨ok,correct link
     (EmitterProof.iap_correct project env (execution r) backend config files program accepted)⟩
 
+#print axioms GateStudy.Contract.Metadata.decode_render
 #print axioms selection
 #print axioms access
 #print axioms dispatch_correct
