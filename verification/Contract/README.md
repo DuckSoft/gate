@@ -115,6 +115,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`represents`](../TDFA/Materialize.lean) | Local tracker equations, the underlying DFA winner and well-paired group slots suffice to derive the materialized graph's route and capture result. |
 | [`old_correct`](../aeneas/SlotsProof.lean) | The extracted Rust generator reads each pending thread and saved match from its assigned range of registers on every representable layout. |
 | [`minimized`, `projected` and `request`](../aeneas/DfaProof.lean) | Given the local subset row layout, successful Rust map checks preserve the specified winner through minimization and tagged projection. The minimized result composes with implicit captures and IAP. |
+| [`Reduces.preserves` and `request`](../aeneas/ReductionProof.lean) | Compose checked projections and control quotients with materialization, sparse move lowering and IAP. The result covers every canonical path under the local layout and builder obligations. |
 | [`Build.select` and `request`](../aeneas/TaggedProof.lean) | Local subset and tracker obligations plus successful map checks yield the decoded materialized selection and IAP decision on every canonical path, before register optimization. |
 | [`selection` and `request`](../aeneas/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 

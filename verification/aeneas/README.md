@@ -251,6 +251,23 @@ The model retains the input graph's transitions and EOF actions. The proof
 covers the loop's calls to the tuple writer. The writer itself, control
 flow, physical register bounds and integer encoding still need refinement.
 
+### Composing register optimizations
+
+[`ReductionProof.Reduces.preserves`](ReductionProof.lean) lifts the Rust
+checks to whole machines. Each projection uses successful edge checks
+and the renamed EOF operands, starting with related zero banks. For a
+control quotient, both layouts must refer to the same program pool and
+expose register counts, winners and ordered finish operands to the Rust
+check. The proof interprets the common program trace to show equality
+of every endpoint. Skipping an optional pass also preserves the result.
+
+`ReductionProof.request` combines those steps with the materialized
+graph, the extracted sparse move generator and the IAP module. It covers
+any finite sequence of the checked passes. The postcondition concerns
+the execution of the assignments passed to the writer. The builder must
+still establish the local layouts and connect those assignments to the
+source emitted by both backends.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
