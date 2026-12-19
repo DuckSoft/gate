@@ -508,8 +508,18 @@ from a miss. The proof requires local output and edge correspondence for
 each represented location. [`PlainLayoutProof`](PlainLayoutProof.lean)
 derives that correspondence from stored cells, correct grouping of native
 keys and terminal self-loops. It bounds addresses and tagged destinations
-under the 4,194,304-cell and 4,096-route limits. Constructing the
-layout, assigning the IDs and rendering the Rust text remain open.
+under the 4,194,304-cell and 4,096-route limits.
+
+[PlainArrayProof](PlainArrayProof.lean) derives the cell reads used by
+this layout proof from the two flattened arrays. A byte's class comes
+from its column of destinations across all table rows. The representative
+has the same destination on every such row. Each row is followed by
+its EOF word. Both the byte lookup and EOF lookup are in bounds, including
+the last row. [ColumnsProof](ColumnsProof.lean) derives coverage and the
+128-column bound by scanning the alphabet in order. Existing class IDs stay
+stable when new keys arrive. Connecting these map operations to Rust,
+placement of native blocks and
+printing of the final Rust text still need a production correspondence.
 
 [`DecisionProof.compiler`](DecisionProof.lean) brings plain and tagged
 hosts under one execution contract. The decoder reads a selector,

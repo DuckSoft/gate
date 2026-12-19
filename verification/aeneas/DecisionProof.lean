@@ -1,5 +1,5 @@
 import Contract.Metadata
-import PlainEmitProof
+import PlainArrayProof
 
 open GateStudy.Spec GateStudy.Spec.IAP GateStudy.Contract
 namespace GateStudy.DecisionProof
@@ -17,7 +17,8 @@ def Selector.run (p : Path.Bytes) (n : Nat) : Selector → Option (Routing.Selec
     (NativeProof.run a code.entry (fun _ => 0) 0 p).bind (TDFA.decode n p.length)
 
 inductive Built (rules : Routing.Rules n) : Selector → Prop where
-  | plain {a} (build : PlainEmitProof.Build rules a) : Built rules (.plain a)
+  | plain {a} (build : PlainEmitProof.Build rules a)
+      (emission : PlainArrayProof.Emission build.plan build.locations a) : Built rules (.plain a)
   | tagged {L : Type} {code : HandoffProof.Code L} {t : PackedProof.Table}
       {a : NativeProof.Mixed code t} {g h : TDFA.Machine}
       (build : TaggedProof.Build rules g) (reduce : ReductionProof.Reduces g h)
@@ -26,7 +27,8 @@ inductive Built (rules : Routing.Rules n) : Selector → Prop where
 theorem selection {a : Selector} (build : Built rules a) {p : Path.Bytes}
     (valid : Path.Canonical p) : a.run p n = some (Routing.select rules p) := by
   cases build with
-  | plain build => exact PlainEmitProof.selection build valid
+  | plain build emission =>
+    exact PlainEmitProof.selection build (PlainLayoutProof.layout emission.compiled) valid
   | tagged build reduce layout => exact NativeProof.selection build reduce layout _ valid
 
 open GateStudy.Contract.Metadata

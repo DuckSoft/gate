@@ -74,7 +74,7 @@ for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof Sim
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -97,6 +97,12 @@ for name in check_sound all_paths canonical; do
 done
 for name in finish_iff step_eq accepts; do
   grep -Fq "'GateStudy.BasisProof.$name' " audit
+done
+for name in stable has count unique; do
+  grep -Fq "'GateStudy.ColumnsProof.$name' " audit
+done
+for name in represented ArrayData.inside ArrayData.eof ArrayData.stored Emission.compiled; do
+  grep -Fq "'GateStudy.PlainArrayProof.$name' " audit
 done
 for name in covers indices ordered; do
   grep -Fq "'GateStudy.RankProof.$name' " audit
