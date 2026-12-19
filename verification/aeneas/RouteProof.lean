@@ -68,8 +68,9 @@ def choose (input : Boundary rules) (h : Path.Canonical p) (initial : TDFA.Bank)
   let out ← priority.winner member input.rows (input.marks q)
   Result.ok (TDFA.Ordered.decideWinner rules initial p (out.map (fun i => i.val)))
 
-theorem selection (input : Boundary rules) (h : Path.Canonical p) (initial : TDFA.Bank) :
-    choose input h initial = .ok (some (Routing.select rules p)) := by
+theorem scan_winner (input : Boundary rules) (h : Path.Canonical p) :
+    ∃ out, priority.winner member input.rows (input.marks (state input.table (columns p h))) =
+      .ok out ∧ out.map (fun i => i.val) = (Routing.winner rules p).map Fin.val := by
   let path := columns p h
   let q := state input.table path
   obtain ⟨start,run⟩ := walk input.init input.cell path
@@ -81,6 +82,11 @@ theorem selection (input : Boundary rules) (h : Path.Canonical p) (initial : TDF
     (input.raw p h) (by intro i; rw [visible_iff,finish]) input.rows input.ids input.layout
     input.original input.ordered input.covers input.indices
   unfold q path at scan
+  exact ⟨out,scan,win⟩
+
+theorem selection (input : Boundary rules) (h : Path.Canonical p) (initial : TDFA.Bank) :
+    choose input h initial = .ok (some (Routing.select rules p)) := by
+  obtain ⟨out,scan,win⟩ := scan_winner input h
   simp only [choose,scan,bind_ok,TDFA.Ordered.decide_correct rules initial p _ win]
 
 variable {α Config Program : Type} {project : Config → Input α}

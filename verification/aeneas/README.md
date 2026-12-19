@@ -185,6 +185,21 @@ path fits the plain and tagged windows and round-trips through the column
 offset. The row accessors and shared program pool are the interface to the
 caller.
 
+### Winners after minimization
+
+[`DfaProof.minimized`](DfaProof.lean) links the subset table to the
+minimized DFA. The local `Layout` ties each source row to its interned
+state ID, outgoing destinations and extracted EOF scan. From this layout
+and a successful production map check, every canonical path through the
+minimized graph returns the specified winner. A failed lookup and a
+successful lookup with no matching route remain distinct.
+
+`projected` transfers that result back through the tagged graph's
+winner-only projection. It proves the offset from graphic columns 0–93
+to plain columns 33–126. `request` combines the minimized winner with
+the implicit capture semantics and the IAP token program emitted for the
+same input. The winner-only comparison cannot establish capture offsets.
+
 ### Changes of register layout
 
 When removing dead cells or sharing equal cells, the old and new programs

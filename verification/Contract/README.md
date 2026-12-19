@@ -114,6 +114,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`compile_correct`](../TDFA/Bank.lean) | For every numbered regex program, requested endpoint vector and path, the implicit symbolic TDFA returns the same projected capture bank as the independent backtracking search. |
 | [`represents`](../TDFA/Materialize.lean) | Local tracker equations, the underlying DFA winner and well-paired group slots suffice to derive the materialized graph's route and capture result. |
 | [`old_correct`](../aeneas/SlotsProof.lean) | The extracted Rust generator reads each pending thread and saved match from its assigned range of registers on every representable layout. |
+| [`minimized`, `projected` and `request`](../aeneas/DfaProof.lean) | Given the local subset row layout, successful Rust map checks preserve the specified winner through minimization and tagged projection. The minimized result composes with implicit captures and IAP. |
 | [`selection` and `request`](../aeneas/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 
 The [Rust generator](../../gate-codegen/src/policy/emitter.rs) takes
