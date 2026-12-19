@@ -835,6 +835,19 @@ table correspondence and the Rust policy backend contract.
 policy bindings from the table contents, checking lengths and indices. Proving the
 remaining `lowering` premise for the production generator is still required.
 
+## Reading tagged selectors
+
+[OperandProof](OperandProof.lean) reads source operands and complete
+capture results. It proves recovery from the extracted finish writer
+for paired endpoints and empty misses. The boundary operand is `i`
+on a transfer and `path.len()+1` in an answer.
+[AssignProof](AssignProof.lean) parses both sides of a destructuring
+assignment. It uses the left-hand side to determine the arity of the
+right-hand side. For every successful call of the extracted lowering
+routine, executing the recovered assignments on the original register
+bank gives the specified transfer. The surrounding tuple delimiters
+and the choice to omit an empty assignment are modeled in `statement`.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.
