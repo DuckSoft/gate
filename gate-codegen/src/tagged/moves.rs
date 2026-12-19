@@ -2,6 +2,7 @@
 //! Both native branches and packed-table programs use this traversal.
 
 pub mod graph;
+pub mod native;
 pub mod render;
 pub mod seed;
 

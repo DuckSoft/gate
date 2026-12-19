@@ -904,6 +904,11 @@ callback contracts identify successful reads of the program pool
 and capture plans. The frontend now supplies the check trace and
 the maximum row width instead of assuming a valid optimized graph.
 
+[FrameProof](FrameProof.lean) proves the literal syntax emitted by
+the extracted tagged native writer. The return and byte-test cases
+compose the existing pair printer with the branch template. The
+surrounding traversal must still be linked to these calls.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

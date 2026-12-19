@@ -2,6 +2,7 @@
 //! offset + 1 for a present one. After consuming a byte, i already encodes
 //! its starting boundary. An EOF operand always uses the full path length.
 mod table;
+use super::moves::native::{write, TaggedFragment::*};
 use super::{moves::render, Edge, Finish, Graph, Result, Source, FIRST, WIDTH};
 use crate::{
     emit::SOURCE_LIMIT,
@@ -77,22 +78,15 @@ impl Native<'_> {
                 limit: SOURCE_LIMIT,
             });
         }
-        let result = answer(&graph.rows[loc.base].finish);
+        let result = &graph.rows[loc.base].finish;
         if graph.terminal(loc.base) {
-            writeln!(src, "return {result};").unwrap();
+            write(src, Return(result));
             return Ok(());
         }
         // A self-edge returns to this byte decision after its transfer.
         // Keep it local, even when the transfer changes the captures.
         let loops = loc.next.contains(&i);
-        if loops {
-            src.push_str("loop {\n");
-        }
-        writeln!(
-            src,
-            "let Some(&b)=path.get(i) else {{return {result}}}; i+=1; match b {{"
-        )
-        .unwrap();
+        write(src, Test(loops, result));
         let mut groups = BTreeMap::<Edge, Vec<usize>>::new();
         for b in 0..WIDTH {
             groups
@@ -113,30 +107,30 @@ impl Native<'_> {
         }
         for (e, keys) in groups.into_iter().chain([(fallback, vec![])]) {
             if keys.is_empty() {
-                src.push('_');
+                write(src, Default);
             } else {
                 crate::selectors::ranges::lower(src, &keys);
+                write(src, Arm);
             }
-            src.push_str("=>{\n");
             parallel(src, &graph.ops[e.op]);
             let target = &self.locs[e.to];
             if e.to == i {
-                src.push_str("continue;\n");
+                write(src, Again);
             } else if target.table {
-                writeln!(src, "return table(path,i,{},&mut r);", self.ids[e.to]).unwrap();
+                write(src, Delegate(self.ids[e.to]));
             } else if graph.terminal(target.base) {
-                writeln!(src, "return {};", answer(&graph.rows[target.base].finish)).unwrap();
+                write(src, Return(&graph.rows[target.base].finish));
             } else if self.shared[e.to] || depth >= 12 {
                 self.pending.insert(e.to);
-                writeln!(src, "state={}; continue '_dispatch;", e.to).unwrap();
+                write(src, Jump(e.to));
             } else {
                 self.block(src, e.to, depth + 1)?;
             }
-            src.push_str("}\n");
+            write(src, Close);
         }
-        src.push_str("}\n");
+        write(src, Close);
         if loops {
-            src.push_str("}\n");
+            write(src, Close);
         }
         Ok(())
     }
@@ -148,12 +142,12 @@ pub(super) fn render(graph: &Graph, hints: &[&str]) -> Result<String> {
     let mut src = String::new();
     let ids = table::emit(graph, &locs, bank, &mut src)?;
     let base = src.len();
-    writeln!(src, "let mut r=[0usize;{bank}];").unwrap();
+    write(&mut src, Bank(bank));
     if locs[0].table {
-        write!(src, "table(path,0,{},&mut r)", ids[0]).unwrap();
+        write(&mut src, Direct(ids[0]));
         return Ok(src);
     }
-    src.push_str("let mut state=0usize; let mut i=0usize;\n'_dispatch: loop {match state {\n");
+    write(&mut src, Start);
     let mut shared = vec![false; locs.len()];
     let mut seen = vec![false; locs.len()];
     shared[0] = true;
@@ -177,12 +171,12 @@ pub(super) fn render(graph: &Graph, hints: &[&str]) -> Result<String> {
     let mut emitted = BTreeSet::new();
     while let Some(i) = native.pending.pop_first() {
         if emitted.insert(i) {
-            writeln!(src, "{i}=>{{").unwrap();
+            write(&mut src, Label(i));
             native.block(&mut src, i, 0)?;
-            src.push_str("}\n");
+            write(&mut src, Close);
         }
     }
-    src.push_str("_=>unreachable!(),}}");
+    write(&mut src, End);
     if src.len() - base > SOURCE_LIMIT {
         return Err(Error::NativeTooLarge {
             states: locs.iter().filter(|l| !l.table).count(),
