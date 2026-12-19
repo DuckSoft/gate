@@ -206,3 +206,53 @@ fn choose<'a>(
         best.or(identity)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negotiate_supported_representations() {
+        let variants = [
+            Variant("identity", 100, ""),
+            Variant("br", 10, ""),
+            Variant("gzip", 20, ""),
+        ];
+        for (header, range, result) in [
+            ("", false, Some("identity")),
+            ("GZIP, br", false, Some("br")),
+            ("gzip;q=0.9, br;q=0.05", false, Some("gzip")),
+            ("identity;q=1, br;q=0.999", false, Some("identity")),
+            ("br;q=0, *;q=1", false, Some("gzip")),
+            ("*;q=0, identity;q=0.1", false, Some("identity")),
+            ("*;q=0", false, None),
+            ("zstd, identity;q=0", false, None),
+            ("gzip;q=1.01, br;q=0.0001", false, Some("identity")),
+            ("br", true, Some("identity")),
+            ("br, identity;q=0", true, Some("br")),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::ACCEPT_ENCODING, header.parse().unwrap());
+            assert_eq!(
+                choose(&variants, &headers, range).map(|v| v.0),
+                result,
+                "{header}"
+            );
+        }
+        let mut headers = HeaderMap::new();
+        assert_eq!(choose(&variants, &headers, false).unwrap().0, "identity");
+        headers.append(header::ACCEPT_ENCODING, "gzip;q=0.4".parse().unwrap());
+        headers.append(header::ACCEPT_ENCODING, "br;q=0.8".parse().unwrap());
+        assert_eq!(choose(&variants, &headers, false).unwrap().0, "br");
+    }
+
+    #[test]
+    fn validate_the_selected_representation() {
+        let tag = br#""abc""#;
+        assert!(matches_validator(br#""a,b", "abc""#, tag, true));
+        assert!(matches_validator(br#"W/"abc""#, tag, false));
+        assert!(!matches_validator(br#"W/"abc""#, tag, true));
+        assert!(!matches_validator(br#""def""#, tag, false));
+        assert!(matches_validator(b"*", tag, true));
+    }
+}
