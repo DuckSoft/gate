@@ -26,6 +26,7 @@ pub struct Gateway {
     listener: &'static Listener,
     hosts: Arc<ListenerHosts>,
     auth: Option<Arc<Auth>>,
+    listener_id: usize,
     balancers: Vec<Balancer>,
 }
 
@@ -67,6 +68,7 @@ struct ForwardedIdentity {
 
 #[derive(Default)]
 pub struct Context {
+    metrics: crate::metrics::Observation,
     host: Option<HostId>,
     route: Option<RouteId>,
     pool: Option<PoolId>,
@@ -80,6 +82,14 @@ pub struct Context {
     body: u64,
     protected: bool,
     ws: bool,
+}
+impl Drop for Context {
+    fn drop(&mut self) {
+        if crate::metrics::ENABLED {
+            self.metrics.outcome = crate::metrics::Outcome::Cancelled;
+            self.metrics.finish(self.host, self.route, self.pool, 0);
+        }
+    }
 }
 impl Context {
     fn route(&self) -> Option<&'static Route> {
@@ -189,6 +199,7 @@ impl Gateway {
             listener,
             hosts,
             auth,
+            listener_id: crate::metrics::listener_id(listener),
             balancers: SITE
                 .pools
                 .iter()
@@ -326,7 +337,8 @@ impl ProxyHttp for Gateway {
     fn new_ctx(&self) -> Context {
         Context::default()
     }
-    async fn early_request_filter(&self, s: &mut Session, _: &mut Context) -> Result<()> {
+    async fn early_request_filter(&self, s: &mut Session, ctx: &mut Context) -> Result<()> {
+        ctx.metrics.begin(self.listener_id);
         // Apply before any local response. Pingora carries the limit to the
         // next request on this socket, independently of the active response.
         let limit = self.listener.http1_idle_seconds;
@@ -345,13 +357,16 @@ impl ProxyHttp for Gateway {
         )
     }
     async fn logging(&self, session: &mut Session, _: Option<&pingora::Error>, ctx: &mut Context) {
-        if !SITE.access_log {
-            return;
-        }
         let status = session
             .response_written()
             .map(|h| h.status.as_u16())
             .unwrap_or(0);
+        if crate::metrics::ENABLED {
+            ctx.metrics.finish(ctx.host, ctx.route, ctx.pool, status);
+        }
+        if !SITE.access_log {
+            return;
+        }
         log::info!(target: "gate::access", "{} status={status}", self.request_summary(session,ctx));
     }
     async fn request_filter(&self, s: &mut Session, ctx: &mut Context) -> Result<bool> {
@@ -376,6 +391,7 @@ impl ProxyHttp for Gateway {
         Ok(())
     }
     async fn upstream_peer(&self, _: &mut Session, ctx: &mut Context) -> Result<Box<HttpPeer>> {
+        ctx.metrics.outcome = crate::metrics::Outcome::Resolution;
         let index = ctx.pool.ok_or_else(invalid)?.0;
         let u = &SITE.pools[index];
         let endpoint = ctx
@@ -409,7 +425,21 @@ impl ProxyHttp for Gateway {
         peer.options.idle_timeout = Some(Duration::from_secs(u.keepalive));
         peer.options.read_timeout = Some(u.timeout(ctx.ws));
         peer.options.write_timeout = Some(u.timeout(ctx.ws));
+        ctx.metrics.connecting();
         Ok(Box::new(peer))
+    }
+    async fn connected_to_upstream(
+        &self,
+        _: &mut Session,
+        reused: bool,
+        _: &HttpPeer,
+        _: std::os::fd::RawFd,
+        _: Option<&pingora::protocols::Digest>,
+        ctx: &mut Context,
+    ) -> Result<()> {
+        ctx.metrics.connected(ctx.pool, reused);
+        ctx.metrics.outcome = crate::metrics::Outcome::Transport;
+        Ok(())
     }
     fn fail_to_connect(
         &self,
@@ -418,6 +448,7 @@ impl ProxyHttp for Gateway {
         ctx: &mut Context,
         mut e: Box<pingora::Error>,
     ) -> Box<pingora::Error> {
+        ctx.metrics.connected(ctx.pool, false);
         let more = ctx.addresses.as_ref().is_some_and(|a| !a.is_empty());
         e.set_retry(
             more && matches!(
@@ -545,6 +576,7 @@ impl ProxyHttp for Gateway {
         h: &mut ResponseHeader,
         ctx: &mut Context,
     ) -> Result<()> {
+        ctx.metrics.outcome = crate::metrics::Outcome::Response;
         advertise(s, h)?;
         let cookies: Vec<_> = h
             .headers

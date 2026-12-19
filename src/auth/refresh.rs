@@ -7,6 +7,7 @@ use super::{
     session::{Key, Lookup, Session},
     verify, Auth, Failure, Identity, Snapshot,
 };
+use crate::metrics::{renewal, Renewal};
 use crate::model::{Host, Provider};
 use anyhow::{bail, Context, Result};
 use openidconnect::{Nonce, NonceVerifier, OAuth2TokenResponse, RefreshToken};
@@ -72,6 +73,9 @@ impl Auth {
         };
         tokio::spawn(async move {
             let result = flight.auth.refresh(p, key).await;
+            if result.is_err() {
+                renewal(p, Renewal::Error);
+            }
             drop(flight);
             if result.is_ok() {
                 let _ = tx.send(());
@@ -101,6 +105,7 @@ impl Auth {
         )
         .await
         .unwrap_or(Err(Failure::Unavailable));
+        let mut outcome = Renewal::Success;
         match response {
             Ok((claims, expires)) => {
                 session.identity.claims = claims;
@@ -108,6 +113,7 @@ impl Auth {
             }
             Err(Failure::Rejected) => return self.end_session(p, key).await,
             Err(Failure::Unavailable) => {
+                outcome = Renewal::Unavailable;
                 log::warn!(target: "gate::auth", "provider={} stage=renewal outcome=unavailable", p.name);
                 session.refresh_at = Some(now() + 3);
             }
@@ -129,12 +135,15 @@ impl Auth {
             self.end_session(p, key).await?;
             return Err(e);
         }
+        renewal(p, outcome);
         Ok(())
     }
 
     async fn end_session(&self, p: &Provider, key: Key) -> Result<()> {
         log::info!(target: "gate::auth", "provider={} stage=renewal outcome=rejected", p.name);
-        self.storage(move |db| db.logout(&key.id)).await
+        self.storage(move |db| db.logout(&key.id)).await?;
+        renewal(p, Renewal::Rejected);
+        Ok(())
     }
 
     async fn exchange(

@@ -1,6 +1,7 @@
 mod auth;
 mod device;
 mod ingress;
+mod metrics;
 mod model;
 mod plain;
 mod proxy;
@@ -42,6 +43,7 @@ fn main() -> Result<()> {
                         } => {
                             format!("redirect {status} {origin}{target}")
                         }
+                        Action::Metrics(_) => "metrics".into(),
                         Action::File(file) => format!("file {}", file.root),
                         Action::Return(status) => format!("return {status}"),
                     };

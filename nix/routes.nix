@@ -1,5 +1,5 @@
 {
-  lib, cfg, opt, req, sub, flag, text, list, optionalText, rule, allowedPolicy,
+  lib, cfg, opt, req, sub, flag, text, list, optionalText, rule, allowedPolicy, metrics,
 }:
 let
   inherit (lib) types;
@@ -105,6 +105,7 @@ let
             r.returnStatus
             r.redirect
             r.file
+            (r.metrics or null)
           ]
         )) == 1
         && (r.proxyTo == null || builtins.hasAttr r.proxyTo cfg.upstreams)
@@ -141,16 +142,20 @@ let
 in
 {
   inherit access validPath redirectOrigin;
-  location = common // {
+  renderMetrics = metrics.render;
+  location = { config, ... }: { options = common // {
+    metrics = metrics.option;
     match =
-      opt
+      (opt
         (types.enum [
           "prefix"
           "exact"
         ])
-        "prefix"
-        "Match a literal location exactly or as a path segment prefix.";
-  };
+        (if config.metrics != null then "exact" else "prefix")
+        "Match a literal location exactly or as a path segment prefix.") // {
+          defaultText = lib.literalExpression ''"exact" for metrics, "prefix" otherwise'';
+        };
+  }; };
   pattern = common // {
     regex = req types.str "Rust regular expression matched against the normalized path. Anchor it with ^ to match from the start.";
   };
@@ -160,7 +165,7 @@ in
     in
     lib.concatLists (lib.mapAttrsToList (key: r:
       let path = "${base}.locations.${lib.showOption [ key ]}";
-      in [ (rule (validPath key) "${path} invalid path") ] ++ check host path false r
+      in [ (rule (validPath key) "${path} invalid path") ] ++ check host path false r ++ metrics.checks host path r
     ) host.locations)
     ++ lib.concatLists (lib.imap0 (i: r:
       check host "${base}.patterns[${toString i}]" true r

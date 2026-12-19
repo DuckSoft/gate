@@ -11,6 +11,7 @@ pkgs.testers.runNixOSTest {
     systemd.services.gate.serviceConfig.LimitNOFILE = 128;
     services.gate = {
       enable = true;
+      defaults.metrics.granularity.requests = "host";
       defaults.listener.http1IdleTimeout = "2s";
       listeners.test = {
         addresses = [ "127.0.0.1" ];
@@ -47,6 +48,13 @@ pkgs.testers.runNixOSTest {
         access = "public";
         # Neither /ap nor /ap/... needs a corresponding literal location.
         routing.tablePrefixes = [ "/docs/special" "/ap" "/docs" ];
+        locations."/metrics".metrics = { };
+        locations."/detail".metrics.inheritDefaults = false;
+        locations."/subset".metrics = {
+          virtualHosts = [ "words.test" ];
+          granularity.requests = "global";
+          include = [ "requests" ];
+        };
         locations."/".proxyTo = "app";
         locations."/burst".proxyTo = "burst";
         locations."/active".proxyTo = "long";
@@ -132,6 +140,24 @@ pkgs.testers.runNixOSTest {
     assert edge.succeed(base + "/caf%c3%a9/unavailable -o /dev/null -w '%{http_code}'") == "503"
     assert edge.succeed(base + "/health -o /dev/null -w '%{http_code}'") == "204"
     assert edge.succeed("curl -s http://127.0.0.1:8099/ -o /dev/null -w '%{http_code}'") == "421"
+    with subtest("metrics projections share counters and restrict hosts before aggregation"):
+        detail = edge.succeed(base + "/detail")
+        def health_count(text):
+            return int(next(line.split()[-1] for line in text.splitlines()
+                            if 'route="exact:/health",status_class="2xx"}' in line))
+        edge.succeed(base + "/health")
+        assert health_count(edge.succeed(base + "/detail")) == health_count(detail) + 1
+        metrics = edge.succeed(base + "/metrics")
+        assert "route=" not in metrics and "gate_upstream_requests_total" in metrics
+        assert 'gate_request_duration_seconds_count{listener="test",host="edge.test"}' in metrics
+        assert 'gate_upstream_requests_total{pool="app",outcome="response"}' in metrics
+        assert edge.succeed(base + "/metrics -o /dev/null -w '%{http_code}' -X POST") == "405"
+        assert edge.succeed(base + "/metrics/") == "from backend"
+        assert edge.succeed(base + "/subset").count("gate_requests_total{") == 6
+        edge.succeed("curl -sS --resolve words.test:8099:127.0.0.1 http://words.test:8099/caf%C3%A9")
+        subset = edge.succeed(base + "/subset")
+        assert 'gate_requests_total{status_class="4xx"} 1' in subset, subset
+        assert "edge.test" not in subset and "gate_upstream" not in subset and "duration" not in subset
     for path, expected in [
         ("/docs", "410"), ("/docs/pages/item", "418"), ("/docs/pages", "410"),
         ("/docs/pages/raw/item", "410"), ("/docs-extra", "404"),

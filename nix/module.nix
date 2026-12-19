@@ -22,8 +22,9 @@ let
     (lib.filter (h: h.tls.useACMEHost != null) hosts);
   tailscaleCertDirectory = name: "/var/lib/gate-tailscale/${name}";
   allowedPolicy = p: p == "public" || builtins.hasAttr p cfg.accessPolicies;
+  metrics = import ./metrics.nix { inherit lib cfg listeners gateLib; };
   routes = import ./routes.nix {
-    inherit lib cfg rule allowedPolicy;
+    inherit lib cfg rule allowedPolicy metrics;
     inherit (gateLib) opt req sub flag text list optionalText;
   };
 
@@ -110,6 +111,7 @@ in
 
   options.services.gate = {
     enable = lib.mkEnableOption "Gate compiled reverse proxy";
+    defaults.metrics = metrics.defaults;
     accessLog = opt types.bool true
       "Log one access record per request. Disable to reduce journal traffic on busy sites. Operational warnings and errors remain enabled.";
     supplementaryGroups = list "Extra groups for the Gate service, for example to reach an upstream Unix socket.";

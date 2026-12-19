@@ -191,6 +191,7 @@ in {
       listeners = [ "edge" "tcp" ];
       publicOrigin = "https://app.test:9443";
       access = "staff";
+      locations."/metrics" = { access = "public"; metrics = { }; };
       tls.files = {
         fullchainFile = "/run/fixture/server.pem";
         keyFile = "/run/fixture/server.key";

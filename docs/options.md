@@ -182,6 +182,58 @@ string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 "1m"
 ```
 
+## services\.gate\.defaults\.metrics\.granularity\.latency
+
+Group request duration histograms by global, listener, host or route\.
+
+*Type:*
+one of “global”, “listener”, “host”, “route”
+
+*Default:*
+
+```nix
+"host"
+```
+
+## services\.gate\.defaults\.metrics\.granularity\.requests
+
+Group completed requests by global, listener, host or route, retaining the status class\.
+
+*Type:*
+one of “global”, “listener”, “host”, “route”
+
+*Default:*
+
+```nix
+"route"
+```
+
+## services\.gate\.defaults\.metrics\.include
+
+Metric families to expose\. Null selects all applicable families\. A host filter permits only requests, latency and certificates\.
+
+*Type:*
+null or (list of (one of “requests”, “latency”, “certificates”, “upstreams”, “authentication”, “devices”, “http3”))
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.defaults\.metrics\.virtualHosts
+
+Canonical host names to include before aggregation\. Null includes all hosts and permits process-wide metrics\.
+
+*Type:*
+null or (list of non-empty string)
+
+*Default:*
+
+```nix
+null
+```
+
 ## services\.gate\.defaults\.upstream\.connectTimeout
 
 Timeout for address resolution and for each backend connection attempt\. Use a positive duration such as 30s, 5m, 1h or 1d\.
@@ -1059,7 +1111,7 @@ one of “prefix”, “exact”
 *Default:*
 
 ```nix
-"prefix"
+"exact" for metrics, "prefix" otherwise
 ```
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.maxBodyBytes
@@ -1073,6 +1125,97 @@ unsigned integer, meaning >=0
 
 ```nix
 0
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics
+
+Serve a Prometheus text view on this exact path\. An empty set enables the default view\. Omit to disable\.
+
+*Type:*
+null or (submodule)
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics\.allowAnonymousRemote
+
+Explicitly allow public metrics on non-loopback listeners\. A view can expose other hosts\. This permission is local to this location\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics\.granularity\.latency
+
+Group request duration histograms by global, listener, host or route\.
+
+*Type:*
+one of “global”, “listener”, “host”, “route”
+
+*Default:*
+
+```nix
+services.gate.defaults.metrics.granularity.latency
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics\.granularity\.requests
+
+Group completed requests by global, listener, host or route, retaining the status class\.
+
+*Type:*
+one of “global”, “listener”, “host”, “route”
+
+*Default:*
+
+```nix
+services.gate.defaults.metrics.granularity.requests
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics\.include
+
+Metric families to expose\. Null selects all applicable families\. A host filter permits only requests, latency and certificates\.
+
+*Type:*
+null or (list of (one of “requests”, “latency”, “certificates”, “upstreams”, “authentication”, “devices”, “http3”))
+
+*Default:*
+
+```nix
+services.gate.defaults.metrics.include
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics\.inheritDefaults
+
+Inherit defaults\.metrics\. Set false to start with Gate’s built-in defaults\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+true
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.metrics\.virtualHosts
+
+Canonical host names to include before aggregation\. Null includes all hosts and permits process-wide metrics\.
+
+*Type:*
+null or (list of non-empty string)
+
+*Default:*
+
+```nix
+services.gate.defaults.metrics.virtualHosts
 ```
 
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.originPolicy

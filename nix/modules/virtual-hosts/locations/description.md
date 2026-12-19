@@ -6,3 +6,32 @@ Use an exact path for a single resource and a prefix for a subtree.
 prefix skips `/apiary`. An exact `/healthz` skips `/healthz/`.
 Choose one [route action](/gate/reference/virtual-hosts/actions/) per
 location. See [Routing](/gate/reference/virtual-hosts/routing/) for precedence.
+
+## Prometheus metrics
+
+On the example's loopback host, scrape `http://localhost:8080/metrics`.
+The empty set selects the inherited view and defaults to an exact match.
+No separate exporter process, port or global enable switch is needed.
+Gate records each event once across views, even with access logging off.
+Use GET for Prometheus text format 0.0.4 or HEAD to check availability.
+
+A default view includes **every host**. Serve it on a dedicated loopback
+listener or protect it with an access policy. Exposing a public view on
+any other address requires `metrics.allowAnonymousRemote = true` there.
+A wildcard bound to a device still counts as remote.
+
+- `include` selects from `requests`, `latency`, `certificates`, `upstreams`,
+  `authentication`, `devices` and `http3`. Null includes all applicable families.
+- `virtualHosts` selects canonical names before aggregation. With this
+  filter only requests, latency and certificates are available. Shared
+  upstream and policy data cannot be attributed to a single site.
+- `granularity.requests` and `granularity.latency` control the dimensions.
+  Choose `global`, `listener`, `host` or `route` in increasing detail. A host
+  includes its listener. A route includes both. Requests retain the status
+  class. Route labels identify configured literals and regex positions.
+- `inheritDefaults = false` skips [shared defaults](/gate/reference/defaults/).
+  The built-in view groups request counts by route and latency by host.
+
+For requests per second by host, query
+`sum by (host) (rate(gate_requests_total[5m]))`. Request durations include
+streaming and upgrades. Counters reset when Gate restarts.

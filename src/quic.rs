@@ -73,7 +73,13 @@ impl Endpoints {
         // Unexpected termination of any endpoint retires the entire binding.
         let mut accepting = futures_util::stream::FuturesUnordered::new();
         for ep in &self.0 {
-            accepting.push(accept_endpoint(ep, app, &plan.hosts, &shutdown));
+            accepting.push(accept_endpoint(
+                ep,
+                app,
+                &plan.hosts,
+                &shutdown,
+                crate::metrics::listener_id(plan.listener),
+            ));
         }
         futures_util::StreamExt::next(&mut accepting).await;
     }
@@ -92,6 +98,7 @@ async fn accept_endpoint(
     app: &Arc<HttpProxy<Gateway>>,
     hosts: &Arc<ListenerHosts>,
     shutdown: &ShutdownWatch,
+    listener: usize,
 ) {
     let mut connections = JoinSet::new();
     let Ok(local) = ep.local_addr() else { return };
@@ -104,7 +111,7 @@ async fn accept_endpoint(
                 let hosts = hosts.clone();
                 let shutdown = shutdown.clone();
                 connections.spawn(async move {
-                    serve(incoming.await?, local, app, hosts, shutdown).await
+                    serve(incoming.await?, local, app, hosts, shutdown,listener).await
                 });
             }
         }
@@ -117,6 +124,7 @@ async fn serve(
     app: Arc<HttpProxy<Gateway>>,
     hosts: Arc<ListenerHosts>,
     shutdown: ShutdownWatch,
+    listener: usize,
 ) -> Result<()> {
     let sni = conn
         .handshake_data()
@@ -124,7 +132,7 @@ async fn serve(
         .and_then(|data| data.server_name)
         .context("missing SNI")?;
     let host = hosts.find(&sni).context("unrecognized SNI")?;
-    let state = Arc::new(transport::StreamState::default());
+    let state = Arc::new(transport::StreamState::new(listener));
     let mut h3 = timeout(
         IDLE,
         h3::server::builder()
@@ -168,6 +176,7 @@ async fn serve(
     // Only Gate's tasks determine completion: h3 may still hold stale IDs.
     timeout(DRAIN_LIMIT, async {
         h3.shutdown(1).await?;
+        crate::metrics::quic(listener, true);
         while let Some(result) = streams.join_next().await {
             completed(result);
         }

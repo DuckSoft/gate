@@ -6,7 +6,7 @@ pub type Text = &'static str;
 /// A route's position in its host's `routes`. Compiled selectors return it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteId(pub u32);
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostId(pub usize);
 #[derive(Debug, Clone, Copy)]
 pub struct PoolId(pub usize);
@@ -121,8 +121,30 @@ impl ProxyPath {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Off,
+    Global,
+    Listener,
+    Host,
+    Route,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct View {
+    pub hosts: &'static [HostId],
+    pub requests: Level,
+    pub latency: Level,
+    pub certificates: bool,
+    pub upstreams: bool,
+    pub authentication: bool,
+    pub devices: bool,
+    pub http3: bool,
+}
+
 #[derive(Debug)]
 pub enum Action {
+    Metrics(View),
     Proxy {
         pool: PoolId,
         path: ProxyPath,
