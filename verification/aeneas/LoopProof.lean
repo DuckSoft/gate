@@ -55,22 +55,5 @@ theorem parsed (h : Calls s blocks out) : Consumed entries s blocks out := by
 
 def closing := " }\nplain(path).map(|id| (id,Spans::new(&[])))"
 
-def parseLoop (t : Option Table) (xs : List Char) : Option Source := do
-  let rest ← eat openLoop xs
-  let (blocks,tail) ← entries rest.length rest
-  if tail = closing.toList then some ⟨t,blocks,.jump 0⟩ else none
-
-theorem recover {next} (start : Writes s .Start next) (calls : Calls next blocks out)
-    (t : Option Table) :
-    ∃ text : String, out = s ++ text ∧ text.toList.head? = some 'l' ∧
-      parseLoop t (text.toList ++ closing.toList) = some ⟨t,blocks,.jump 0⟩ := by
-  obtain ⟨body,eq,parse⟩ := parsed calls
-  refine ⟨openLoop ++ body,?_,?_,?_⟩
-  · rw [eq,output start (by simp),String.append_assoc]; rfl
-  · rw [String.toList_append]; rfl
-  · have size : body.length ≤ (body.toList ++ closing.toList).length := by rw [List.length_append]; exact Nat.le_add_right _ _
-    simp only [parseLoop,String.toList_append,List.append_assoc,eat_ok,Option.bind_eq_bind,
-      Option.bind_some,parse _ size,↓reduceIte]
-
 end GateStudy.LoopProof
-#print axioms GateStudy.LoopProof.recover
+#print axioms GateStudy.LoopProof.parsed

@@ -938,6 +938,11 @@ the plan grammar used by the module backend. The frontend supplies
 the emitted calls. No external predicate chooses which templates count
 as syntactically closed.
 
+The body readers consume exactly one host function body. `BodyText.framed`
+proves that the same selector is recovered for every following suffix,
+including subsequent functions and the static selector array. The readers
+use the syntax of the generated loops and tables to find the boundary.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

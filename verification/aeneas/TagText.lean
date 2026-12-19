@@ -51,17 +51,17 @@ theorem labels_ok {blocks text} (h : Labels blocks text) : Parses entries blocks
         until_ok beginProgram _ _ (by decide),Option.bind_eq_bind,Option.bind_some,
         parsed printed n (by omega),eat_ok,ih n (by omega),pure]
 
-def readEntry (t : Option PackedProof.Table) (size : Nat) (xs : List Char) : Option Program := do
+def readEntry (t : Option PackedProof.Table) (size : Nat) (xs : List Char) : Option (Program × List Char) := do
   if xs.head? = some 't' then
     let rest ← eat direct xs
     let (addr,tail) ← untilText ",&mut r)" rest
-    if tail.isEmpty then return ⟨t,size,[],.table addr⟩ else none
+    return (⟨t,size,[],.table addr⟩,tail)
   else
     let rest ← eat dispatch xs
     let (blocks,tail) ← entries rest.length rest
-    if tail.isEmpty then return ⟨t,size,blocks,.jump 0⟩ else none
+    return (⟨t,size,blocks,.jump 0⟩,tail)
 
-def readBank (t : Option PackedText.Parts) (xs : List Char) : Option Program := do
+def readBank (t : Option PackedText.Parts) (xs : List Char) : Option (Program × List Char) := do
   let rest ← eat bank xs
   let (size,rest) ← untilText bankEnd rest
   match t with
@@ -69,13 +69,16 @@ def readBank (t : Option PackedText.Parts) (xs : List Char) : Option Program := 
   | some parts =>
     if parts.bank = size then readEntry (some (PackedText.install parts)) size rest else none
 
-def parse (text : String) : Option Program := do
-  if text.toList.head? = some 's' then
-    let (parts,rest) ← PackedText.read text.toList
+def readFrom : Reader Program := fun xs => do
+  if xs.head? = some 's' then
+    let (parts,rest) ← PackedText.read xs
     readBank (some parts) rest
-  else readBank none text.toList
+  else readBank none xs
 
-def read (text : String) : Option Selector := (parse text).map Selector.captured
+def read (text : String) : Option Selector :=
+  match readFrom text.toList with
+  | some (p,[]) => some (.captured p)
+  | _ => none
 
 inductive Entry (t : Option PackedProof.Table) (size : Nat) : Program → String → Prop where
   | table (addr : Nat) :
@@ -93,39 +96,45 @@ inductive Output : Program → String → Prop where
 
 variable {t : Option PackedProof.Table} {size : Nat} {program : Program} {text : String}
 
-theorem entry_ok (h : Entry t size program text) : readEntry t size text.toList = some program := by
+theorem entry_ok (h : Entry t size program text) (tail : List Char) :
+    readEntry t size (text.toList ++ tail) = some (program,tail) := by
   cases h with
   | table addr =>
     have hd (xs : List Char) : (direct.toList ++ xs).head? = some 't' := rfl
-    have num : untilText ",&mut r)" ((toString addr).toList ++ ",&mut r)".toList) =
-        some (addr,[]) := by simpa only [List.append_nil] using until_ok ",&mut r)" addr [] (by decide)
     simp only [readEntry,String.toList_append,List.append_assoc,hd,↓reduceIte,
-      eat_ok,Option.bind_eq_bind,Option.bind_some,num,List.isEmpty_nil,pure]
+      eat_ok,Option.bind_eq_bind,Option.bind_some,until_ok ",&mut r)" _ _ (by decide),pure]
   | @native blocks text labels =>
     have hd (xs : List Char) : (dispatch.toList ++ xs).head? ≠ some 't' := by
       change some 'l' ≠ some 't'
       decide
-    have parsed : entries text.toList.length text.toList = some (blocks,[]) := by
-      simpa using labels_ok labels text.toList.length (by exact Nat.le_refl _) []
-    simp only [readEntry,String.toList_append,hd,↓reduceIte,eat_ok,
-      Option.bind_eq_bind,Option.bind_some,parsed,List.isEmpty_nil,pure]
+    have len : text.length ≤ (text.toList ++ tail).length :=
+      by rw [List.length_append]; exact Nat.le_add_right _ _
+    simp only [readEntry,String.toList_append,List.append_assoc,hd,↓reduceIte,eat_ok,
+      Option.bind_eq_bind,Option.bind_some,labels_ok labels _ len,pure]
 
-theorem roundtrip (h : Output program text) : read text = some (.captured program) := by
+theorem rest (h : Output program text) (tail : List Char) :
+    readFrom (text.toList ++ tail) = some (program,tail) := by
   cases h with
   | native entry =>
     have hd (xs : List Char) : (bank.toList ++ xs).head? ≠ some 's' := by
       change some 'l' ≠ some 's'
       decide
-    simp only [read,parse,String.toList_append,List.append_assoc,hd,↓reduceIte,readBank,
+    simp only [readFrom,String.toList_append,List.append_assoc,hd,↓reduceIte,readBank,
       eat_ok,Option.bind_eq_bind,Option.bind_some,until_ok bankEnd _ _ (by decide),
-      entry_ok entry,Option.map_some]
+      entry_ok entry]
   | packed parts length valid entry =>
     have hd (xs : List Char) : ((PackedText.source parts).toList ++ xs).head? = some 's' := by
       simp only [PackedText.source,ByteText.source,ByteText.literal,String.toList_append,List.append_assoc]
       rfl
-    simp only [read,parse,String.toList_append,List.append_assoc,hd,↓reduceIte,
+    simp only [readFrom,String.toList_append,List.append_assoc,hd,↓reduceIte,
       PackedText.roundtrip parts length valid,Option.bind_eq_bind,Option.bind_some,readBank,
-      eat_ok,until_ok bankEnd _ _ (by decide),entry_ok entry,Option.map_some]
+      eat_ok,until_ok bankEnd _ _ (by decide),entry_ok entry]
+
+theorem roundtrip (h : Output program text) : read text = some (.captured program) := by
+  have eq := rest h []
+  simp only [List.append_nil] at eq
+  simp [read,eq]
 
 end GateStudy.TagText
+#print axioms GateStudy.TagText.rest
 #print axioms GateStudy.TagText.roundtrip
