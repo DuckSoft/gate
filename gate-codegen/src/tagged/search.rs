@@ -155,13 +155,10 @@ impl Tracker {
                         continue;
                     };
                     let first = ts.matches_byte(range.start);
-                    for b in range.start + 1..range.end {
+                    super::interval::dense(range, |b| -> Result<bool> {
                         budget.spend(1)?;
-                        if ts.matches_byte(b) != first {
-                            range.end = b;
-                            break;
-                        }
-                    }
+                        Ok(ts.matches_byte(b) == first)
+                    })?;
                     consume(first);
                 }
             }

@@ -32,7 +32,7 @@ extract pruning dominator keep summarize retain
 extract ranges lower
 extract cells pack unpack
 extract live propagate
-extract interval restrict route_end
+extract interval restrict route_end dense
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
     ./*.lean; then
   echo 'Incomplete translation of an emitter' >&2
@@ -56,7 +56,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
 done
 for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof \
     ClosureProof PruningProof ActivityProof SubsetProof TableProof RangeProof RouteProof DfaProof \
-    PlainProof IntervalProof ReuseProof LiveProof LiveSetProof LiveTrackProof TaggedProof \
+    PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof NativeProof CellsProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof DecisionProof; do
   cp "$root/verification/aeneas/$module.lean" .
@@ -150,7 +150,10 @@ done
 for name in restrict sparse route_end; do
   grep -Fq "'GateStudy.IntervalProof.$name' " audit
 done
-for name in constant reuse Shared.same; do
+for name in longest abort; do
+  grep -Fq "'GateStudy.DenseProof.$name' " audit
+done
+for name in partition constant reuse Shared.same; do
   grep -Fq "'GateStudy.ReuseProof.$name' " audit
 done
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then

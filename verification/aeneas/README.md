@@ -243,7 +243,14 @@ anchoring flag still need a correspondence proof.
 [`IntervalProof`](IntervalProof.lean) extracts the [interval operations](../../gate-codegen/src/tagged/interval.rs).
 Given the first candidate transition ending at or after the current byte,
 the shortened window is nonempty and agrees on that transition or gap.
-The final scan also stops before any change of the plain DFA successor.
+For a sorted disjoint sparse list, the prefix rejected by the partition
+and the suffix after the candidate cannot affect the narrowed window.
+[DenseProof](DenseProof.lean) proves that the extracted dense scan
+returns the longest initial run of equal successors when its comparisons
+succeed. A returned error comes from an in-bounds comparison and leaves
+the window unchanged. A run cannot cross a byte-test boundary at which
+the successor changes. The final scan also stops before any change of
+the plain DFA successor.
 [`ReuseProof`](ReuseProof.lean) combines these facts with the
 [stack inspection theorem](../TDFA/Inspect.lean). It suffices to cover
 the byte tests actually visited by the representative, including tests
@@ -251,8 +258,9 @@ whose consuming successor was already seen. A test wholly outside the
 window cannot change its answer. For a candidate test the extracted
 restriction must cover the final window. The resulting agreement extends
 to the entire frontier, including the winning capture history. The
-sparse partition search, dense transition lookup and coverage of every
-visited instruction are separate obligations.
+standard library partition contract, agreement of the dense comparison
+with the NFA lookup, and coverage of every visited instruction by these
+tests remain separate obligations.
 
 This covers the materialized graph before register optimizations. The
 connection to the final emitted Rust selectors remains open.

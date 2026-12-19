@@ -20,6 +20,27 @@ fn shared_byte_runs_stop_at_gaps_and_route_changes() {
 }
 
 #[test]
+fn dense_scan_charges_through_the_first_change_and_propagates_errors() {
+    let mut bytes = 33..127;
+    let mut budget = Budget::new();
+    interval::dense(&mut bytes, |b| -> Result<bool> {
+        budget.spend(1)?;
+        Ok(b != 38)
+    })
+    .unwrap();
+    assert_eq!(bytes, 33..38);
+    assert_eq!(budget.work, WORK - 5);
+
+    budget.work = 1;
+    assert!(interval::dense(&mut bytes, |_| budget.spend(1).map(|()| true)).is_err());
+    assert_eq!(bytes, 33..38);
+    assert_eq!(budget.work, 0);
+    let mut singleton = 254..255;
+    interval::dense::<()>(&mut singleton, |_| unreachable!()).unwrap();
+    assert_eq!(singleton, 254..255);
+}
+
+#[test]
 fn live_winners_survive_cycles_and_duplicate_predecessors() {
     let pred = vec![vec![1, 2, 2], vec![0], vec![1], vec![3]];
     let mut sets = vec![vec![]; pred.len()];

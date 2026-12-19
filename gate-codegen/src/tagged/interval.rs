@@ -21,3 +21,19 @@ pub fn route_end(bytes: &Range<u8>, next: &[usize]) -> usize {
     }
     end
 }
+
+/// Keep the longest run whose dense transition equals the first one.
+pub fn dense<E>(
+    bytes: &mut Range<u8>,
+    mut same: impl FnMut(u8) -> Result<bool, E>,
+) -> Result<(), E> {
+    let mut byte = bytes.start + 1;
+    while byte < bytes.end {
+        if !same(byte)? {
+            bytes.end = byte;
+            break;
+        }
+        byte += 1;
+    }
+    Ok(())
+}

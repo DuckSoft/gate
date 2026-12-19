@@ -1,4 +1,4 @@
-import IntervalProof
+import DenseProof
 import TDFA.Inspect
 
 open Aeneas Aeneas.Std GateStudy.Spec GateStudy.TDFA GateStudy.TDFA.Ordered
@@ -18,6 +18,16 @@ inductive Tested (final : Window) (lo hi : UInt8) : Prop where
       (run : interval.restrict a lower upper = .ok (answer,b))
       (retained : Narrows b final)
 
+  | dense {S E : Type} (test : core.ops.function.FnMut S U8 (core.result.Result Bool E))
+      (state : S) (a b : Window) (room : a.start.val < a.end.val)
+      (target : Nat → Option Nat)
+      (spec : ∀ s i y t, test.call_mut s i = .ok (.Ok y,t) →
+        (y = true ↔ target i.val = target a.start.val))
+      (run : interval.dense test a state = .ok (.Ok (),b))
+      (retained : Narrows b final)
+      (leftChange : 0 < lo.toNat → target (lo.toNat - 1) ≠ target lo.toNat)
+      (rightChange : hi.toNat < 255 → target hi.toNat ≠ target (hi.toNat + 1))
+
 theorem constant {final : Window} {lo hi a b : UInt8} (test : Tested final lo hi)
     (first : Covers final a.toNat) (second : Covers final b.toNat) :
     (lo ≤ a ∧ a ≤ hi) ↔ (lo ≤ b ∧ b ≤ hi) := by
@@ -34,6 +44,62 @@ theorem constant {final : Window} {lo hi a b : UInt8} (test : Tested final lo hi
     obtain ⟨hb,eb⟩ := same b.toNat (by unfold Covers; omega)
     rw [← left,← right,← ea,← eb]
     simp [ha,hb]
+
+  | dense test state x y room target spec run retained leftChange rightChange =>
+    obtain ⟨⟨start,_,_⟩,uniform,_⟩ :=
+      DenseProof.longest test (fun i => target i = target x.start.val) spec x y state room rfl run
+    obtain ⟨left,_,bound⟩ := retained
+    have h : ∀ j, Covers final j → j < 256 →
+        ((lo.toNat ≤ x.start.val ∧ x.start.val ≤ hi.toNat) ↔
+         (lo.toNat ≤ j ∧ j ≤ hi.toNat)) := by
+      intro j hj lt
+      unfold Covers at hj
+      rw [left,start] at hj
+      have const : ∀ k, x.start.val ≤ k → k ≤ j → target k = target x.start.val := by
+        intro k hk endk
+        apply uniform
+        unfold Covers
+        rw [start]
+        omega
+      constructor
+      · rintro ⟨l,r⟩
+        refine ⟨by omega,?_⟩
+        by_contra! over
+        exact rightChange (by omega) ((const _ r (by omega)).trans
+          (const (hi.toNat + 1) (by omega) (by omega)).symm)
+      · rintro ⟨l,r⟩
+        refine ⟨?_,by omega⟩
+        by_contra! under
+        exact leftChange (by omega) ((const (lo.toNat - 1) (by omega) (by omega)).trans
+          (const _ (by omega) l).symm)
+    exact (h _ first a.toNat_lt).symm.trans (h _ second b.toNat_lt)
+
+/-- After partitioning a sorted, disjoint transition list the first
+    remaining range is the only one that needs a call to restrict. -/
+theorem partition {a b final : Window} {lo hi : U8} {hit : Bool}
+    (before after : List (UInt8 × UInt8))
+    (past : ∀ p ∈ before, p.2.toNat < a.start.val)
+    (future : ∀ p ∈ after, hi.val < p.1.toNat)
+    (ordered : lo.val ≤ hi.val) (eligible : a.start.val ≤ hi.val)
+    (room : a.start.val < a.end.val)
+    (run : interval.restrict a lo hi = .ok (hit,b)) (retained : Narrows b final) :
+    ∀ p ∈ before ++ (UInt8.ofNat lo.val,UInt8.ofNat hi.val)::after, Tested final p.1 p.2 := by
+  intro p mem
+  have first := retained.1
+  have h := sparse ordered room eligible run
+  rw [h.1.1] at first
+  simp only [List.mem_append,List.mem_cons] at mem
+  rcases mem with early | rfl | late
+  · exact .before (first.symm ▸ past p early)
+  · exact .candidate a b lo hi hit (by simp) (by simp)
+      ordered eligible room run retained
+  · have high := future p late
+    have stop := retained.2.2
+    have short : b.end.val ≤ hi.val + 1 := by
+      by_contra! no
+      have bad := (h.2 (hi.val + 1) (by unfold Covers; rw [h.1.1]; omega)).1
+      omega
+    exact .after (by omega)
 
 /-- A single representative search suffices for every byte that the
     Rust route scan ultimately fills. The control trace is needed only
@@ -79,6 +145,7 @@ theorem Shared.same {r : Regex.Program} {w : Nat} {slots : Fin w → Nat}
   | range a room next last run pos visited b left right =>
     exact (reuse r slots anchored start f a room next last run first pos visited b left right).2
 
+#print axioms partition
 #print axioms constant
 #print axioms reuse
 #print axioms Shared.same
