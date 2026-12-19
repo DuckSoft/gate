@@ -47,6 +47,41 @@ theorem CloseRun.exact_image {input output : Nodes Usize}
   funext x
   exact propext (((closure_correct c.seeds c.fresh c.run).2 x).trans single_origin)
 
+/-- The key uses one extracted test per distinct byte mask in the graph.
+    Any order works as long as the same order is used for every byte. -/
+def key (tests : List U128) (bit : U128) :=
+  tests.map fun mask => closure.accepts_byte mask bit
+
+def covers (g : Graph) (tests : List U128) : Prop :=
+  ∀ row ∈ g.val, ∀ mask dst, (closure.Edge.Bytes mask, dst) ∈ row.val → mask ∈ tests
+
+theorem class_move {tests : List U128} {bit rep : U128}
+    (all : covers g tests) (same : key tests rep = key tests bit) :
+    move g rep = move g bit := by
+  have equal : ∀ row ∈ g.val, hits rep row.val = hits bit row.val := by
+    intro row hrow
+    unfold hits
+    congr 1
+    apply List.filter_congr
+    rintro ⟨edge,dst⟩ h
+    cases edge with
+    | Bytes mask =>
+      have test := List.map_inj_left.mp same mask (all row hrow mask dst h)
+      simp [closure.accepts_byte,lift] at test
+      apply Bool.eq_iff_iff.mpr
+      simpa [accepts] using (Bool.eq_iff_iff.mp test)
+    | _ => rfl
+  have edge : ByteEdge g rep = ByteEdge g bit := by
+    funext x y
+    apply propext
+    constructor
+    · rintro ⟨row,cell,hit⟩
+      exact ⟨row,cell,equal row (List.mem_of_getElem? cell) ▸ hit⟩
+    · rintro ⟨row,cell,hit⟩
+      exact ⟨row,cell,(equal row (List.mem_of_getElem? cell)).symm ▸ hit⟩
+  funext x y
+  simp only [move,edge]
+
 structure MoveRun (g : Graph) (bit : U128) (input output : Nodes Usize) where
   epoch : U32
   before : GateStudy.ClosureProof.Marks
@@ -56,7 +91,11 @@ structure MoveRun (g : Graph) (bit : U128) (input output : Nodes Usize) where
   queue : Queue
   fresh : ∀ x : Usize, before.val[x.val]? ≠ some epoch
   read : nodes active.val = input
-  scan : closure.targets g active bit = .ok dst
+  tests : List U128
+  rep : U128
+  complete : covers g tests
+  same : key tests rep = key tests bit
+  scan : closure.targets g active rep = .ok dst
   run : closure.closure g before epoch dst.deref false false = .ok (queue,after)
   write : nodes queue.val = output
 
@@ -64,7 +103,8 @@ theorem MoveRun.exact_image {bit : U128} {input output : Nodes Usize}
     (c : MoveRun g bit input output) : output = image (move g bit) input := by
   refine c.write.symm.trans (Eq.trans ?_ (congrArg (image (move g bit)) c.read))
   funext x
-  exact propext ((transition_correct c.active bit c.dst c.fresh c.scan c.run).2 x)
+  rw [← class_move c.complete c.same]
+  exact propext ((transition_correct c.active c.rep c.dst c.fresh c.scan c.run).2 x)
 
 def exclusion (view : View Usize) (u : Usize) := view.marker u ∨ view.pending u
 
@@ -188,6 +228,7 @@ theorem reachable {bits : List U128} {retained : Nodes Usize}
     rw [c.exact_image] at flags ⊢
     exact .next ih _ (closed e bit nz) s cut flags picked
 
+#print axioms class_move
 #print axioms reachable
 #print axioms eof
 #print axioms CloseRun.exact_image

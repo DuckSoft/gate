@@ -65,8 +65,8 @@ protocol validation are outside this model.
 [`RouteProof.request`](RouteProof.lean) uses the extracted byte scan,
 worklist, pruning decisions, priority scan, the [implicit tagged machine](../TDFA/Bank.lean) and the IAP
 program emitted for the same input. Its `Boundary` premise includes per-rule
-recognition, local graph invariants, node layout and a run of the extracted
-kernels on the retained subsets. The theorem determines the winning rule, captures and decision.
+recognition, local graph invariants, node layout and the local
+construction of each row of one path-independent subset table. The theorem determines the winning rule, captures and decision.
 It leaves the connection to `selectors.rs` open.
 
 ### Priority and exclusions
@@ -114,11 +114,25 @@ Exclusions start at the beginning and have no end assertions. Any
 exclusion marker reachable at EOF was therefore already reachable before
 the final closure. Main expressions can still become eligible at EOF.
 
-The proof uses local edge constraints, the node layout and the Rust
-activity summaries. It assumes the caller passes the correct sorted sets,
-selects the right byte masks and supplies fresh epochs. Proving that the
-builder establishes these facts and that the interned rows implement
-these runs remains open.
+### Byte classes and the finite table
+
+`class_move` proves that two bytes with equal keys induce the same
+transition on every subset. Each key tests the byte against every distinct
+mask using [the same Rust function](../../gate-codegen/src/closure.rs)
+as the destination scan. This requires the list of tests to cover the
+graph. It allows any representative with the same key.
+
+[`walk`](TableProof.lean) derives the retained execution for every path
+from the initial subset and the local construction of each table cell.
+The state key includes a start flag. Even a transition back to the same
+set of nodes after reading one byte must clear that flag. The input to
+`RouteProof.selection` is one table for the host. Canonical paths consist
+of graphic ASCII bytes, so their indices fit the 128 columns.
+
+The builder still owes the local edge constraints, node layout, activity
+summaries, mask coverage, fresh epochs and the correspondence of sorted
+sets and interned IDs with those local calls. No per-path run or expected
+winner is an input to the theorem.
 
 ### Pruning before subset interning
 

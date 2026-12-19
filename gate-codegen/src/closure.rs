@@ -67,7 +67,7 @@ fn consume(row: &[(Edge, usize)], bit: u128, dst: &mut Vec<usize>) {
     while j < row.len() {
         let (edge, to) = row[j];
         if let Edge::Bytes(mask) = edge {
-            if mask & bit != 0 {
+            if accepts_byte(mask, bit) {
                 dst.push(to);
             }
         }
@@ -85,4 +85,9 @@ pub fn targets(edges: &[Vec<(Edge, usize)>], active: &[usize], bit: u128) -> Vec
         i += 1;
     }
     dst
+}
+
+/// A component of the byte-class key. Equal keys allow sharing a transition.
+pub fn accepts_byte(mask: u128, bit: u128) -> bool {
+    mask & bit != 0
 }

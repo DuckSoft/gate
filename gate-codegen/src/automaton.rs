@@ -1,6 +1,6 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
-use super::closure::{closure, targets, Edge};
+use super::closure::{accepts_byte, closure, targets, Edge};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, keep, Activity};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
@@ -344,7 +344,7 @@ impl Nfa {
                     .entry(
                         tests
                             .iter()
-                            .map(|m| m & bit(b as u8) != 0)
+                            .map(|m| accepts_byte(*m, bit(b as u8)))
                             .collect::<Vec<_>>(),
                     )
                     .or_insert(b)

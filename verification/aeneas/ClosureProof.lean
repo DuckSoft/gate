@@ -251,7 +251,7 @@ private theorem consume (row : Slice Arc) (bit : U128)
     · rw [app]
     · rw [app]
     · rename_i mask
-      simp [lift] at app
+      simp [closure.accepts_byte,lift] at app
       split at app
       · rename_i zero
         simp at app

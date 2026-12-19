@@ -48,7 +48,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof SubsetProof RangeProof RouteProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof SubsetProof TableProof RangeProof RouteProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -71,7 +71,8 @@ for name in scan_correct winner_correct; do
 done
 grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
 grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
-for name in reachable eof CloseRun.exact_image; do
+grep -Fq "'GateStudy.TableProof.walk' " audit
+for name in class_move reachable eof CloseRun.exact_image; do
   grep -Fq "'GateStudy.SubsetProof.$name' " audit
 done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
