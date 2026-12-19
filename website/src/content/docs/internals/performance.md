@@ -34,7 +34,7 @@ $256$):
   (`Host::callback`): $O(\log H)$ binary search over compiled static slices.
 - Native OIDC authorization: $O(1)$ local `redb` read + in-memory `touches`
   update (no network call to the IdP except on-demand renewal), plus short-circuit
-  Rust closure evaluation for `allow`.
+  Rust evaluation of the compiled `allow`.
 - Forward authentication: one live HTTP `GET` per request (no caching).
 
 ## Demonstrated measurements
@@ -43,7 +43,7 @@ $256$):
 
 Gate includes a reproducible single-guest NixOS VM benchmark
 (`bash tests/benchmark.sh`) running `h2load -c 8 -m 4 -t 2` over HTTP/2 on a
-4-vCPU guest with 10% warm-up and 3 measured rounds across 5 fixed-work
+4-vCPU guest with 10% warm-up and 3 measured rounds across 6 fixed-work
 workloads:
 
 | Workload | Requests | Path / Action | What it demonstrates |
@@ -51,6 +51,7 @@ workloads:
 | `local` | 40,000 | `204` local response | Baseline HTTP/2 + TLS + routing overhead |
 | `capture` | 40,000 | `302` regex capture redirect (`^/move/([a-z]+)$`) | Single-pass TDFA capture + redirect rendering |
 | `proxy` | 2,000 | `200` proxied 128 KiB body with `stripPrefix` | Upstream HTTP proxying throughput and memory |
+| `login` | 2,000 | `200` OIDC login only | Local session without group or claim tests |
 | `iap` | 2,000 | `200` OIDC group policy | Local session + predicate evaluation with **zero** issuer calls |
 | `claims` | 2,000 | `200` mixed ID token + UserInfo claim rule | Multi-claim predicate evaluation with **zero** issuer calls |
 

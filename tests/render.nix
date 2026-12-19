@@ -416,6 +416,9 @@ let
   service = fixture.systemd.services.gate.serviceConfig;
   test = pkgs.writeText "render-test.rs" ''
     #[allow(dead_code)]
+    #[path = "${../gate-codegen/src/policy/input.rs}"]
+    mod policy_input;
+    #[allow(dead_code)]
     #[path = "${../src/model.rs}"]
     mod model;
     #[path = "${generated}"]
@@ -485,7 +488,8 @@ let
         assert_eq!(routes[3].path, r"^/a/(\d+)$");
         assert!(matches!(routes[3].action, Action::Redirect { origin: "", target: "/one/$1", .. }));
         assert!(matches!(routes[4].action, Action::Redirect { origin: "https://docs.test:8443", target: "{path}", .. }));
-        assert!(matches!(site.policies[0].backend, AuthBackend::Oidc { provider, allow } if site.providers[provider.0].name == "external" && allow("", &[])));
+        assert!(matches!(site.policies[0].backend, AuthBackend::Oidc { provider } if site.providers[provider.0].name == "external"));
+        assert!(matches!(site::POLICY_INPUTS[0].condition, policy_input::Condition::LoginOnly));
         assert!(matches!(site.policies[1].backend, AuthBackend::Forward { .. }));
     }
   '';
@@ -721,8 +725,5 @@ pkgs.runCommandCC "gate-render" { nativeBuildInputs = [ pkgs.rustc ]; } ''
   grep -F '/var/lib/gate-tailscale/${node}/fullchain.pem' ${tailConfig.system.build.gateSource}
   rustc --edition=2021 --crate-name render_test ${test} -o render-test
   ./render-test
-  rustc --edition=2021 -Dwarnings --crate-name group_test \
-    ${pkgs.writeText "group-test.rs" (import ./groups.nix { inherit lib; })} -o group-test
-  ./group-test
   touch "$out"
 ''

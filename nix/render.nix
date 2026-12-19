@@ -232,6 +232,7 @@ let
     let
       plan = claimsPolicy.plan p;
     in struct "Provider" {
+      group = optionalString p.groupsClaim;
       name = quote name;
       issuer = quote p.issuer;
       client = quote p.clientId;
@@ -264,6 +265,16 @@ let
           path = quote p.sharedCallback.path;
         }})";
     };
+  policyInputs = table (name: p:
+    let client = cfg.oidc.providers.${p.oidc.provider};
+    in struct "NativeV1" {
+      id = "${policyIds.${name}}.0";
+      name = quote name;
+      provider = quote p.oidc.provider;
+      group = optionalString client.groupsClaim;
+      condition = claimsPolicy.condition p.oidc.allow;
+    }
+  ) (lib.filterAttrs (_: p: p.oidc != null) cfg.accessPolicies);
   policy =
     name: p:
     struct "Policy" {
@@ -272,7 +283,6 @@ let
         if p.forwardAuth == null then
           struct "AuthBackend::Oidc" {
             provider = providerIds.${p.oidc.provider};
-            allow = claimsPolicy.predicate cfg.oidc.providers.${p.oidc.provider} p.oidc.allow;
           }
         else
           struct "AuthBackend::Forward" {
@@ -300,6 +310,10 @@ pkgs.writeTextFile {
   name = "gate-site.rs";
   text = ''
     use crate::model::*;
+    #[allow(unused_imports)]
+    use crate::policy_input::{Condition, Expr, NativeV1};
+    #[allow(dead_code)]
+    pub static POLICY_INPUTS: &[NativeV1] = ${policyInputs};
     pub static SITE: Site = ${site};
   '';
   checkPhase = lib.concatMapStrings (root: ''

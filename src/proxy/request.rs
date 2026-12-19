@@ -297,8 +297,8 @@ impl Gateway {
                 AuthBackend::Forward { login, .. } => {
                     self.forward_auth(req, ctx, &routed, policy, login).await?
                 }
-                AuthBackend::Oidc { provider, allow } => {
-                    self.native_auth(req, ctx, &routed, policy, provider, allow)
+                AuthBackend::Oidc { provider } => {
+                    self.native_auth(req, ctx, &routed, policy, provider, id)
                         .await?
                 }
             }
@@ -393,7 +393,7 @@ impl Gateway {
         routed: &RoutedRequest<'_>,
         policy: &Policy,
         provider: ProviderId,
-        allow: Predicate,
+        id: PolicyId,
     ) -> std::result::Result<(), Denial> {
         let headers = &req.headers;
         let r = routed.route;
@@ -420,7 +420,7 @@ impl Gateway {
                 return Err(Denial::Status(401));
             }
         };
-        if !allow(&me.subject, me.claims.slots()) {
+        if !crate::policy::allow(id.0, provider.0, &me.subject, me.claims.slots()) {
             return Err(Denial::Status(403));
         }
         if r.origin_policy == OriginPolicy::Default

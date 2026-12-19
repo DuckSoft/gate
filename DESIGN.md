@@ -228,7 +228,9 @@ Native OIDC uses the Rust OpenID Connect client directly inside Pingora. The def
 
 [Claim expressions](nix/claims.nix) and the extraction plan share one
 ordered list of claim names per client. Nix validates field references
-and scope dependencies, then generates a capture-free Rust predicate per
+and scope dependencies and preserves names in typed build inputs. The
+[policy compiler](gate-codegen/src/policy/mod.rs) checks each binding against
+the extraction schema and emits a short-circuiting Rust predicate per
 policy. The predicate borrows the verified subject and indexed session
 values. It short-circuits `all` and `any` without parsing JSON or looking
 up names. Omission admits any authenticated identity of the configured

@@ -73,27 +73,18 @@ let
     else
       let op = if expr ? all then "all" else "any";
       in branch path op (lib.imap0 (i: fold leaf branch "${path}.${op}[${toString i}]") expr.${op});
-
-  render = p:
-    let
-      slots = builtins.listToAttrs (lib.imap0 (i: name: lib.nameValuePair name (toString i))
-        (builtins.attrNames (schema p)));
-      leaf = _: key: value: _:
-        let
-          name = if key == null then p.groupsClaim else key;
-          slot = slots.${name};
-          lookup = if slot == "0" then "_claims.first()" else "_claims.get(${slot})";
-        in if name == "sub" then "_subject == ${rust.string value}"
-        else "${lookup}.is_some_and(|xs| xs.iter().any(|x| x == ${rust.string value}))";
-      branch = _: op: children: nested:
-        if builtins.length children == 1 then (builtins.head children) nested
-        else
-          let body = lib.concatMapStringsSep (if op == "all" then " && " else " || ") (child: child true) children;
-          in if nested then "(${body})" else body;
-    in expr: fold leaf branch "" expr false;
 in
 {
   inherit plan schema literal;
+  condition = expr:
+    let
+      leaf = _: key: value:
+        if key == null then "Expr::Group(${rust.string value})"
+        else "Expr::Claim(${rust.string key}, ${rust.string value})";
+      branch = _: op: children:
+        "Expr::${if op == "all" then "All" else "Any"}(${rust.array children})";
+    in if expr == null then "Condition::LoginOnly"
+       else "Condition::Require(${fold leaf branch "" expr})";
   references = rule: path: p: expr:
     let
       fields = schema p;
@@ -124,6 +115,4 @@ in
     '';
     example = { all = [ "employees" { any = [ "operators" "admins" ]; } ]; };
   };
-
-  predicate = p: expr: if expr == null then "|_, _| true" else "|_subject, _claims| ${render p expr}";
 }

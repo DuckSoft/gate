@@ -1,6 +1,6 @@
 ---
 title: Nix-to-Rust compilation
-description: How NixOS module declarations are validated, lowered to static Rust tables and closures, cached with Crane, and compiled with build.rs.
+description: How NixOS module declarations are validated, lowered to static Rust tables and predicates, cached with Crane, and compiled with build.rs.
 ---
 
 Every Gate deployment compiles its configuration into `src/site.rs` rather than
@@ -52,14 +52,11 @@ For each OIDC provider, `nix/claims.nix` merges `claims` with `groupsClaim`,
 computes a deterministic SHA-256 `schema_hash` over the canonical JSON of the
 claim fields, and optionally renders the `claims` authorization request JSON.
 
-Each policy's `oidc.allow` selector is compiled directly into a capture-free
-Rust closure (`Predicate = fn(&str, &[Vec<String>]) -> bool`):
-
-- `{ claim.sub = "alice"; }` emits `_subject == "alice"`.
-- A declared claim emits `_claims.first()` (slot 0) or `_claims.get(i)`
-  followed by `.is_some_and(|xs| xs.iter().any(|x| x == "..."))`.
-- `all` and `any` emit short-circuiting `&&` and `||`.
-- Omitted `allow` emits `|_, _| true`.
+Alongside `SITE`, Nix writes `POLICY_INPUTS` with one named, typed condition
+per native policy. An omitted selector produces `LoginOnly`. A group name
+or literal claim key stays a string until the Rust build can check the
+exact extraction order. A forward authentication policy keeps its position
+in the site table and has no native input.
 
 ## Stage 3: Two-stage Crane caching (`nix/package.nix`)
 
@@ -80,7 +77,7 @@ NixOS build automatically executes `configured_routing_tables_compile`, verifyin
 the generated selectors against the linear reference oracle before producing the
 binary.
 
-## Stage 4: Build-time route compilation (`build.rs`)
+## Stage 4: Build-time route and policy compilation (`build.rs`)
 
 `build.rs` includes `src/model.rs`, `src/site.rs`, and `src/fixture.rs` via
 `#[path = ...]` (with `cargo:rerun-if-changed` on all three) and calls
@@ -92,6 +89,30 @@ binary.
 - **Fail-closed:** there is no runtime route-compiler fallback. If
   `compile_host` returns an error, `build.rs` prints `gate_codegen::explain(...)`
   to stderr and exits with code `1`.
+
+### Native OIDC dispatch
+
+`gate-codegen/src/policy` checks every policy ID, name and client binding
+before resolving claim names against that client's `Provider.claims`.
+Suppose the client uses `groupsClaim = "teams"` and extracts
+`[ "department" "teams" ]`. The selector
+`{ all = [ "ops" { claim.department = "finance"; } ]; }` tests slot 1
+first. It reads slot 0 only if the user belongs to `ops`. A missing slot
+fails that test. The reserved `sub` reads the verified subject directly.
+
+`build.rs` writes one Rust function to `OUT_DIR/policies.rs`. It dispatches
+on the pair of policy and provider IDs and uses short-circuiting `&&` and
+`||` on borrowed values. Unmatched pairs deny. Gate calls the function
+after authenticating the selected client, including for login-only access.
+It re-evaluates the policy on each request without storing decisions.
+
+The same resolved tree produces a forward-only instruction list for
+comparison. Each atom has two exits, either a decision or a skip relative
+to the next instruction. Only the native function runs in the proxy.
+The `policy` flake check compiles and runs the generated Rust. A separate
+`policy-proof` check rebuilds fixture instructions in Lean from named Nix
+inputs. The proofs cover the mathematical instruction model. They do not
+verify the Rust printer, token verification or the entire executable.
 
 ## See also
 

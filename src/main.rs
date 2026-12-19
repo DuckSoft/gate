@@ -2,7 +2,17 @@ mod auth;
 mod device;
 mod ingress;
 mod metrics;
+// The serving binary needs the same field types, without the host compiler.
+#[cfg(not(test))]
+#[allow(dead_code)]
+#[path = "../gate-codegen/src/policy/input.rs"]
+mod policy_input;
+#[cfg(test)]
+use gate_codegen::policy::input as policy_input;
 mod model;
+mod policy {
+    include!(concat!(env!("OUT_DIR"), "/policies.rs"));
+}
 mod plain;
 mod proxy;
 mod quic;

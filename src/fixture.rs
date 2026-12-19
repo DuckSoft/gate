@@ -1,5 +1,7 @@
 // Compiled by build.rs and the test harness only. Never part of a serving site.
 use crate::model::*;
+#[allow(dead_code)]
+pub static POLICY_INPUTS: &[crate::policy_input::NativeV1] = &[];
 
 pub(crate) const fn route(path: Text, matcher: RouteMatch, action: Action) -> Route {
     Route {

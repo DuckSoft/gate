@@ -230,31 +230,15 @@ pub struct SessionPolicy {
     pub idle: i64,
     pub refresh_before: Option<i64>,
 }
-#[derive(Debug, PartialEq, Eq)]
-pub enum ClaimSource {
-    IdToken,
-    UserInfo,
-}
-#[derive(Debug, PartialEq, Eq)]
-pub enum ClaimType {
-    String,
-    StringList,
-}
-#[derive(Debug)]
-pub struct Claim {
-    pub name: Text,
-    pub source: ClaimSource,
-    pub kind: ClaimType,
-    pub requires: &'static [Text],
-}
+pub use crate::policy_input::{Claim, ClaimSource, ClaimType};
 #[derive(Debug)]
 pub struct ClaimsRequest {
     pub json: Text,
     pub always: bool,
 }
-pub type Predicate = fn(&str, &[Vec<String>]) -> bool;
 #[derive(Debug)]
 pub struct Provider {
+    pub group: Option<Text>,
     pub session: SessionPolicy,
     pub name: Text,
     pub issuer: Text,
@@ -271,7 +255,6 @@ pub struct Provider {
 pub enum AuthBackend {
     Oidc {
         provider: ProviderId,
-        allow: Predicate,
     },
     Forward {
         check: Text,
