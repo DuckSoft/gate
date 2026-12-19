@@ -92,7 +92,8 @@ For a quicker iteration, build a single check, for example
 | `gate` | Release build, generated selector comparisons against an independent matcher, pruning equivalence, compiler limits and build-failure messages, session persistence and upstream selection |
 | `render` | Nix option descriptions, invalid declarations, named transports and shortcuts, multiple Nebula networks, listener collisions, provider overrides, scoped firewall rules, fixed redirect origins, systemd restrictions, credential delivery, generated Rust values, typed references and inherited metric views |
 | `policy` | Compare compiled native Rust and indexed instructions with the pre-migration closures and a Nix group evaluator |
-| `policy-proof` | Replay the Lean proofs, recompile the named fixture, check mutations and compare the two instruction runners |
+| `spec` | Replay the [Lean decision specification](verification/README.md) for path routing, native IAP and dispatch, audit axioms and run examples |
+| `policy-proof` | Check emitted native modules against Lean, reject mutations and compare the two instruction runners |
 | `build-failure` | A host with an unsupported pattern fails the configured build with an explanation |
 | `service` | Shared workers, listener isolation, shutdown and bind failure recovery, table handoffs and captures, non-ASCII locations, network restrictions, upstream refusal and recovery, read timeouts and POST delivery after disconnect |
 | `login` | Private directory permissions, browser login, concurrent two-app sign-ins through a shared callback, policy rebuild and rollback with an existing session, refresh-token rotation across restart, group changes, issuer outages, WebSocket reconnects, logout during renewal, policy enforcement, TLS resumption, concurrent aliases, file ranges, caching and streaming. Checks query preservation and upload limits over HTTP/1.1, HTTP/2 and HTTP/3, plus multiplexed HTTP/3 cancellation, backpressure, truncation, trailers, shutdown and UDP bind failure |
@@ -117,22 +118,24 @@ when their inputs are unchanged.
 
 ### Testing identity-aware access
 
-Run `nix build --no-link -L .#checks.x86_64-linux.{render,policy,policy-proof,login,kanidm,keycloak}`.
+Run `nix build --no-link -L .#checks.x86_64-linux.{render,spec,policy,policy-proof,login,kanidm,keycloak}`.
 
 - `render` checks option paths, provider references and scope dependencies.
+- `spec` checks the [routing and authorization contracts](verification/README.md)
+  and [their composition](verification/Proof/Composition.lean) using Lean and
+  its standard library. It runs independently of the Rust build and VMs.
 - `policy` compares every ordered binary selector with up to three leaves over
   three group names against every subset of those groups. It also checks case,
   duplicate names, escaping, depth and width limits, mixed claim expressions,
   a gap for an external policy and schema hashes for literal keys. Only the
   test imports [the old predicate printer](tests/legacy-predicate.nix).
-- `policy-proof` checks the [instruction model](verification/Policy.lean)
-  and [its indexed runner](verification/Refinement.lean) with the pinned
-  Lean compiler. [Check.lean](verification/Check.lean) reads the named
-  fixture independently and compares every atom and both edges. A second
-  experiment compares the Rust runner and Lean on all forward-only tapes
-  of up to four instructions and all per-instruction truth assignments.
-  This is bounded testing of Rust. It does not prove Rust refinement or
-  cover the native printer, token validation or session storage.
+- `policy-proof` rebuilds the native module from the named Nix options and
+  compares every byte of the generated Rust, plus every atom and both edges
+  of the comparison tape. It checks rejection of changed inputs and outputs.
+  It also compares the Rust and Lean tape runners on every forward-only
+  tape of up to four instructions and all per-instruction truth assignments.
+  See [the proof boundaries](verification/README.md) for the optional
+  per-site build and the [Aeneas experiment](verification/aeneas/README.md).
 - `login` uses a programmable issuer for complete sign-ins and renewals.
   It checks ID token and UserInfo fields, subject binding, narrowed scopes,
   removed values and recovery after a timeout during refresh token rotation.
