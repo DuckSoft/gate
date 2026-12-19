@@ -701,8 +701,8 @@ the entire wrapped function body. For every canonical path it returns
 the specified winner and spans, assuming the writer calls, driver
 entry suffix, graph construction and array layout in `Wrote` and `Rows`.
 The dispatcher is empty. Native branch obligations apply only to actual
-rows requiring native code. Mixed and tagged selectors still require
-their own source readers.
+rows requiring native code. The unified reader below also handles mixed plain selectors. Tagged
+selectors still need their own reader.
 
 [StateProof](StateProof.lean), [TargetProof](TargetProof.lean) and
 [RowCells](RowCells.lean) extract the [plain row loops](../../gate-codegen/src/state.rs).
@@ -767,6 +767,14 @@ handoffs. A jump must resolve to a branch, including on empty input.
 sequence given the block and label correspondence. `DecisionProof`
 accepts this syntax without inventing labels for inlined states.
 Source recovery and the correspondence remain separate obligations.
+
+[PlainText](PlainText.lean) provides the same reader for plain table,
+native and mixed output. [BindProof](BindProof.lean) tracks each jump
+introduced by an inlined child and each pop from the outer worklist.
+A completed trace provides every required label, including label zero,
+and binds each emitted arm to its logical block. `built` derives source
+recovery and the label correspondence from that trace. The trace relates
+actual writer calls. The unextracted outer loop still has to produce it.
 
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including
