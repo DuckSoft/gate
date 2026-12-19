@@ -1039,6 +1039,22 @@ for literal, pattern and exclusion predicates and the recorded label
 writes. The remaining role constraints are edge ownership and the shapes
 of edges entering exclusions.
 
+## Reverse reachability inputs
+
+[ReverseProof](ReverseProof.lean) extracts [live::index](../../gate-codegen/src/tagged/live.rs).
+A successful call appends exactly the current row to each selected
+destination and to its winner’s seed list. The outer enumeration supplies
+a call per row and the standard membership contract of sorting and
+deduplicating its graphic destinations. From these operations Lean
+derives coverage of every graphic edge and every winning row.
+
+[Schedule](LiveSetProof.lean) follows the enumeration of seed lists.
+Skipping an unused plan consumes its index. Each propagated job therefore
+has a fresh ID and the seeds for that ID. Both the plain dead-root path
+and the tagged tracker proof use this derivation. The outer Rust driver
+must still establish the scan and schedule, including that a request for
+captures enables its job.
+
 ## Replay the generator proofs
 
 Use the environment below and run this command from the repository root.

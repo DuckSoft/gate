@@ -48,7 +48,7 @@ extract closure closure targets next_epoch bit literal_edges class_mask new_node
 extract pruning dominator keep summarize retain label
 extract thompson repeat sequence alternatives
 extract cells pack unpack verify
-extract live propagate seek
+extract live propagate seek index
 extract interval restrict route_end dense
 # Supply the real Claims trait to include! for type checking. Only the
 # Snapshot methods, independent of the arms, are used by ReaderProof.
@@ -94,7 +94,7 @@ for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router
 done
 for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof TerminalProof RoleProof RouteProof DfaProof \
-    PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
+    PlainProof IntervalProof DenseProof ReuseProof LiveProof ReverseProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
     WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink ReaderIds ReaderDecision SessionInput Producer; do
   cp "$root/verification/aeneas/$module.lean" .
@@ -414,6 +414,12 @@ for name in capacity layout; do
   grep -Fq "'GateStudy.PlainLayoutProof.$name' " audit
 done
 grep -Fq "'GateStudy.LiveProof.propagate' " audit
+for name in index coverage graphic; do
+  grep -Fq "'GateStudy.ReverseProof.$name' " audit
+done
+for name in Schedule.calls Schedule.seed seeds; do
+  grep -Fq "'GateStudy.LiveSetProof.$name' " audit
+done
 for name in order ordered seek align; do
   grep -Fq "'GateStudy.LiveOrderProof.$name' " audit
 done

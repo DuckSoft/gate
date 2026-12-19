@@ -57,3 +57,22 @@ pub fn seek(source: &[usize], mut cursor: usize, id: usize) -> usize {
     }
     cursor
 }
+
+/// Record one forward row in the reverse graph and its winner's seed list.
+/// The caller deduplicates destinations before charging the edge budget.
+pub fn index(
+    pred: &mut [Vec<usize>],
+    ends: &mut [Vec<usize>],
+    row: usize,
+    winner: Option<u32>,
+    destinations: &[usize],
+) {
+    if let Some(id) = winner {
+        ends[id as usize].push(row);
+    }
+    let mut i = 0;
+    while i < destinations.len() {
+        pred[destinations[i]].push(row);
+        i += 1;
+    }
+}

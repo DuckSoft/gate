@@ -1,3 +1,4 @@
+import ReverseProof
 import LiveProof
 import PlainProof
 
@@ -16,6 +17,77 @@ inductive Calls (inst : live.Budget B E) (pred : Rows) : List Job → Rows → P
       (unique : ∀ j ∈ jobs, j.1 ≠ id)
       (run : live.propagate inst pred s id seeds u = .ok (.Ok (),t,z)) :
       Calls inst pred (jobs ++ [(id,seeds)]) t
+
+/-- Enumerating the end lists visits every rule in declaration order.
+    The skip test is the nonempty-group bit on the compiled plan. -/
+inductive Schedule (inst : live.Budget B E) (pred : Rows) (used : Nat → Prop) :
+    List Queue → List Job → Rows → Prop
+  | start {s} (empty : ∀ q, contents s q = []) : Schedule inst pred used [] [] s
+  | skip {xs jobs s v} (prev : Schedule inst pred used xs jobs s)
+      (unused : ¬ used xs.length) : Schedule inst pred used (xs ++ [v]) jobs s
+  | add {xs jobs s t id v u z} (prev : Schedule inst pred used xs jobs s)
+      (index : id.val = xs.length) (use : used xs.length)
+      (run : live.propagate inst pred s id v.slice u = .ok (.Ok (),t,z)) :
+      Schedule inst pred used (xs ++ [v]) (jobs ++ [(id,v.slice)]) t
+
+variable {used : Nat → Prop} {xs : List Queue} {work : List Job}
+
+theorem Schedule.calls (s : Schedule inst pred used xs work sets) :
+    Calls inst pred work sets ∧ ∀ j ∈ work, j.1.val < xs.length := by
+  induction s with
+  | start empty => exact ⟨.start empty,by simp⟩
+  | skip _ _ ih =>
+    refine ⟨ih.1,fun j h => ?_⟩
+    simpa using Nat.lt_succ_of_lt (ih.2 j h)
+  | add _ idx _ run ih =>
+    refine ⟨.add ih.1 ?_ run,?_⟩
+    · intro j h eq
+      have lt := ih.2 j h
+      rw [eq,idx] at lt
+      exact Nat.lt_irrefl _ lt
+    · intro j h
+      rcases List.mem_append.mp h with old | last
+      · simpa using Nat.lt_succ_of_lt (ih.2 j old)
+      obtain rfl := List.mem_singleton.mp last
+      simp [idx]
+
+theorem Schedule.seed (s : Schedule inst pred used xs work sets)
+    (i q : Usize) (use : used i.val) (v : Queue) (at_i : xs[i.val]? = some v)
+    (mem : q ∈ v.val) : ∃ j ∈ work, j.1 = i ∧ q ∈ j.2.val := by
+  induction s with
+  | start => simp at at_i
+  | @skip xs jobs s v prev skip ih =>
+    have bound := (List.getElem?_eq_some_iff.mp at_i).choose
+    simp at bound
+    have diff : i.val ≠ xs.length := fun e => skip (e ▸ use)
+    exact ih ((List.getElem?_append_left (by omega)).symm.trans at_i)
+  | @add xs jobs s t id item u z prev idx _ run ih =>
+    by_cases small : i.val < xs.length
+    · obtain ⟨j,h,ok⟩ := ih ((List.getElem?_append_left small).symm.trans at_i)
+      exact ⟨j,List.mem_append_left _ h,ok⟩
+    · have bound := (List.getElem?_eq_some_iff.mp at_i).choose
+      simp at bound
+      have eq : i.val = xs.length := by omega
+      rw [List.getElem?_append_right (by omega),eq,Nat.sub_self] at at_i
+      obtain rfl := Option.some.inj at_i
+      exact ⟨(id,item.slice),by simp,UScalar.eq_of_val_eq (idx.trans eq.symm),mem⟩
+
+theorem seeds {A : Type} {w : View A (Option U32)} {rows : Slice A} {ends : Rows}
+    (scan : ReverseProof.Scan w rows.val pred ends)
+    (s : Schedule inst pred used ends.val work sets)
+    (q : Usize) (a : A) (cell : rows.val[q.val]? = some a) (i : Nat)
+    (win : (w.output a).map UScalar.val = some i) (use : used i) :
+    ∃ j ∈ work, j.1.val = i ∧ q ∈ j.2.val := by
+  obtain ⟨id,original,rfl⟩ := Option.map_eq_some_iff.mp win
+  have cast : (UScalar.cast .Usize id).val = id.val := by scalar_tac
+  obtain ⟨v,at_i,mem⟩ := (ReverseProof.coverage scan q a cell).2 (UScalar.cast .Usize id)
+    (by rw [cast,original]; rfl)
+  obtain ⟨j,h,eq,seed⟩ := s.seed _ _ (by rwa [cast]) v at_i mem
+  exact ⟨j,h,by rw [eq,cast],seed⟩
+
+#print axioms Schedule.calls
+#print axioms Schedule.seed
+#print axioms seeds
 
 theorem members {jobs} (log : Calls inst pred jobs sets) (q k : Usize) :
     k ∈ contents sets q ↔ ∃ j ∈ jobs, j.1 = k ∧ Reach pred j.2.val q := by
@@ -38,7 +110,7 @@ theorem members {jobs} (log : Calls inst pred jobs sets) (q k : Usize) :
 variable {n : Nat} {rules : Routing.Rules n} {S : Type}
   {v : View S (Option U32)} {rows : Slice S} {jobs : List Job}
 
-/-- Seed coverage and reversed graph edges are the caller's obligations.
+/-- Given coverage, a dead root rules out all later capture requests.
     Jobs need only cover rules that actually require captures. -/
 def noTags (log : Calls inst pred jobs sets) (empty : contents sets 0#usize = [])
     (ends : ∀ (q : Usize) a, rows.val[q.val]? = some a → ∀ (i : Fin n),
@@ -62,19 +134,21 @@ inductive Plain (rules : Routing.Rules n) (v : View S (Option U32)) (rows : Slic
   | noGroups (empty : ∀ i, (rules i).matcher.groups = [])
   | noLive {Budget Error : Type} {charge : live.Budget Budget Error}
       {graph final : Rows} {work : List Job}
-      (calls : Calls charge graph work final) (root : contents final 0#usize = [])
-      (ends : ∀ (q : Usize) a, rows.val[q.val]? = some a → ∀ (i : Fin n),
-        (v.output a).map UScalar.val = some i.val → (rules i).matcher.groups ≠ [] →
-        ∃ j ∈ work, j.1.val = i.val ∧ q ∈ j.2.val)
-      (edges : ∀ (q : Usize) a, rows.val[q.val]? = some a → ∀ b, Path.graphic b →
-        Step graph (v.edge a (column 0 b)).1 q)
+      {ends : Rows} {active : Nat → Prop}
+      (scan : ReverseProof.Scan v rows.val graph ends)
+      (schedule : Schedule charge graph active ends.val work final)
+      (root : contents final 0#usize = [])
+      (use : ∀ i, (rules i).matcher.groups ≠ [] → active i.val)
 
 def Plain.info (mode : Plain rules v rows) : PlainProof.NoTags rules v rows := by
   cases mode with
   | noGroups empty =>
     exact ⟨fun _ _ => False,fun _ => id,
       fun _ _ _ i _ requested => (requested (empty i)).elim,fun _ _ _ _ _ _ h => h⟩
-  | noLive calls root ends edges => exact noTags calls root ends edges
+  | noLive scan schedule root use =>
+    exact noTags schedule.calls.1 root
+      (fun q a h i win requested => seeds scan schedule q a h i.val win (use i requested))
+      (fun q a h => ReverseProof.graphic scan q a h)
 
 #print axioms members
 #print axioms noTags

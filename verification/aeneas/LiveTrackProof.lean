@@ -189,17 +189,16 @@ structure Analysis (w : View T (Option U32)) (dst : Slice T) where
   pred : Rows
   sets : Rows
   jobs : List Job
-  log : Calls inst pred jobs sets
-  predEdge : ∀ (q : Usize) a, dst.val[q.val]? = some a → ∀ k : Usize, k < 94#usize →
-    Step pred ((DfaProof.graphicView w).edge a k).1 q
+  ends : Rows
+  used : Nat → Prop
+  scan : ReverseProof.Scan w dst.val pred ends
+  schedule : Schedule inst pred used ends.val jobs sets
 
 def Analysis.Covers (a : Analysis w dst) (m : Slice Usize) (g : Machine)
     (i : Nat) : Routing.Matcher → Prop
   | .pattern prog (x::xs) =>
     ∃ id : Usize, id.val = i ∧
-      (∀ (q : Usize) b, dst.val[q.val]? = some b →
-        (w.output b).map UScalar.val = some i →
-        ∃ j ∈ a.jobs, j.1 = id ∧ q ∈ j.2.val) ∧
+      a.used i ∧
       Nonempty (Lane a.sets m id prog (endpoints (x::xs)).get g)
   | _ => EmptyAt g (some i)
 
@@ -212,9 +211,12 @@ theorem Analysis.labelled (a : Analysis w dst) (p : Projection v w src dst m g)
     cases gs with
     | nil => exact covers
     | cons x xs =>
-      obtain ⟨id,rfl,ends,⟨data⟩⟩ := covers
-      exact ⟨tracker p (inst := a.inst) (jobs := a.jobs) (pred := a.pred)
-        ⟨a.log,ends,a.predEdge⟩ data⟩
+      obtain ⟨id,rfl,use,⟨data⟩⟩ := covers
+      refine ⟨tracker p (inst := a.inst) (jobs := a.jobs) (pred := a.pred)
+        ⟨a.schedule.calls.1,?_,fun q b h => (ReverseProof.coverage a.scan q b h).1⟩ data⟩
+      intro q b h win
+      obtain ⟨j,m,eq,mem⟩ := seeds a.scan a.schedule q b h _ win use
+      exact ⟨j,m,UScalar.eq_of_val_eq eq,mem⟩
 
 #print axioms at_finish
 #print axioms before_step

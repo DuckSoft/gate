@@ -21,16 +21,11 @@ fn live(dfa: &[State], plans: &[Option<Template>], budget: &mut Budget) -> Resul
     let mut pred = vec![Vec::new(); dfa.len()];
     let mut ends = vec![Vec::new(); plans.len()];
     for (i, q) in dfa.iter().enumerate() {
-        if let Some(id) = q.winner {
-            ends[id as usize].push(i);
-        }
         let mut dest = q.next[FIRST..FIRST + WIDTH].to_vec();
         dest.sort_unstable();
         dest.dedup();
         budget.reserve(dest.len() * size_of::<usize>())?;
-        for j in dest {
-            pred[j].push(i);
-        }
+        propagation::index(&mut pred, &mut ends, i, q.winner, &dest);
     }
     let mut sets = vec![Vec::new(); dfa.len()];
     for (id, seeds) in ends.into_iter().enumerate() {
