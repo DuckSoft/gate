@@ -799,6 +799,16 @@ model lookup and mutable entry updates using the key comparator.
 The proof relies on this standard library contract. It does not verify
 the implementation of Rust's B-tree or its iterator.
 
+[CollectProof](CollectProof.lean) turns dictionary iteration into the
+grouping invariant. It allows any choice of default and any order of
+the remaining distinct keys. [OuterProof](OuterProof.lean) composes the
+plain emitter proofs. Given the graph and a `Render` trace, `selection`
+holds for every canonical input using a single reader for native, mixed
+and direct table code. In particular, nested calls are justified by
+the extracted transition and the source parser sees no original state
+IDs for inlined branches. Deriving the trace from the complete Rust
+driver, including standard collection iteration, is still required.
+
 [DispatchProof](DispatchProof.lean) describes the worklist of outer
 dispatcher arms. Each new arm schedules all jumps from its body, including
 those nested inside inlined blocks. The proof allows repeated insertion
