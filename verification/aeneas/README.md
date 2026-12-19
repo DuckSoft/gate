@@ -753,6 +753,13 @@ identifiers, and the nonempty byte groups written as inclusive ranges.
 The Rust writer streams answers into the existing buffer. These are
 build-time changes only.
 
+[LexProof](LexProof.lean) parses statement heads and byte patterns.
+[TreeProof](TreeProof.lean) reads nested matches and [LoopProof](LoopProof.lean)
+reads the outer dispatcher. The induction threads the output string
+through the extracted fragment calls. Each subtree consumes precisely
+its own text, preserving an arbitrary following suffix. The parser's
+recursion budget comes from the character count of the generated text.
+
 [SourceProof](SourceProof.lean) gives native plain selectors a syntax
 with anonymous nested branches, explicit jumps, early returns and table
 handoffs. A jump must resolve to a branch, including on empty input.

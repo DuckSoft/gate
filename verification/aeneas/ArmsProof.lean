@@ -20,7 +20,7 @@ variable {L : Type}
 
 def labels (a : Arm L) := a.keys.val.map UScalar.val
 
-private theorem pieces (ps : List RangeProof.Piece) :
+theorem pieces (ps : List RangeProof.Piece) :
     ps.length ≤ (RangeProof.spell ps).length + 1 := by
   induction ps with
   | nil => simp

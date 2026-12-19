@@ -89,7 +89,7 @@ for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof W
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -167,6 +167,11 @@ grep -Fq "'GateStudy.TableText.roundtrip' " audit
 grep -Fq "'GateStudy.SourceProof.simulate' " audit
 grep -Fq "'GateStudy.PieceProof.fixed' " audit
 grep -Fq "'GateStudy.PieceProof.arm' " audit
+grep -Fq "'GateStudy.LexProof.head_ok' " audit
+grep -Fq "'GateStudy.LexProof.keys_ok' " audit
+grep -Fq "'GateStudy.LexProof.fallback_ok' " audit
+grep -Fq "'GateStudy.TreeProof.parsed' " audit
+grep -Fq "'GateStudy.LoopProof.recover' " audit
 grep -Fq "'GateStudy.TableOnly.built' " audit
 grep -Fq "'GateStudy.TableOnly.selection' " audit
 grep -Fq "'GateStudy.CellLayout.packed' " audit
