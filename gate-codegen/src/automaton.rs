@@ -1,6 +1,6 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
-use super::closure::{accepts_byte, closure, next_epoch, targets, Edge};
+use super::closure::{accepts_byte, bit, closure, literal_edges, next_epoch, targets, Edge};
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
@@ -24,14 +24,6 @@ pub(super) struct Nfa {
     current: Owner,
     rule: usize,
     prune: bool,
-}
-
-fn bit(b: u8) -> u128 {
-    if b >= 128 {
-        0
-    } else {
-        1u128 << b
-    }
 }
 
 // Reusable visit marks keep closures proportional to the active set rather
@@ -132,13 +124,10 @@ impl Nfa {
         self.current = owner;
         let accept = self.node()?;
         self.edge(accept, Edge::Bytes(!0), accept)?;
-        match rule.kind {
-            Kind::Exact => self.edge(at, Edge::End, accept)?,
-            Kind::Prefix if path.ends_with('/') => self.edge(at, Edge::Always, accept)?,
-            _ => {
-                self.edge(at, Edge::End, accept)?;
-                self.edge(at, Edge::Bytes(bit(b'/')), accept)?;
-            }
+        let (end, separator) = literal_edges(rule.kind == Kind::Prefix, path.ends_with('/'));
+        self.edge(at, end, accept)?;
+        if let Some(edge) = separator {
+            self.edge(at, edge, accept)?;
         }
         Ok(accept)
     }

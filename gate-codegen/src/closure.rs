@@ -102,3 +102,21 @@ pub fn next_epoch(seen: &mut [u32], epoch: u32) -> u32 {
         epoch + 1
     }
 }
+
+pub fn bit(b: u8) -> u128 {
+    if b >= 128 {
+        0
+    } else {
+        1u128 << b
+    }
+}
+
+/// Finish an anchored trie path. A prefix ending in a slash already
+/// includes the segment boundary. Other prefixes must test for it.
+pub fn literal_edges(prefix: bool, trailing_slash: bool) -> (Edge, Option<Edge>) {
+    match (prefix, trailing_slash) {
+        (false, _) => (Edge::End, None),
+        (true, true) => (Edge::Always, None),
+        (true, false) => (Edge::End, Some(Edge::Bytes(bit(b'/')))),
+    }
+}

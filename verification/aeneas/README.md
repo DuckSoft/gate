@@ -183,6 +183,11 @@ in the unpruned graph. A start edge anchors the root. Each byte edge
 extends the matched key by one byte, and an unconditional link preserves
 it. Sharing outgoing branches does not change this result.
 
+[BitProof](BitProof.lean) checks the extracted bit operation on all 256
+byte values. It returns zero above 127 and a singleton mask otherwise.
+[LiteralProof](LiteralProof.lean) derives the enabled transitions from
+the incoming labelled arcs and the extracted terminal-edge function.
+
 An exact location reaches its terminal only at EOF. A prefix ending in
 a slash can enter its terminal immediately. Other prefixes require EOF
 or a following slash. In contrast, an escaped exclusion stays matched

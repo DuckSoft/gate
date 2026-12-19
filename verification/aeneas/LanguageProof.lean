@@ -1,3 +1,4 @@
+import LiteralProof
 import PatternProof
 
 open Aeneas Aeneas.Std GateStudy.TrieProof GateStudy.PruningProof
@@ -6,8 +7,8 @@ open GateStudy.ClosureProof GateStudy.Spec GateStudy.Spec.Routing
 namespace GateStudy.LanguageProof
 
 def Main (g : Graph) (v : Usize) : Matcher → Prop
-  | .exact key => Nonempty (Literal g (Path.literal key) false v)
-  | .prefixPath key => Nonempty (Literal g (Path.literal key) true v)
+  | .exact key => Nonempty (LiteralProof.Terminal g (Path.literal key) false v)
+  | .prefixPath key => Nonempty (LiteralProof.Terminal g (Path.literal key) true v)
   | .pattern r _ => Nonempty (PatternProof.Simulation g v r)
 
 structure RuleLayout (g : Graph) (row : priority.Predicate) (r : Rule) : Prop where
@@ -41,11 +42,11 @@ theorem eligible_iff (layout : RuleLayout g row r) (valid : Path.Canonical (byte
     | exact key =>
       rw [h] at main
       obtain ⟨t⟩ := main
-      simp [t.finish,eq_comm (a := Path.literal key)]
+      simp [t.literal.finish,eq_comm (a := Path.literal key)]
     | prefixPath key =>
       rw [h] at main
       obtain ⟨t⟩ := main
-      simp [t.finish,TrieProof.segment]
+      simp [t.literal.finish,TrieProof.segment]
     | pattern re gs =>
       rw [h] at main
       obtain ⟨sim⟩ := main
