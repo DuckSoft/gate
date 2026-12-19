@@ -3,13 +3,15 @@
 #[allow(dead_code, unused_imports)]
 mod policy;
 use policy::input as policy_input;
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 mod model;
 mod site;
 use policy::{Binding, Client, Compiled};
 include!("cases.rs");
 #[cfg(compare)]
-include!("native.rs");
+mod native;
+#[cfg(compare)]
+use native::allow;
 
 fn main() {
     let clients: Vec<_> = site::SITE
@@ -35,7 +37,7 @@ fn main() {
         .collect();
     let rows: Vec<Compiled> = policy::compile(&clients, &bindings, site::POLICY_INPUTS).unwrap();
     #[cfg(not(compare))]
-    println!("{}", policy::dispatch(&rows));
+    print!("{}", policy::dispatch(&rows));
     #[cfg(compare)]
     {
         compare_cases(&rows);

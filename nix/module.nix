@@ -129,6 +129,10 @@ in
       }) (lib.filterAttrs (_: h: h.tls.enableACME) cfg.virtualHosts);
     system.build.gate = package;
     system.build.gateSource = site;
+    # Opt in at build time. The ordinary service has no Lean dependency.
+    system.build.gateWithPolicyCheck = package.overrideAttrs (_: {
+      GATE_POLICY_REFERENCE = import ../verification/reference.nix { inherit pkgs cfg; };
+    });
     users.users.gate = {
       isSystemUser = true;
       group = "gate";

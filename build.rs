@@ -19,7 +19,15 @@ fn main() {
     }
     generate(&site::SITE, "selectors.rs");
     generate(&fixture::SITE, "fixture_selectors.rs");
-    policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
+    let native = policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
+    println!("cargo:rerun-if-env-changed=GATE_POLICY_REFERENCE");
+    if let Some(reference) = env::var_os("GATE_POLICY_REFERENCE") {
+        let expected = PathBuf::from(reference);
+        println!("cargo:rerun-if-changed={}", expected.display());
+        if fs::read(native).unwrap() != fs::read(expected).unwrap() {
+            panic!("gate: generated policies.rs differs from the Lean reference");
+        }
+    }
     policies(
         &fixture::SITE,
         fixture::POLICY_INPUTS,
@@ -27,7 +35,7 @@ fn main() {
     );
 }
 
-fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) {
+fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -> PathBuf {
     let clients = site
         .providers
         .iter()
@@ -53,11 +61,9 @@ fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) {
         eprintln!("gate: {e}");
         std::process::exit(1)
     });
-    fs::write(
-        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(file),
-        policy::dispatch(&compiled),
-    )
-    .unwrap();
+    let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(file);
+    fs::write(&path, policy::dispatch(&compiled)).unwrap();
+    path
 }
 
 fn generate(site: &model::Site, filename: &str) {

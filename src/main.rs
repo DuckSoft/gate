@@ -10,10 +10,8 @@ mod policy_input;
 #[cfg(test)]
 use gate_codegen::policy::input as policy_input;
 mod model;
-mod policy {
-    include!(concat!(env!("OUT_DIR"), "/policies.rs"));
-}
 mod plain;
+mod policy;
 mod proxy;
 mod quic;
 mod ready;

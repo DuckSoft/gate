@@ -59,33 +59,54 @@ impl Resolved {
             Self::Branch { leaves, .. } => *leaves,
         }
     }
-    fn native(&self, out: &mut String) {
+
+    fn native(&self, out: &mut String, parent: Option<bool>) {
         match self {
-            Self::Atom(Atom::Subject(value)) => write!(out, "_sub == {value:?}").unwrap(),
+            Self::Atom(Atom::Subject(value)) => {
+                out.push_str("_claims.subject(");
+                literal_source(out, value);
+                out.push(')');
+            }
             Self::Atom(Atom::Member(slot, value)) => {
-                if *slot == 0 {
-                    out.push_str("_slots.first()");
-                } else {
-                    write!(out, "_slots.get({slot})").unwrap();
-                }
-                write!(out, ".is_some_and(|xs| xs.iter().any(|v| v == {value:?}))").unwrap();
+                write!(out, "_claims.contains({slot}, ").unwrap();
+                literal_source(out, value);
+                out.push(')');
             }
             Self::Branch { all, children, .. } => {
+                // Preserve order and group only at changes of operator. This
+                // gives the same spelling for lists and their binary folds.
+                let wrap = parent.is_some_and(|op| op != *all);
+                if wrap {
+                    out.push('(');
+                }
                 for (i, child) in children.iter().enumerate() {
                     if i > 0 {
                         out.push_str(if *all { " && " } else { " || " });
                     }
-                    if matches!(child, Self::Branch { .. }) {
-                        out.push('(');
-                        child.native(out);
-                        out.push(')');
-                    } else {
-                        child.native(out);
-                    }
+                    child.native(out, Some(*all));
+                }
+                if wrap {
+                    out.push(')');
                 }
             }
         }
     }
+}
+
+// A stable ASCII representation, independent of Rust's Debug formatting.
+fn literal_source(out: &mut String, value: &str) {
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            ' '..='~' => out.push(ch),
+            _ => out.extend(ch.escape_unicode()),
+        }
+    }
+    out.push('"');
 }
 
 struct Resolver<'a> {
@@ -211,7 +232,7 @@ pub fn compile(
                     remaining: 256,
                 }
                 .resolve(expr, 1, &format!("{path}.allow"))?;
-                tree.native(&mut native);
+                tree.native(&mut native, None);
                 let code = tape::lower(&tree);
                 tape::validate(&code, client.fields.len()).map_err(|e| format!("{path}: {e}"))?;
                 Some(code)
@@ -231,15 +252,26 @@ pub fn compile(
 }
 
 pub fn dispatch(rows: &[Compiled]) -> String {
+    let mut source = String::from(
+        "#[allow(dead_code)]\n\
+         pub trait Claims {\n\
+         fn subject(&self, value: &str) -> bool;\n\
+         fn contains(&self, slot: usize, value: &str) -> bool;\n\
+         }\n",
+    );
     if rows.is_empty() {
-        return "pub fn allow(_:usize, _:usize, _: &str, _: &[Vec<String>]) -> bool { false }\n"
-            .into();
+        source.push_str("pub fn decide<C: Claims>(_: usize, _: usize, _: &C) -> bool { false }\n");
+        return source;
     }
-    let mut source=String::from("#[allow(clippy::eq_op,clippy::nonminimal_bool,clippy::match_like_matches_macro)]\npub fn allow(id:usize,provider:usize,_sub:&str,_slots:&[Vec<String>])->bool { match (id,provider) {\n");
+    source.push_str(
+        "#[allow(clippy::eq_op, clippy::nonminimal_bool, clippy::match_like_matches_macro)]\n\
+         pub fn decide<C: Claims>(id: usize, provider: usize, _claims: &C) -> bool {\n\
+         match (id, provider) {\n",
+    );
     for row in rows {
         writeln!(source, "({}, {}) => {},", row.id, row.provider, row.native).unwrap();
     }
-    source.push_str("_ => false,\n} }\n");
+    source.push_str("_ => false,\n}\n}\n");
     source
 }
 
