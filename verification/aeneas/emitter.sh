@@ -12,7 +12,7 @@ cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
-cp "$root/gate-codegen/src/tagged/moves/render.rs" .
+cp "$root/gate-codegen/src/tagged/moves/"{render,seed}.rs .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
 extract() {
   local name=$1 entry
@@ -24,7 +24,7 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
-extract moves lower projection old identity render::assignment render::finish
+extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges
@@ -74,7 +74,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkLink WalkSets MovesProof SlotsProof WalkMap WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
@@ -92,8 +92,11 @@ done
 grep -Fq "'GateStudy.WalkProof.correct' " audit
 grep -Fq "'GateStudy.WalkFan.expand' " audit
 grep -Fq "'GateStudy.WalkLink.simulate' " audit
+grep -Fq "'GateStudy.WalkBytes.lookup' " audit
+grep -Fq "'GateStudy.WalkProgram.Tracker.local_step' " audit
 grep -Fq "'GateStudy.WalkMap.decode_run' " audit
 grep -Fq "'GateStudy.WalkSets.Adapter.callbacks' " audit
+grep -Fq "'GateStudy.SeedProof.Input.correct' " audit
 grep -Fq "'GateStudy.WalkClosure.exact_output' " audit
 for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit

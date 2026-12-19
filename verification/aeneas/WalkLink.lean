@@ -1,4 +1,4 @@
-import WalkFan
+import WalkBytes
 
 open GateStudy.TDFA GateStudy.TDFA.Ordered GateStudy.WalkFan
 open GateStudy.WalkModel
@@ -10,12 +10,12 @@ variable {I T B : Type} (owner : I → I) (dst : I → Op I B)
 /-- Local instruction correspondence at one input boundary. Only the
     roots of binary expansions can be named by the Rust interpreter. -/
 def Instruction (q : I) : walk.Action I → Prop
-  | .Skip => dst q = .fail
+  | .Skip => WalkBytes.Lookup owner dst q none
   | .Accept => dst q = .accept
   | .Jump i => owner i = i ∧ dst q = .jump i id
   | .Write i j => owner i = i ∧ ∃ f, dst q = .jump i f ∧
       ∀ t, bank (f t) = (bank t).set j.val b
-  | .Consume i => owner i = i ∧ dst q = .consume i
+  | .Consume i => owner i = i ∧ WalkBytes.Lookup owner dst q (some i)
   | .Split i j => owner i = i ∧ owner j = j ∧ dst q = .fork i j
   | .Union alts => (∀ i ∈ alts.val, owner i = i) ∧ ∃ aux, Fan dst q aux alts.val ∧
       (∀ i ∈ aux, owner i = q) ∧ (q::aux).Nodup
@@ -56,10 +56,19 @@ theorem simulate (matchOp : ∀ q, owner q = q → Instruction owner dst bank b 
             exact real i hi
           exact tail x h
         simpa [WalkModel.step,Function.comp_def,thread] using simulate matchOp seen saved _ ok all
-      all_goals rw [Stack.run,dite_eq_left right]
       case Skip =>
-        rw [op]
-        exact simulate matchOp seen saved rest next tail
+        obtain ⟨_,ok,eq⟩ := WalkBytes.lookup op a root mem
+        rw [eq]
+        exact simulate matchOp seen saved rest ok tail
+      case Consume i =>
+        obtain ⟨_,ok,eq⟩ := WalkBytes.lookup op.2 a root mem
+        rw [eq]
+        by_cases used : i ∈ seen
+        · simpa [WalkModel.step,WalkBytes.resume,used] using simulate matchOp seen saved rest ok tail
+        · simp only [WalkModel.step,WalkBytes.resume,used,↓reduceIte]
+          rw [simulate matchOp (i::seen) saved rest ok tail]
+          rfl
+      all_goals rw [Stack.run,dite_eq_left right]
       case Accept => rw [op]; rfl
       case Jump i =>
         rw [op.2]
@@ -74,13 +83,6 @@ theorem simulate (matchOp : ∀ q, owner q = q → Instruction owner dst bank b 
         rw [op.2.2]
         exact simulate matchOp seen saved ((i,t)::(j,t)::rest) next
           (List.forall_mem_cons.mpr ⟨op.1,List.forall_mem_cons.mpr ⟨op.2.1,tail⟩⟩)
-      case Consume i =>
-        rw [op.2]
-        by_cases used : i ∈ seen
-        · simpa [WalkModel.step,used] using simulate matchOp seen saved rest next tail
-        · simp only [WalkModel.step,used,↓reduceIte]
-          rw [simulate matchOp (i::seen) saved rest next tail]
-          rfl
     · have absent := mt (a.roots q root).mp mem
       rw [ite_eq_right mem,List.erase_of_not_mem mem,Stack.run,dite_eq_right absent]
       exact simulate matchOp seen saved rest a tail

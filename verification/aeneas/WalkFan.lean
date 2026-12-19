@@ -70,19 +70,13 @@ theorem Aligned.erase (a : Aligned owner free left) {q : I} (root : owner q = q)
     exact (List.mem_erase_of_ne ne).mpr (a.forks i (List.mem_of_mem_erase h))
 
 
-theorem Aligned.union (a : Aligned owner free left) {q : I} (root : owner q = q)
-    (mem : q ∈ free) {aux alts : List I} (fan : Fan dst q aux alts)
-    (privateNodes : ∀ i ∈ aux, owner i = q) (unique : (q::aux).Nodup)
-    (seen : List I) (saved : Option B) (t : B) (rest : List (Thread I B)) :
-    ∃ after, Aligned owner (free.erase q) after ∧
-      Stack.run dst left seen saved ((q,t)::rest) =
-        Stack.run dst after seen saved (alts.map (fun i => (i,t)) ++ rest) := by
-  have ready : ∀ i ∈ aux, i ∈ left := fun i hi =>
-    a.forks i (by rw [privateNodes i hi]; exact mem)
-  obtain ⟨after,sub,unchanged,eq⟩ := expand fan seen saved t rest
-    ((a.roots q root).mpr mem) ready unique
+theorem Aligned.remove (a : Aligned owner free left) {q : I} (root : owner q = q)
+    {aux after : List I} (privateNodes : ∀ i ∈ aux, owner i = q)
+    (unique : (q::aux).Nodup) (sub : after.Sublist left)
+    (unchanged : ∀ i ∉ aux, i ∈ after ↔ i ∈ left.erase q) :
+    Aligned owner (free.erase q) after := by
   have next := a.erase root
-  refine ⟨after,⟨a.distinct.sublist sub,next.unique,?_,?_⟩,eq⟩
+  refine ⟨a.distinct.sublist sub,next.unique,?_,?_⟩
   · intro i hi
     have outside : i ∉ aux := by
       intro h
@@ -95,6 +89,19 @@ theorem Aligned.union (a : Aligned owner free left) {q : I} (root : owner q = q)
       rw [privateNodes i h] at hi
       exact a.unique.not_mem_erase hi
     exact (unchanged i outside).mpr (next.forks i hi)
+
+theorem Aligned.union (a : Aligned owner free left) {q : I} (root : owner q = q)
+    (mem : q ∈ free) {aux alts : List I} (fan : Fan dst q aux alts)
+    (privateNodes : ∀ i ∈ aux, owner i = q) (unique : (q::aux).Nodup)
+    (seen : List I) (saved : Option B) (t : B) (rest : List (Thread I B)) :
+    ∃ after, Aligned owner (free.erase q) after ∧
+      Stack.run dst left seen saved ((q,t)::rest) =
+        Stack.run dst after seen saved (alts.map (fun i => (i,t)) ++ rest) := by
+  have ready : ∀ i ∈ aux, i ∈ left := fun i hi =>
+    a.forks i (by rw [privateNodes i hi]; exact mem)
+  obtain ⟨after,sub,unchanged,eq⟩ := expand fan seen saved t rest
+    ((a.roots q root).mpr mem) ready unique
+  exact ⟨after,a.remove root privateNodes unique sub unchanged,eq⟩
 
 #print axioms GateStudy.WalkFan.expand
 end GateStudy.WalkFan

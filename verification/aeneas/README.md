@@ -366,12 +366,26 @@ simulates the worklist on the numbered binary program. Private nodes
 cannot be destinations of real instructions or appear in the initial
 stack. Their removal therefore cannot suppress another alternative.
 
-Live lanes now carry successful Rust calls at EOF and at each representative
+[SeedProof.Input.correct](SeedProof.lean) checks the extracted
+[stack initializer](../../gate-codegen/src/tagged/moves/seed.rs).
+It derives the pending rows and fallback from the old bank, using
+`SlotsProof.old_correct` at their actual indices. An eligible fresh start
+goes below the pending threads and starts with all endpoints unset.
+An existing fallback suppresses the start.
+
+[WalkProgram](WalkProgram.lean) uses one instruction graph and one
+slot index for every byte and EOF of a lane. It proves the local actions
+for anchors, requested and ignored captures, forks and byte transitions.
+[WalkBytes](WalkBytes.lean) allows a sparse or dense lookup to stand for a
+binary tree of disjoint byte ranges. The private test nodes may disappear
+from the worklist because at most one leaf consumes, with identical tags.
+
+Live lanes carry successful Rust calls at EOF and at each representative
 byte, with the actual successor IDs, saved bit and transfer connected to
 the builder's output. The resulting control and flattened moves are
-proved from those calls. The builder still owes the initial stack,
-instruction correspondence, the embedding of real IDs into numbered PCs,
-the callback effects and the wiring of outputs to rows and edges.
+proved from those calls. The builder still owes the numbered graph and its embedding
+of real IDs, slot metadata, representable input layout, callback effects
+(including the NFA adapter) and wiring of outputs to rows and edges.
 
 [`IntervalProof`](IntervalProof.lean) extracts the [interval operations](../../gate-codegen/src/tagged/interval.rs).
 Given the first candidate transition ending at or after the current byte,

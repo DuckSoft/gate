@@ -55,7 +55,7 @@ theorem popped {stack rest : Stack I T} {x : I × Vec T}
   simp [contents]
   exact (List.dropLast_append_getLast? (l := stack.val) x last).symm
 
-private theorem previous {i j : Usize} (pos : i > 0#usize)
+theorem previous {i j : Usize} (pos : i > 0#usize)
     (sub : (i - 1#usize : Result Usize) = .ok j) : i.val = j.val + 1 := by
   change UScalar.sub i 1#usize = .ok j at sub
   unfold UScalar.sub at sub

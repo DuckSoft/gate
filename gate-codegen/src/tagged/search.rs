@@ -82,18 +82,10 @@ impl Tracker {
             }
         };
         check_size(f.pending.len() + 2)?;
-        let old = |i| super::moves::old(base, i, width);
-        let mut stack = Vec::new();
         budget.spend(self.cells(f) + width)?;
-        // The anchored entry tries this position exactly once, after all
-        // earlier starts. No later start can improve an existing match.
-        if !f.saved && (start || !self.nfa.is_always_start_anchored()) {
-            stack.push((self.nfa.start_anchored(), vec![Source::Unset; width]));
-        }
-        for (i, &pc) in f.pending.iter().enumerate().rev() {
-            stack.push((pc, old(i)));
-        }
-        let saved = f.saved.then(|| old(f.pending.len()));
+        let entry =
+            (start || !self.nfa.is_always_start_anchored()).then(|| self.nfa.start_anchored());
+        let seed = super::moves::seed::prepare(base, width, &f.pending, f.saved, entry);
         let mut seen = HashSet::new();
         let mut successors = HashSet::new();
         let inspect = |pc, depth: usize, pending: usize| -> Result<Action<'_, StateID>> {
@@ -147,7 +139,7 @@ impl Tracker {
                 }
             })
         };
-        let out = walk(stack, saved, Source::Boundary, inspect, |pc| {
+        let out = walk(seed.stack, seed.fallback, Source::Boundary, inspect, |pc| {
             successors.insert(pc)
         })?;
         Ok((

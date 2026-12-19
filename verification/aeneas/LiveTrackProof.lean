@@ -114,6 +114,7 @@ theorem cursor (p : Projection v w src dst m g) (j : Jobs inst pred sets jobs w 
     in a live list. Backward closure and coverage of winners are derived. -/
 structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
     (r : Regex.Program) (slots : Fin width → Nat) (g : Machine) where
+  program : WalkProgram.Tracker r slots
   anchored : Bool
   silent : anchored = true → ∀ look,
     Stack.Silent (selected r slots Source.boundary false look) r.entry
@@ -123,7 +124,7 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
   root : ∀ h, (label 0 h).start = true ∧ (label 0 h).control = ⟨[],false⟩
   finish : ∀ q h, (row g q).winner = some id.val →
     let l := label q h
-    ∃ out, Nonempty (WalkClosure.Call r slots anchored l.start none
+    ∃ out, Nonempty (WalkClosure.Call r slots program anchored l.start none
       (load l.base width l.control) out) ∧
       out.saved = true ∧ (row g q).values = out.transfer.val.map MovesProof.decode
   step : ∀ q (b : UInt8), Path.graphic b →
@@ -132,7 +133,7 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
             let dst := label e.target h'
             let f := load src.base width src.control
             ∃ first, ReuseProof.Shared r slots anchored src.start f first b ∧
-              ∃ out, Nonempty (WalkClosure.Call r slots anchored src.start (some first) f out) ∧
+              ∃ out, Nonempty (WalkClosure.Call r slots program anchored src.start (some first) f out) ∧
               dst.start = false ∧ dst.control = WalkClosure.control out ∧
               ∃ (parts : List Layout.Part) (part : Layout.Part),
                 parts[position sets m id e.target]? = some part ∧
