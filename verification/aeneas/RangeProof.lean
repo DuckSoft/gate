@@ -2,7 +2,7 @@ import ModuleProof
 import Contract.Literal
 
 open Aeneas Aeneas.Std GateStudy.Loops GateStudy.ModuleProof GateStudy.EmitterProof
-open GateStudy.Contract.Literal selectors
+open GateStudy.Contract.Literal GateStudy.selectors
 namespace GateStudy.RangeProof
 
 abbrev Piece := Usize × Usize

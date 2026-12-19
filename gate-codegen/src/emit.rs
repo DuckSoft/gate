@@ -5,8 +5,6 @@ use std::fmt::Write;
 
 /// Generated Rust for the native part of one host's selector.
 pub(super) const SOURCE_LIMIT: usize = 4 * 1024 * 1024;
-/// Cells in the transition table of one host's selector.
-pub(super) const TABLE_CELL_LIMIT: usize = 4 * 1024 * 1024;
 
 fn native_states(plan: &Plan) -> usize {
     plan.table.iter().filter(|&&t| !t).count()
@@ -24,42 +22,6 @@ fn answer(plan: &Plan, i: usize) -> String {
         None => "None".to_string(),
         Some(id) => format!("Some(RouteId({id}))"),
     }
-}
-
-// The table contains the union of all requested residual machines. A row
-// stores pre-multiplied successor offsets followed by its end-of-input result.
-fn table(plan: &Plan, src: &mut String) -> Result<Vec<usize>> {
-    let ids: Vec<_> = (0..plan.states.len()).filter(|&i| plan.table[i]).collect();
-    let mut offsets = vec![0; plan.states.len()];
-    if ids.is_empty() {
-        return Ok(offsets);
-    }
-    let mut columns = BTreeMap::new();
-    let mut representatives = vec![];
-    let mut class = [0u8; 256];
-    state::columns(
-        &plan.states,
-        &ids,
-        &mut class,
-        &mut representatives,
-        |key, next| *columns.entry(key).or_insert(next),
-    );
-    let width = representatives.len();
-    let count = ids.len() * (width + 1);
-    if count > TABLE_CELL_LIMIT {
-        return Err(Error::TableTooLarge {
-            states: ids.len(),
-            classes: width,
-            limit: TABLE_CELL_LIMIT,
-        });
-    }
-    let tag = crate::selectors::table_tag(count);
-    let mut addresses = vec![None; plan.states.len()];
-    state::targets(&plan.states, &ids, width, tag, &mut offsets, &mut addresses);
-    let mut cells = Vec::with_capacity(count);
-    state::cells(&plan.states, &ids, &representatives, &addresses, &mut cells);
-    crate::selectors::plain_table(src, &class, &cells, width, tag);
-    Ok(offsets)
 }
 
 struct Native<'a> {
@@ -123,41 +85,46 @@ impl Native<'_> {
 
 pub(super) fn render(plan: &Plan) -> Result<String> {
     let mut src = String::new();
-    let offsets = table(plan, &mut src)?;
+    let mut columns = BTreeMap::new();
+    let Some(offsets) = state::table(&plan.states, &plan.table, &mut src, move |key, next| {
+        *columns.entry(key).or_insert(next)
+    })
+    .map_err(|e| Error::TableTooLarge {
+        states: e.states,
+        classes: e.classes,
+        limit: state::TABLE_CELL_LIMIT,
+    })?
+    else {
+        return Ok(src);
+    };
     let base = src.len();
-    if plan.table[0] {
-        src.push_str("table(path, 0)\n");
-    } else {
-        let mut shared = vec![false; plan.states.len()];
-        let mut seen = vec![false; plan.states.len()];
-        shared[0] = true;
-        for (i, s) in plan.states.iter().enumerate() {
-            for &t in s.next.iter().collect::<BTreeSet<_>>() {
-                shared[t] |= i == t || seen[t];
-                seen[t] = true;
-            }
+    let mut shared = vec![false; plan.states.len()];
+    let mut seen = vec![false; plan.states.len()];
+    shared[0] = true;
+    for (i, s) in plan.states.iter().enumerate() {
+        for &t in s.next.iter().collect::<BTreeSet<_>>() {
+            shared[t] |= i == t || seen[t];
+            seen[t] = true;
         }
-        let mut native = Native {
-            plan,
-            offsets,
-            shared,
-            pending: BTreeSet::from([0]),
-            base,
-        };
-        let mut emitted = BTreeSet::new();
-        src.push_str(
-            "let mut bytes = path.iter(); let mut state = 0usize;\nloop { match state {\n",
-        );
-        while let Some(i) = native.pending.pop_first() {
-            if !emitted.insert(i) {
-                continue;
-            }
-            writeln!(src, "{i} => {{").unwrap();
-            native.block(&mut src, i, 0)?;
-            src.push_str("}\n");
-        }
-        src.push_str("_ => unreachable!(),\n} }\n");
     }
+    let mut native = Native {
+        plan,
+        offsets,
+        shared,
+        pending: BTreeSet::from([0]),
+        base,
+    };
+    let mut emitted = BTreeSet::new();
+    src.push_str("let mut bytes = path.iter(); let mut state = 0usize;\nloop { match state {\n");
+    while let Some(i) = native.pending.pop_first() {
+        if !emitted.insert(i) {
+            continue;
+        }
+        writeln!(src, "{i} => {{").unwrap();
+        native.block(&mut src, i, 0)?;
+        src.push_str("}\n");
+    }
+    src.push_str("_ => unreachable!(),\n} }\n");
     if src.len() - base > SOURCE_LIMIT {
         return Err(too_large(plan));
     }

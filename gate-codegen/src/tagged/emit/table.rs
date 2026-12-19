@@ -4,7 +4,7 @@
 mod cells;
 use super::{answer, edge, parallel, Graph, Loc, Result, FIRST, WIDTH};
 use crate::{
-    emit::TABLE_CELL_LIMIT,
+    state::TABLE_CELL_LIMIT,
     tagged::{identity, limit},
     Error,
 };

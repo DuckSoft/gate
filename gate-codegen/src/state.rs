@@ -103,3 +103,60 @@ pub(crate) fn columns(
         b += 1;
     }
 }
+
+fn selected(table: &[bool]) -> Vec<usize> {
+    let mut ids = Vec::new();
+    let mut i = 0;
+    while i < table.len() {
+        if table[i] {
+            ids.push(i);
+        }
+        i += 1;
+    }
+    ids
+}
+
+pub(crate) const TABLE_CELL_LIMIT: usize = 4 * 1024 * 1024;
+
+pub(crate) struct TooLarge {
+    pub(crate) states: usize,
+    pub(crate) classes: usize,
+}
+
+/// Emit all table rows and return offsets only when native code is needed.
+pub(crate) fn table(
+    states: &[State],
+    table: &[bool],
+    src: &mut impl crate::selectors::Writer,
+    intern: impl FnMut(Vec<usize>, usize) -> usize,
+) -> Result<Option<Vec<usize>>, TooLarge> {
+    assert!(states.len() == table.len());
+    let ids = selected(table);
+    let mut offsets = vec![0; states.len()];
+    if ids.is_empty() {
+        return Ok(Some(offsets));
+    }
+    let mut representatives = Vec::new();
+    let mut class = [0u8; 256];
+    columns(states, &ids, &mut class, &mut representatives, intern);
+    let width = representatives.len();
+    let count = ids.len() * (width + 1);
+    if count > TABLE_CELL_LIMIT {
+        return Err(TooLarge {
+            states: ids.len(),
+            classes: width,
+        });
+    }
+    let tag = crate::selectors::table_tag(count);
+    let mut addresses = vec![None; states.len()];
+    targets(states, &ids, width, tag, &mut offsets, &mut addresses);
+    let mut data = Vec::with_capacity(count);
+    cells(states, &ids, &representatives, &addresses, &mut data);
+    crate::selectors::plain_table(src, &class, &data, width, tag);
+    if table[0] {
+        src.text("table(path, 0)\n");
+        Ok(None)
+    } else {
+        Ok(Some(offsets))
+    }
+}

@@ -729,6 +729,16 @@ the actual loop builds the first representatives in byte order and
 writes the final column indices, including the unused zero entries
 above byte 127. `CellLayout` uses these results directly.
 
+[Driver](Driver.lean) extracts the actual table driver together with
+the [selector writer](../../gate-codegen/src/selectors.rs). A successful
+call either finds no table rows, prepares offsets for native branches
+or emits the entry call `table(path, 0)` after the table function.
+[SelectIds](SelectIds.lean) proves that selection visits each enabled
+row exactly once in ascending order. The [Option clone adapter](Router/FunsExternal.lean)
+supplies standard library semantics for the initially empty addresses.
+The driver proof checks the array length before the mutable slice is
+written back, and the Rust limit before allocating the cell vector.
+
 ## Native dispatch and inlining
 
 [DispatchProof](DispatchProof.lean) describes the worklist of outer

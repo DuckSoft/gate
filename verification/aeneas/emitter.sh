@@ -9,7 +9,10 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
-cp "$root/gate-codegen/src/"{selectors.rs,selectors/ranges.rs} .
+mkdir selectors Router
+cp "$root/gate-codegen/src/selectors.rs" .
+cp "$root/gate-codegen/src/selectors/ranges.rs" selectors/
+printf '%s\n' 'pub mod state;' 'pub mod selectors;' >router.rs
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
@@ -25,10 +28,15 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 extract generator emitter::module
-extract selectors append finish ranges::lower array plain_table table_tag
+charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
+  --start-from crate::selectors::append --start-from crate::selectors::finish \
+  --start-from crate::selectors::ranges::lower --start-from crate::state::table \
+  -- --edition=2021 --crate-type=lib -Adead-code router.rs
+aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
+  -split-files -no-progress-bar -dest Router router.llbc
+cp "$root/verification/aeneas/Router/FunsExternal.lean" Router/
 extract moves lower projection old seed::prepare identity render::assignment render::finish
 extract simulation check
-extract state targets cells columns
 extract priority winner
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
@@ -56,7 +64,7 @@ cp "$root/verification/aeneas/Walk/FunsExternal.lean" Walk/
 aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files   -no-progress-bar -dest Reader reader.llbc
 cp "$root/verification/aeneas/Reader/FunsExternal.lean" Reader/
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
-    ./*.lean {Reader,Walk}/{Types,Funs,FunsExternal}.lean; then
+    ./*.lean {Reader,Walk,Router}/{Types,Funs,FunsExternal}.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
@@ -73,15 +81,15 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Loops Generator Selectors IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure State Thompson Cells Live Interval; do
+for module in Loops Generator Router/Types Router/FunsExternal Router/Funs IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in EmitterProof ModuleProof ReaderProof WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout; do
+    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -159,6 +167,8 @@ grep -Fq "'GateStudy.TableText.roundtrip' " audit
 grep -Fq "'GateStudy.TableOnly.built' " audit
 grep -Fq "'GateStudy.TableOnly.selection' " audit
 grep -Fq "'GateStudy.CellLayout.packed' " audit
+grep -Fq "'GateStudy.SelectIds.selected' " audit
+grep -Fq "'GateStudy.Driver.table' " audit
 grep -Fq "'GateStudy.CellLayout.selection' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit
