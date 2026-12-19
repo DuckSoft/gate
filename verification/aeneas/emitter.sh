@@ -11,7 +11,7 @@ cd "$scratch"
 cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
 printf '%s\n' 'pub mod input;' 'pub mod emitter;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
-cp "$root/gate-codegen/src/tagged/"{moves,live,interval}.rs .
+cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/render.rs" .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,ranges}.rs .
 extract() {
@@ -45,11 +45,15 @@ RS
 ./interface > policies.rs
 cp "$root/src/policy.rs" reader.rs
 OUT_DIR="$scratch" charon rustc --preset aeneas --sysroot default --dest-file reader.llbc   -- --edition=2021 --crate-type=lib -Adead-code reader.rs
-mkdir Reader
+charon rustc --preset aeneas --sysroot default --start-from 'crate::walk' --dest-file walk.llbc \
+  -- --edition=2021 --crate-type=lib -Adead-code walk.rs
+mkdir Reader Walk
+aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files -no-progress-bar -dest Walk walk.llbc
+cp "$root/verification/aeneas/Walk/FunsExternal.lean" Walk/
 aeneas -backend lean -loops-to-rec -use-lean-modules false -split-files   -no-progress-bar -dest Reader reader.llbc
 cp "$root/verification/aeneas/Reader/FunsExternal.lean" Reader/
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
-    ./*.lean Reader/{Types,Funs,FunsExternal}.lean; then
+    ./*.lean {Reader,Walk}/{Types,Funs,FunsExternal}.lean; then
   echo 'Incomplete translation of an emitter' >&2
   exit 1
 fi
@@ -67,10 +71,10 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
-    Reader/Types Reader/FunsExternal Reader/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Ranges Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof ReaderProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof ReaderProof WalkVec WalkModel WalkProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof RankProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof InternProof RangeProof TrieProof BitProof LiteralProof PatternProof BasisProof LanguageProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof NativeProof CellsProof CellArrayProof \
@@ -85,6 +89,7 @@ done
 for name in subject contains invoke_all; do
   grep -Fq "'GateStudy.ReaderProof.$name' " audit
 done
+grep -Fq "'GateStudy.WalkProof.correct' " audit
 for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit
 done

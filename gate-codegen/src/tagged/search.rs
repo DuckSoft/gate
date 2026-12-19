@@ -1,5 +1,6 @@
 //! Ordered, leftmost-first closure delayed until the byte (or EOF) is known.
 //! Each pattern owns its priority order and its fallback match.
+use super::walk::{walk, Action};
 use super::{limit, Budget, Error, Result, Source, Template};
 use regex_automata::{
     nfa::thompson::{State, Transition, NFA},
@@ -92,81 +93,69 @@ impl Tracker {
         for (i, &pc) in f.pending.iter().enumerate().rev() {
             stack.push((pc, old(i)));
         }
-        let mut saved = f.saved.then(|| old(f.pending.len()));
-        let mut out = Frontier::default();
-        let mut transfer = Vec::new();
+        let saved = f.saved.then(|| old(f.pending.len()));
         let mut seen = HashSet::new();
         let mut successors = HashSet::new();
-        while let Some((pc, mut tags)) = stack.pop() {
+        let inspect = |pc, depth: usize, pending: usize| -> Result<Action<'_, StateID>> {
             budget.spend(1)?;
-            check_size(stack.len() + out.pending.len() + 2)?;
+            check_size(depth + pending + 2)?;
             if !seen.insert(pc) {
-                continue;
+                return Ok(Action::Skip);
             }
-            let mut consume = |next: Option<StateID>| {
-                if let Some(next) = next.filter(|&pc| successors.insert(pc)) {
-                    out.pending.push(next);
-                    transfer.extend_from_slice(&tags);
-                }
-            };
-            match self.nfa.state(pc) {
-                State::Fail => {}
-                State::Match { .. } => {
-                    // Higher-priority threads already advanced. Keep them,
-                    // replacing only the fallback, and cut off lower choices.
-                    saved = Some(tags);
-                    break;
-                }
+            let consume = |next: Option<StateID>| next.map_or(Action::Skip, Action::Consume);
+            Ok(match self.nfa.state(pc) {
+                State::Fail => Action::Skip,
+                State::Match { .. } => Action::Accept,
                 State::Look { look, next } => {
                     if match look {
                         Look::Start | Look::StartLF | Look::StartCRLF => start,
                         Look::End | Look::EndLF | Look::EndCRLF => bytes.is_none(),
                         _ => unreachable!("the route compiler rejects word assertions"),
                     } {
-                        stack.push((*next, tags));
+                        Action::Jump(*next)
+                    } else {
+                        Action::Skip
                     }
                 }
-                State::Capture { slot, next, .. } => {
-                    if let Some(&j) = self.slots.get(&slot.as_usize()) {
-                        tags[j] = Source::Boundary;
-                    }
-                    stack.push((*next, tags));
-                }
+                State::Capture { slot, next, .. } => match self.slots.get(&slot.as_usize()) {
+                    Some(&j) => Action::Write(*next, j),
+                    None => Action::Jump(*next),
+                },
                 State::Union { alternates } => {
                     budget.spend(alternates.len() * (1 + width))?;
-                    check_size(stack.len() + out.pending.len() + alternates.len())?;
-                    for &alt in alternates.iter().rev() {
-                        stack.push((alt, tags.clone()));
-                    }
+                    check_size(depth + pending + alternates.len())?;
+                    Action::Union(alternates)
                 }
                 State::BinaryUnion { alt1, alt2 } => {
                     budget.spend(width)?;
-                    stack.push((*alt2, tags.clone()));
-                    stack.push((*alt1, tags));
+                    Action::Split(*alt1, *alt2)
                 }
                 State::ByteRange { trans } => {
-                    consume(follow(bytes.as_deref_mut(), std::slice::from_ref(trans)));
+                    consume(follow(bytes.as_deref_mut(), std::slice::from_ref(trans)))
                 }
-                State::Sparse(ts) => {
-                    consume(follow(bytes.as_deref_mut(), &ts.transitions));
-                }
+                State::Sparse(ts) => consume(follow(bytes.as_deref_mut(), &ts.transitions)),
                 State::Dense(ts) => {
                     let Some(range) = bytes.as_deref_mut() else {
-                        continue;
+                        return Ok(Action::Skip);
                     };
                     let first = ts.matches_byte(range.start);
                     super::interval::dense(range, |b| -> Result<bool> {
                         budget.spend(1)?;
                         Ok(ts.matches_byte(b) == first)
                     })?;
-                    consume(first);
+                    consume(first)
                 }
-            }
-        }
-        if let Some(values) = saved {
-            out.saved = true;
-            transfer.extend(values);
-        }
-        Ok((out, transfer))
+            })
+        };
+        let out = walk(stack, saved, Source::Boundary, inspect, |pc| {
+            successors.insert(pc)
+        })?;
+        Ok((
+            Frontier {
+                pending: out.pending,
+                saved: out.saved,
+            },
+            out.transfer,
+        ))
     }
 }

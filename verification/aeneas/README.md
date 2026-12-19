@@ -342,9 +342,21 @@ priority stack to the recursive ordered search. Each previously unseen
 instruction can increase stack depth by at most one after binary lowering.
 Twice the number of unvisited instructions plus the stack length decreases
 on every step. A closed region with no accepting or consuming exit justifies
-omitting an anchored start away from position zero. This proof uses the
-stack algorithm. The Rust collections, NFA instruction adapter and
-anchoring flag still need a correspondence proof.
+omitting an anchored start away from position zero.
+
+[WalkProof.correct](WalkProof.lean) checks the extracted production
+[worklist loop](../../gate-codegen/src/tagged/walk.rs) against a
+[top-first stack](WalkModel.lean) for any successful traversal. Each PC
+is processed once. A consuming successor keeps its first tag vector.
+An accept replaces the fallback and cuts the remaining stack without
+discarding earlier successors. The transfer concatenates pending vectors
+in order and appends the saved vector last. [WalkVec](WalkVec.lean)
+proves the reverse push order for arbitrary slices, including empty ones.
+[Vec::pop](Walk/FunsExternal.lean) is modeled by reading and removing
+the last element. Copy must clone identically. The callbacks must account
+for visited PCs, successor membership and decreasing work budget.
+The instruction adapter and initial frontier still need a bridge to
+the numbered program.
 
 [`IntervalProof`](IntervalProof.lean) extracts the [interval operations](../../gate-codegen/src/tagged/interval.rs).
 Given the first candidate transition ending at or after the current byte,
