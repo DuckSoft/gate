@@ -61,6 +61,15 @@ theorem accepted_source (accepted : RustAccepted project (build project env) con
       subst files
       exact ⟨printed, correct⟩
 
+/-- Model the sequence of Claims calls using the emitted infix tokens.
+    The specification consults the indexed policy table directly. -/
+theorem accepted_calls (accepted : RustAccepted project (build project env) config files program) :
+    files.policies = Predicate.file (Predicate.code accepted.nix) ∧
+    ∀ id client s, Predicate.calls id client s (Predicate.code accepted.nix) =
+      Predicate.observed s client (Native.lookup (table accepted.nix) id) :=
+  ⟨(accepted_source accepted).1, fun id client s =>
+    Predicate.calls_correct id client s (table accepted.nix)⟩
+
 /-- Specialize the source result to the original name-based policy,
     including the evidence extracted from the two documents and grants. -/
 theorem named_claims (accepted : RustAccepted project (build project env) config files program)
@@ -128,6 +137,7 @@ end GateStudy.EmitterProof
 #print axioms GateStudy.EmitterProof.module_correct
 #print axioms GateStudy.EmitterProof.policy_module
 #print axioms GateStudy.EmitterProof.accepted_source
+#print axioms GateStudy.EmitterProof.accepted_calls
 #print axioms GateStudy.EmitterProof.named_claims
 #print axioms GateStudy.EmitterProof.iap_correct
 #print axioms GateStudy.EmitterProof.request

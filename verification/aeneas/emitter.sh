@@ -63,7 +63,7 @@ for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
 for name in literal_correct index_correct expression_correct module_correct policy_module \
-    accepted_source named_claims iap_correct request; do
+    accepted_source accepted_calls named_claims iap_correct request; do
   grep -Fq "'GateStudy.EmitterProof.$name' " audit
 done
 for name in lower_correct every_path; do

@@ -49,8 +49,10 @@ or per-configuration certificate is an input to the proof.
   [`Correct`](../Contract/Compiler.lean) under `RustMatch`. This explicit
   backend assumption says that compiling and including a file in this Rust
   subset implements its token semantics with pure, total claim reads.
-  Boolean results are observable. The number and timing of reads are outside
-  the contract.
+  Only the Boolean result is observable at this boundary.
+- `accepted_calls` proves the sequence of claim reads in the source token
+  semantics, including skipped branches and nested parentheses. It does
+  not count memory loads performed by optimized code.
 
 The proof trusts Charon and Aeneas extraction, the correspondence between
 Nix evaluation and the typed input conversion, and the small `String`

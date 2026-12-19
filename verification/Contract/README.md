@@ -131,8 +131,13 @@ comparison tape may reject inputs but cannot rewrite them. The
 slices from the named configuration, checking Rust representation sizes.
 Nothing in this process asks whether a generated answer is correct.
 
-The token semantics uses pure total claim reads. It proves the Boolean
-value and leaves the number and timing of reads outside the contract.
+[Predicate.trace_emit](Predicate.lean) proves the order and multiplicity of
+claim reads in the short-circuit token semantics. The reader consumes a
+skipped group to balance parentheses without consulting its claims.
+[accepted_calls](../aeneas/EmitterProof.lean) extends this to the whole
+policy file. A wrong provider, an external policy, an unknown index and a
+login-only arm all read zero claims. The result concerns source evaluation.
+It makes no prediction about timing or memory accesses after optimization.
 [The extraction notes](../aeneas/README.md) describe the trusted
 standard-library operations and build glue.
 

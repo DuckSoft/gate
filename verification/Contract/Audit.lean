@@ -23,6 +23,8 @@ open GateStudy.Contract
 #print axioms generate_dispatch
 #print axioms Predicate.print_expr
 #print axioms Predicate.execute_emit
+#print axioms Predicate.trace_emit
+#print axioms Predicate.calls_correct
 #print axioms Predicate.generate_total
 #print axioms Predicate.named_oidc
 #print axioms GateStudy.Contract.combine
