@@ -1,3 +1,4 @@
+import KeyProof
 import RoleProof
 import HostProof
 import RankProof
@@ -53,11 +54,16 @@ structure Frontend (rules : Routing.Rules n) where
   owners : ActivityProof.Owners
   row : Fin n → priority.Predicate
   rows : Slice priority.Predicate
-  layout : rows.val = (RankProof.ranked rules).map row
+  order : KeyProof.Sorted rules
+  rendered : rows.val = order.indices.map row
   original : ∀ i, (row i).id.val = i.val
   calls : HostProof.Compile rules row root (RankProof.ranked rules) nodes
-  writes : MarkProof.Rows (RankProof.slot rules rows layout) row (RankProof.ranked rules) owners
+  writes : MarkProof.Rows (RankProof.slot rules rows (rendered.trans (by rw [KeyProof.order order]))) row (RankProof.ranked rules) owners
   roles : RoleProof.Layout nodes.slice (ActivityProof.view owners)
+
+theorem Frontend.layout (front : Frontend rules) :
+    front.rows.val = (RankProof.ranked rules).map front.row := by
+  rw [front.rendered, KeyProof.order front.order]
 
 /-- The remaining subset obligations concern interning, EOF closure
     and the projection of terminal nodes onto the active marks. -/

@@ -6,8 +6,8 @@ namespace GateStudy.RankProof
 
 variable {n : Nat} (rs : Rules n)
 
-/-- The stable sort in machine_with uses (kind, Reverse(encoded length)).
-    The declaration index is not a component of this key. -/
+/-- The reference order is a stable sort by kind and descending encoded length.
+    KeyProof shows the equivalence with the explicit declaration index tie-break. -/
 def le (i j : Fin n) : Bool :=
   let a := (rs i).matcher
   let b := (rs j).matcher

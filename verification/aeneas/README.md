@@ -116,8 +116,8 @@ rules, with the original route ID breaking ties.
 [RankProof](RankProof.lean) computes the permutation using a stable sort of
 the original IDs. It derives coverage, the tie order and consecutive
 owner ranks from that sort and the size of the actual predicate slice.
-The remaining correspondence is that Rust's `sort_by_key` with the same
-encoded lengths produces these rows with their original IDs.
+[KeyProof](KeyProof.lean) derives this order from the actual Rust keys
+and the standard sorted-permutation contract.
 
 The scan theorem's `Frontier` premise requires the acceptance and exclusion marks to give the right
 eligibility bit through the first eligible rule. A pruned subset may have
@@ -1014,6 +1014,18 @@ still requires the typed site adapter and the host compiler contract
 for every successful callback. `Producer.requests` uses the extracted
 session readers. `Producer.universal` separately exposes Nix projection
 and backend assumptions when stating the goal for compiled programs.
+
+## Route ordering
+
+[KeyProof](KeyProof.lean) follows the extracted Rust `priority::key` loop
+over the original bytes. Every successful prefix key has exactly the
+length of the percent-encoded literal. The final key field is the original
+declaration index, so even an unstable sort preserves declaration order
+within each tie. Given the standard sort contract (ordered permutation),
+`KeyProof.order` identifies the resulting indices with the stable reference
+order in [RankProof](RankProof.lean). `RouteProof.Frontend` uses this
+derivation for predicate rows. The surrounding iterator and standard
+library sort implementation are outside extraction.
 
 ## Replay the generator proofs
 

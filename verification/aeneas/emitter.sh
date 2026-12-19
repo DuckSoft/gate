@@ -43,7 +43,7 @@ aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false 
 cp "$root/verification/aeneas/Router/"{TypesExternal,FunsExternal}.lean Router/
 extract moves lower projection old seed::prepare identity render::assignment render::finish graph::check native::write packed::cell packed::result packed::dispatch
 extract simulation check
-extract priority winner
+extract priority winner key
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
 extract pruning dominator keep summarize retain label
 extract thompson repeat sequence alternatives
@@ -92,7 +92,7 @@ for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof \
+for module in EmitterProof PlanProof PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
     ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof RoleProof RouteProof DfaProof \
     PlainProof IntervalProof DenseProof ReuseProof LiveProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
     ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
@@ -217,6 +217,8 @@ grep -Fq "'GateStudy.BranchProof.simulate' " audit
 grep -Fq "'GateStudy.TagHead.roundtrip' " audit
 grep -Fq "'GateStudy.TagTree.parsed' " audit
 grep -Fq "'GateStudy.TagText.roundtrip' " audit
+grep -Fq "'GateStudy.KeyProof.correct' " audit
+grep -Fq "'GateStudy.KeyProof.order' " audit
 grep -Fq "'GateStudy.Contract.host_rules' " audit
 grep -Fq "'GateStudy.Producer.output' " audit
 grep -Fq "'GateStudy.Producer.trace' " audit
