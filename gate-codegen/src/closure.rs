@@ -61,3 +61,28 @@ pub fn closure(
     }
     queue
 }
+
+fn consume(row: &[(Edge, usize)], bit: u128, dst: &mut Vec<usize>) {
+    let mut j = 0;
+    while j < row.len() {
+        let (edge, to) = row[j];
+        if let Edge::Bytes(mask) = edge {
+            if mask & bit != 0 {
+                dst.push(to);
+            }
+        }
+        j += 1;
+    }
+}
+
+/// Collect destinations before taking epsilon closure. Different edges
+/// can reach the same destination, so closure also deduplicates the seeds.
+pub fn targets(edges: &[Vec<(Edge, usize)>], active: &[usize], bit: u128) -> Vec<usize> {
+    let mut dst = Vec::new();
+    let mut i = 0;
+    while i < active.len() {
+        consume(&edges[active[i]], bit, &mut dst);
+        i += 1;
+    }
+    dst
+}

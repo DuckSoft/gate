@@ -25,7 +25,7 @@ extract generator emitter::module
 extract moves lower projection old
 extract simulation check
 extract priority winner
-extract closure closure
+extract closure closure targets
 extract pruning dominator keep
 extract ranges lower
 if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
@@ -48,7 +48,7 @@ for module in Loops Generator IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch 
     Moves Simulation Priority Pruning Closure Ranges; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof RangeProof RouteProof; do
+for module in EmitterProof MovesProof SlotsProof ProjectionProof SimulationProof PriorityProof ClosureProof PruningProof SubsetProof RangeProof RouteProof; do
   cp "$root/verification/aeneas/$module.lean" .
   lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
 done
@@ -70,6 +70,10 @@ for name in scan_correct winner_correct; do
   grep -Fq "'GateStudy.PriorityProof.$name' " audit
 done
 grep -Fq "'GateStudy.ClosureProof.closure_correct' " audit
+grep -Fq "'GateStudy.ClosureProof.transition_correct' " audit
+for name in reachable eof CloseRun.exact_image; do
+  grep -Fq "'GateStudy.SubsetProof.$name' " audit
+done
 grep -Fq "'GateStudy.RangeProof.ranges_correct' " audit
 for name in dominator_correct invariant pruned_winner; do
   grep -Fq "'GateStudy.PruningProof.$name' " audit

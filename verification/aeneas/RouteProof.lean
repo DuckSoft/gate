@@ -1,28 +1,36 @@
 import EmitterProof
-import PruningProof
+import SubsetProof
 import TDFA.Selection
 
 open Aeneas Aeneas.Std
 open GateStudy.Contract GateStudy.Spec GateStudy.Spec.IAP
-open GateStudy.PriorityProof GateStudy.PruningProof
+open GateStudy.PriorityProof GateStudy.PruningProof GateStudy.SubsetProof
 
 namespace GateStudy.RouteProof
 
-/-- Interface still owed by NFA construction and the closure worklist.
-    It describes the language of each rule separately, before pruning.
-    Neither the winning ID nor any capture span is supplied. -/
-structure Boundary (N : Type) {n : Nat} (rules : Routing.Rules n) (p : Path.Bytes) where
-  view : View N
-  full : Nodes N
-  kept : Nodes N
-  eof : N → N → Prop
-  path : Reachable view full kept
-  finish : End view full eof
+def spellsPath (p : Path.Bytes) (bits : List U128) :=
+  List.Forall₂ (fun (b : UInt8) (m : U128) => m.val = 2 ^ b.toNat) p bits
+
+/-- The graph builder owes per-rule recognition and local edge invariants.
+    The retained run records extracted worklist calls on this path. -/
+structure Boundary {n : Nat} (rules : Routing.Rules n) (p : Path.Bytes) where
+  graph : ClosureProof.Graph
+  view : View Usize
+  edges : Edges graph view
+  bits : List U128
+  spells : spellsPath p bits
+  kept : Nodes Usize
+  path : Run graph view bits kept
+  terminal : Nodes Usize
+  finish : CloseRun graph bits.isEmpty true kept terminal
   row : Fin n → priority.Predicate
   slot : Fin n → Usize
-  raw : ∀ i, Routing.eligible rules p i ↔ wins view (image eof full) (slot i)
+  raw : ∀ path bs, spellsPath path bs → ∀ i, Routing.eligible rules path i ↔
+      wins view (image (eps graph bs.isEmpty true) (full graph bs)) (slot i)
   marks : Marks
-  reads : ∀ i, visible marks (row i) ↔ wins view (image eof kept) (slot i)
+  reads : ∀ q, marks q = true ↔ terminal q
+  accepts : ∀ i q, q = (row i).accept ↔ view.owner q = some (slot i) ∧ view.accept q
+  excludes : ∀ i q, q ∈ (row i).exclusions.val ↔ view.owner q = some (slot i) ∧ view.marker q
   rows : Slice priority.Predicate
   ids : List (Fin n)
   layout : rows.val = ids.map row
@@ -31,19 +39,35 @@ structure Boundary (N : Type) {n : Nat} (rules : Routing.Rules n) (p : Path.Byte
   covers : ∀ i, i ∈ ids
   indices : ids.map (fun i => (slot i).val) = List.range' 0 ids.length
 
-variable {N : Type} {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+variable {n : Nat} {rules : Routing.Rules n} {p : Path.Bytes}
+
+private theorem visible_iff (input : Boundary rules p) (i : Fin n) :
+    visible input.marks (input.row i) ↔ wins input.view input.terminal (input.slot i) := by
+  simp only [visible,Bool.and_eq_true,Bool.not_eq_true',Bool.eq_false_iff,Ne,
+    List.any_eq_true,input.reads,input.excludes,wins,blocked,has]
+  constructor
+  · rintro ⟨ok,absent⟩
+    refine ⟨⟨_,ok,(input.accepts i _).mp rfl⟩,?_⟩
+    rintro ⟨q,mem,owner,marker⟩
+    exact absent ⟨q,⟨owner,marker⟩,mem⟩
+  · rintro ⟨⟨q,mem,owner,accept⟩,absent⟩
+    refine ⟨(input.accepts i q).mpr ⟨owner,accept⟩ ▸ mem,?_⟩
+    rintro ⟨v,tag,active⟩
+    exact absent ⟨v,active,tag⟩
 
 /-- The extracted Rust priority scan composed with the implicit symbolic
     machine. This is an intermediate decision, before Rust source emission. -/
-def choose (input : Boundary N rules p) (initial : TDFA.Bank) :
+def choose (input : Boundary rules p) (initial : TDFA.Bank) :
     Result (Option (Routing.Selection n)) := do
   let out ← priority.winner member input.rows input.marks
   Result.ok (TDFA.Ordered.decideWinner rules initial p (out.map (fun i => i.val)))
 
-theorem selection (input : Boundary N rules p) (initial : TDFA.Bank) :
+theorem selection (input : Boundary rules p) (initial : TDFA.Bank) :
     choose input initial = .ok (some (Routing.select rules p)) := by
   obtain ⟨out,scan,win⟩ := pruned_winner rules p input.marks input.row input.slot
-    input.path input.finish input.raw input.reads input.rows input.ids input.layout
+    (reachable input.edges input.path) (SubsetProof.eof input.edges input.bits)
+    (input.raw p input.bits input.spells)
+    (by intro i; rw [visible_iff, input.finish.exact_image]) input.rows input.ids input.layout
     input.original input.ordered input.covers input.indices
   simp only [choose,scan,bind_ok,TDFA.Ordered.decide_correct rules initial p _ win]
 
@@ -58,7 +82,7 @@ theorem request (accepted : RustAccepted project (EmitterProof.build project env
     (j : HostId (project config))
     (ctx : Context (routeCount (project config) j) (project config).policies.length)
     (raw : Path.Bytes) (path : Path.canon raw = some p)
-    (input : Boundary N (meaning accepted.nix ok j).rules p) (initial : TDFA.Bank) :
+    (input : Boundary (meaning accepted.nix ok j).rules p) (initial : TDFA.Bank) :
     files.policies = Predicate.file (Predicate.code accepted.nix) ∧
     let site := meaning accepted.nix ok j
     let native : NativeDecision (project config).policies.length :=

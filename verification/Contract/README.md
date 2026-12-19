@@ -105,6 +105,8 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`projection_correct` and `finish_correct`](../aeneas/ProjectionProof.lean) | Every checked change of register layout preserves related banks through a transfer and gives equal results on all renamed EOF reads along checked paths. |
 | [`scan_correct` and `winner_correct`](../aeneas/PriorityProof.lean) | The Rust EOF scan returns the minimum-rank eligible rule given the stable permutation, original IDs and the NFA marks up to the first eligible rule. |
 | [`closure_correct`](../aeneas/ClosureProof.lean) | For a fresh visit epoch, successful Rust closure returns the exact set reachable without consuming a byte, without duplicates, for any anchor flags. |
+| [`transition_correct`](../aeneas/ClosureProof.lean) | The Rust destination scan and closure follow exactly one matching byte edge and any number of unconditional edges. |
+| [`reachable` and `eof`](../aeneas/SubsetProof.lean) | Local edge constraints and activity summaries suffice for the pruning and EOF invariants on any retained execution of the kernels. |
 | [`invariant` and `pruned_winner`](../aeneas/PruningProof.lean) | For closed steps with sticky markers, isolated rules and anchored exclusions, the Rust pruning decisions preserve the winner through arbitrarily many cuts. The unpruned NFA must still recognize each rule. |
 | [`ranges_correct`](../aeneas/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
 | [`compile_correct`](../TDFA/Bank.lean) | For every numbered regex program, requested endpoint vector and path, the implicit symbolic TDFA returns the same projected capture bank as the independent backtracking search. |
@@ -141,7 +143,9 @@ position arithmetic open.
    generated subset and the live claim reader, or explicitly trust that
    backend when applying the execution theorem.
 3. Prove that raw DFA construction supplies the per-rule languages,
-   closure and ownership invariants required by `RouteProof.Boundary`.
+   local edge constraints, node layout and activity summaries required by
+   `RouteProof.Boundary`. Show that byte classes and subset interning
+   implement the extracted transition runs.
    Relate the Rust priority stack, live-pattern sets, interval grouping
    and row interning to the implicit tagged machine. Link the optimization
    checks and native, packed and mixed emitters to that machine. The

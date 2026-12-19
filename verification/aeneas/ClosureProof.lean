@@ -220,4 +220,104 @@ theorem closure_correct (items : Slice Usize) (fresh : ∀ x : Usize, s.val[x.va
   · simp
 
 #print axioms closure_correct
+
+def accepts (bit : U128) : closure.Edge → Bool
+  | .Bytes mask => (mask.val &&& bit.val) != 0
+  | _ => false
+
+def hits (bit : U128) (row : List Arc) : List Usize :=
+  (row.filter (fun a => accepts bit a.1)).map Prod.snd
+
+private theorem consume (row : Slice Arc) (bit : U128)
+    (j : Usize) (xs : List Arc) (tail : row.val.drop j.val = xs)
+    (run : closure.consume_loop row bit q j = .ok r) :
+    r.val = q.val ++ hits bit xs := by
+  induction xs generalizing q j with
+  | nil =>
+    have done : ¬ j < row.len := by simpa using tail
+    rw [closure.consume_loop.eq_def] at run
+    simp [done] at run
+    subst r
+    simp [hits]
+  | cons x xs ih =>
+    obtain ⟨lt,cell,k,inc,rest⟩ := slice_step tail
+    rw [closure.consume_loop.eq_def] at run
+    simp only [ite_eq_left lt,cell,bind_ok,inc] at run
+    obtain ⟨m,app,go⟩ := bind_inv run
+    rw [ih k rest go]
+    rcases x with ⟨edge,node⟩
+    cases edge <;> simp [hits,accepts] at app ⊢
+    · rw [app]
+    · rw [app]
+    · rw [app]
+    · rename_i mask
+      simp [lift] at app
+      split at app
+      · rename_i zero
+        simp at app
+        simp [app,zero]
+      · rename_i nz
+        simp [push app,nz]
+
+def ByteEdge (g : Graph) (bit : U128) (u v : Usize) : Prop :=
+  ∃ row, g.val[u.val]? = some row ∧ v ∈ hits bit row.val
+
+private theorem targets (active : Slice Usize) (bit : U128)
+    (j : Usize) (us : List Usize) (tail : active.val.drop j.val = us)
+    (run : closure.targets_loop g active bit q j = .ok r) :
+    ∀ v, v ∈ r.val ↔ v ∈ q.val ∨ ∃ u ∈ us, ByteEdge g bit u v := by
+  induction us generalizing q j with
+  | nil =>
+    have done : ¬ j < active.len := by simpa using tail
+    rw [closure.targets_loop.eq_def] at run
+    simp [done] at run
+    subst r
+    simp
+  | cons u us ih =>
+    obtain ⟨lt,cell,k,inc,rest⟩ := slice_step tail
+    rw [closure.targets_loop.eq_def] at run
+    simp only [ite_eq_left lt,cell,bind_ok,inc] at run
+    obtain ⟨row,read,h⟩ := bind_inv run
+    obtain ⟨m,app,go⟩ := bind_inv h
+    have dst := consume row.deref bit 0#usize row.val (by simp [alloc.vec.Vec.deref]) app
+    intro v
+    rw [ih k rest go v,dst,List.mem_append,or_assoc]
+    simp [ByteEdge,read_inv read,or_and_right,exists_or]
+
+/-- A byte transition consumes exactly one matching edge and then any
+    number of unconditional edges. Anchor tests wait for the caller. -/
+def Transition (g : Graph) (bit : U128) (us : List Usize) (v : Usize) : Prop :=
+  ∃ u ∈ us, ∃ w, ByteEdge g bit u w ∧ Reach g false false [w] v
+
+private theorem extendReach {ys : List Usize} {v : Usize}
+    (incl : xs ⊆ ys) (h : Reach g a b xs v) : Reach g a b ys v := by
+  induction h with
+  | seed h => exact .seed (incl h)
+  | step _ edge ih => exact .step ih edge
+
+theorem transition_correct (active : Slice Usize) (bit : U128) (dst : Queue)
+    (fresh : ∀ x : Usize, s.val[x.val]? ≠ some e)
+    (scan : closure.targets g active bit = .ok dst)
+    (run : closure.closure g s e dst.deref false false = .ok (r,t)) :
+    Valid e t r ∧ ∀ v, v ∈ r.val ↔ Transition g bit active.val v := by
+  have found := targets active bit 0#usize active.val (by simp) scan
+  simp at found
+  obtain ⟨ok,eq⟩ := closure_correct _ fresh run
+  refine ⟨ok,?_⟩
+  intro v
+  rw [eq]
+  simp only [alloc.vec.Vec.deref, Slice.from_val]
+  constructor
+  · intro h
+    induction h with
+    | @seed w h =>
+      obtain ⟨u,hu,edge⟩ := (found w).mp h
+      exact ⟨u,hu,w,edge,.seed (by simp)⟩
+    | step _ edge ih =>
+      obtain ⟨u,hu,w,byte,reach⟩ := ih
+      exact ⟨u,hu,w,byte,.step reach edge⟩
+  · rintro ⟨u,hu,w,byte,reach⟩
+    exact extendReach (by simpa using (found w).mpr ⟨u,hu,byte⟩) reach
+
+#print axioms transition_correct
 end GateStudy.ClosureProof

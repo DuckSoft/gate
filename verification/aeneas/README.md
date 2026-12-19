@@ -62,11 +62,11 @@ protocol validation are outside this model.
 
 ## Routing
 
-[`RouteProof.request`](RouteProof.lean) uses the extracted priority
-scan, the [implicit tagged machine](../TDFA/Bank.lean) and the IAP
-program emitted for the same input. Its `Boundary` premise concerns
-individual rule languages and the unpruned and pruned sets of active
-nodes. The theorem determines the winning rule, captures and decision.
+[`RouteProof.request`](RouteProof.lean) uses the extracted byte scan,
+worklist, pruning decisions, priority scan, the [implicit tagged machine](../TDFA/Bank.lean) and the IAP
+program emitted for the same input. Its `Boundary` premise includes per-rule
+recognition, local graph invariants, node layout and a run of the extracted
+kernels on the retained subsets. The theorem determines the winning rule, captures and decision.
 It leaves the connection to `selectors.rs` open.
 
 ### Priority and exclusions
@@ -99,6 +99,27 @@ completeness. The theorem assumes a fresh visit epoch and a successful
 Rust return. Epoch management and the caller's final sort remain outside
 the extraction.
 
+### Byte transitions and paths
+
+[`transition_correct`](ClosureProof.lean) combines the extracted nested
+byte scan with the worklist. For any mask the result consists of nodes
+reachable by a matching byte edge followed by zero or more unconditional
+edges. Two different edges can lead to the same destination.
+
+[`SubsetProof.Run`](SubsetProof.lean) records the calls on the retained
+subsets, from the initial closure through any number of pruning decisions.
+`reachable` relates those calls to the mathematical unpruned graph.
+`eof` handles the last closure separately, including the empty input.
+Exclusions start at the beginning and have no end assertions. Any
+exclusion marker reachable at EOF was therefore already reachable before
+the final closure. Main expressions can still become eligible at EOF.
+
+The proof uses local edge constraints, the node layout and the Rust
+activity summaries. It assumes the caller passes the correct sorted sets,
+selects the right byte masks and supplies fresh epochs. Proving that the
+builder establishes these facts and that the interned rows implement
+these runs remains open.
+
 ### Pruning before subset interning
 
 [`pruned_winner`](PruningProof.lean) discharges `Frontier` for the
@@ -109,10 +130,7 @@ No constraint is needed on lower-priority rules after that winner.
 Shared nodes agree throughout. In particular an unanchored search that
 restarts later cannot undo an earlier exclusion.
 
-The model assumes the node ownership and flag summaries are accurate,
-byte steps preserve accept and exclusion markers, and anchored exclusions
-only advance from pending nodes or an existing marker. EOF closure may
-enable a main expression but cannot introduce a new exclusion. The raw
+The raw
 unpruned NFA still has to recognize each rule's language. The proof does
 not extract the Thompson builder or subset interning.
 
