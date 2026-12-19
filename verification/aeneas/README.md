@@ -252,6 +252,15 @@ same law. The empty union represents a dead state. There is no requirement
 for a one-to-one match of graph nodes and regex instructions. Producing
 these pairs from the two Rust lowerings remains open.
 
+[NetworkProof](NetworkProof.lean) characterizes the pre-pruning result
+of the Rust graph at EOF using closed sets of consumed prefixes.
+[EdgeProof](EdgeProof.lean) connects those sets to the
+[Thompson wiring theorem](../TDFA/Wiring.lean). The graph obligations
+are static. They check every expected edge and exclude foreign incoming
+edges. Outgoing branches at the shared root are allowed. The proof
+distinguishes start, ordinary closure and end-only edges, including
+a search that begins at EOF.
+
 ### Native byte patterns
 
 [`ranges_correct`](RangeProof.lean) proves that expanding the inclusive

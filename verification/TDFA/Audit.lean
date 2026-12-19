@@ -1,3 +1,4 @@
+import TDFA.Wiring
 import TDFA.Pairing
 import TDFA.Inspect
 import TDFA.Anchor
@@ -44,3 +45,7 @@ import TDFA.Recognize
 #print axioms GateStudy.TDFA.spans_roundtrip
 #print axioms GateStudy.TDFA.represented
 #print axioms GateStudy.TDFA.checked_dispatch
+
+#print axioms GateStudy.TDFA.Thompson.correct
+#print axioms GateStudy.TDFA.Predicate.correct
+#print axioms GateStudy.TDFA.Wiring.recognizes

@@ -40,6 +40,29 @@ anchored-start optimization, interval grouping and interning actually
 satisfy these equations remains open. The graph proof alone says
 nothing about the formatting or execution of `selectors.rs`.
 
+## Thompson wiring for recognition
+
+[Fragment](Fragment.lean) labels each vertex with the input positions
+that can reach it. An edge requires every position that passes its test
+to reach the destination. A fragment refines a summary edge when every
+closed labelling satisfies the summary, and every labelling satisfying
+the summary extends over the fragment's private nodes. This second
+direction rules out extra matches.
+
+[Thompson](Thompson.lean) proves both directions for atomic tests,
+alternation, concatenation and Kleene star. Each call allocates a fresh
+interval of vertex numbers. A loop has a private header and tail. The
+header can be reached after any finite number of iterations, including
+zero, even when the body can match empty input.
+
+[Wiring](Wiring.lean) constructs the edge list independently of the
+input path. [Predicate](Predicate.lean) adds the root and terminal
+self-loops used by Gate's unanchored recognizer. A shared root may
+have outgoing edges into other predicates. Foreign edges must stay out
+of the root, private nodes and terminal. These results cover the
+normalized expression and its edge layout. The translation from Rust's
+regex syntax tree to that layout remains a separate obligation.
+
 ## Comparing a generated tagged selector
 
 Gate can merge states, discard registers and switch to a packed table
