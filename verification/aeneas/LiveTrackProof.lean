@@ -1,4 +1,4 @@
-import TDFA.Stack
+import ReuseProof
 import LiveSetProof
 import TDFA.Pairing
 
@@ -104,9 +104,11 @@ structure Lane (sets : Rows) (m : Slice Usize) (id : Usize)
     let e := edge g q (b.toNat - 33)
     ∀ h h', let src := label q h
             let dst := label e.target h'
-            let out := Stack.execute r slots anchored src.start (some b) (load src.base width src.control)
-            dst.start = false ∧ dst.control = shape out ∧
-            ∃ pre post, dst.base = pre.length ∧ e.moves = pre ++ flatten out ++ post
+            let f := load src.base width src.control
+            ∃ first, ReuseProof.Shared r slots anchored src.start f first b ∧
+              let out := Stack.execute r slots anchored src.start (some first) f
+              dst.start = false ∧ dst.control = shape out ∧
+              ∃ pre post, dst.base = pre.length ∧ e.moves = pre ++ flatten out ++ post
 
 noncomputable def tracker (p : Projection v w src dst m g)
     (j : Jobs inst pred sets jobs w dst id) (data : Lane sets m id r slots g) :
@@ -129,7 +131,8 @@ noncomputable def tracker (p : Projection v w src dst m g)
     · rename_i h
       obtain rfl := Option.some.inj atDest
       have prior := before_step p j q b hb h
-      have step := data.step q b hb prior h
+      obtain ⟨first,shared,step⟩ := data.step q b hb prior h
+      rw [← shared.same] at step
       simp only [Stack.execute_correct r slots data.anchored _ _ _ (fun h _ => data.silent h _)] at step
       exact ⟨_,dite_eq_left prior,step⟩
     · contradiction

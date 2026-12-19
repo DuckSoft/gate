@@ -244,7 +244,14 @@ anchoring flag still need a correspondence proof.
 Given the first candidate transition ending at or after the current byte,
 the shortened window is nonempty and agrees on that transition or gap.
 The final scan also stops before any change of the plain DFA successor.
-The sparse partition search, dense transition lookup and coverage of every
+[`ReuseProof`](ReuseProof.lean) combines these facts with the
+[stack inspection theorem](../TDFA/Inspect.lean). It suffices to cover
+the byte tests actually visited by the representative, including tests
+whose consuming successor was already seen. A test wholly outside the
+window cannot change its answer. For a candidate test the extracted
+restriction must cover the final window. The resulting agreement extends
+to the entire frontier, including the winning capture history. The
+sparse partition search, dense transition lookup and coverage of every
 visited instruction are separate obligations.
 
 This covers the materialized graph before register optimizations. The
