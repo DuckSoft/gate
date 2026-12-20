@@ -1,5 +1,6 @@
 import Compose.SessionInput
 import Contract.SiteText
+import Contract.Pattern
 
 open Aeneas Aeneas.Std GateStudy.Loops GateStudy.Contract GateStudy.StreamProof
 open GateStudy.FilesProof
@@ -190,6 +191,38 @@ theorem siteUniversal {exports : Config → Prop} {run : Execution Unit Program}
     Universal exports project patterns (EmitterProof.build project (environment driver)) run :=
   universal frontend api.toLocal backend
 
+/-- Concrete `site.rs` header + unified `CoreExpr` pattern obligation discharging
+    both `SiteReader` (via `Contract.SiteText.read`) and `ReadPattern` (via
+    `Contract.Pattern.read` combining `compileProgram` and `Template.requestedGroups`). -/
+abbrev FullLocal (driver : Driver Config Program H C R) (project : Config → Input Unit)
+    (frontend : Pattern.Frontend) : Prop :=
+  SiteLocal driver project (Pattern.read frontend)
+
+theorem fullSource {project : Config → Input Unit} {frontend : Pattern.Frontend}
+    (api : FullLocal driver project frontend) :
+    CodegenCorrect project (Pattern.read frontend)
+      (retain (EmitterProof.build project (environment driver)))
+      (DecisionProof.execution (decoder SiteText.read)) :=
+  siteSource api
+
+theorem fullRequests {project : Config → Input Unit} {frontend : Pattern.Frontend}
+    (api : FullLocal driver project frontend) :
+    ∀ c f p (h : RustAccepted project (EmitterProof.build project (environment driver)) c f p),
+      ∃ ok : PatternsDefined (Pattern.read frontend) (project c), ∀ j : HostId (project c),
+        ∀ (ctx : Spec.Context (routeCount (project c) j) (project c).policies.length)
+          (size : SessionInput.fits ctx) raw,
+        ReaderDecision.interpret SiteText.read f j.val (SessionInput.encode ctx size) raw =
+          some (Spec.decidePath (meaning h.nix ok j) ctx raw) :=
+  siteRequests api
+
+theorem fullUniversal {exports : Config → Prop} {run : Execution Unit Program}
+    {project : Config → Input Unit} {frontend : Pattern.Frontend}
+    (exportValid : ∀ c, exports c → NixValid (project c))
+    (api : FullLocal driver project frontend) (backend : Implements SiteText.read driver.rustc run) :
+    Universal exports project (Pattern.read frontend)
+      (EmitterProof.build project (environment driver)) run :=
+  siteUniversal exportValid api backend
+
 end GateStudy.Producer
 #print axioms GateStudy.Contract.host_rules
 #print axioms GateStudy.Contract.SiteText.roundtrip
@@ -205,3 +238,6 @@ end GateStudy.Producer
 #print axioms GateStudy.Producer.siteSource
 #print axioms GateStudy.Producer.siteRequests
 #print axioms GateStudy.Producer.siteUniversal
+#print axioms GateStudy.Producer.fullSource
+#print axioms GateStudy.Producer.fullRequests
+#print axioms GateStudy.Producer.fullUniversal

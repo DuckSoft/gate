@@ -47,6 +47,8 @@ pub fn repeat<T, B: Builder<T>>(
 
 /// A literal and a concatenation share the same topology. In both
 /// cases every item gets a private exit before the final epsilon.
+/// Retained as a verified general combinator (`Frontend/SequenceProof.lean`).
+#[allow(dead_code)]
 pub fn sequence<T, B: Builder<T>>(
     sink: &mut B,
     items: &[T],
@@ -63,6 +65,8 @@ pub fn sequence<T, B: Builder<T>>(
     sink.epsilon(a, to)
 }
 
+/// Retained as a verified general combinator (`Frontend/SequenceProof.lean`).
+#[allow(dead_code)]
 pub fn alternatives<T, B: Builder<T>>(
     sink: &mut B,
     items: &[T],

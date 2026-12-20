@@ -1,12 +1,11 @@
-use super::{Error, Kind, Result, Rule};
+use super::{hir, Error, Kind, Result, Rule};
 use crate::interpolate::{self, RawPiece};
 use crate::plans::{Piece, Template};
-use regex::Regex;
 
-fn parse(re: &Regex, replacement: &str) -> Template {
+fn parse_with_names(capture_names: &[Option<String>], replacement: &str) -> Template {
     let mut name_bytes = Vec::new();
-    let mut name_spans = Vec::with_capacity(re.captures_len());
-    for name in re.capture_names() {
+    let mut name_spans = Vec::with_capacity(capture_names.len());
+    for name in capture_names {
         match name {
             Some(s) => {
                 let start = name_bytes.len();
@@ -46,8 +45,8 @@ pub(super) fn compile(rules: &[Rule<'_>]) -> Result<Vec<Option<Template>>> {
                 rule: Some(id),
                 message,
             };
-            // Retain the old startup acceptance check even for unreachable patterns.
-            let re = Regex::new(r.path).map_err(|e| invalid(e.to_string()))?;
+            // Parse through the unified HIR frontend even for unreachable patterns.
+            let parsed = hir::parse(id, r.path)?;
             let Some(t) = r.template.filter(|s| s.contains('$')) else {
                 return Ok(None);
             };
@@ -55,7 +54,7 @@ pub(super) fn compile(rules: &[Rule<'_>]) -> Result<Vec<Option<Template>>> {
             if bytes > 4 * 1024 * 1024 {
                 return Err(invalid("regex replacements exceed 4 MiB per host".into()));
             }
-            let plan = parse(&re, t);
+            let plan = parse_with_names(&parsed.capture_names, t);
             if plan.groups.len() > 256 {
                 return Err(invalid(format!(
                     "{} referenced capture groups exceed the limit of 256",
@@ -70,6 +69,12 @@ pub(super) fn compile(rules: &[Rule<'_>]) -> Result<Vec<Option<Template>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use regex::Regex;
+
+    fn parse(re: &Regex, replacement: &str) -> Template {
+        let names: Vec<Option<String>> = re.capture_names().map(|n| n.map(str::to_owned)).collect();
+        parse_with_names(&names, replacement)
+    }
 
     #[test]
     fn interpolation_matches_the_locked_engine() {

@@ -1,59 +1,55 @@
 //! Ordered, leftmost-first closure delayed until the byte (or EOF) is known.
-//! Each pattern owns its priority order and its fallback match.
+//! Each pattern owns its priority order and its fallback match, compiled from
+//! the unified `regex_ir::Program` bytecode matching `Spec.Regex.Program`.
 use super::walk::{walk, Action};
 use super::{limit, Budget, Error, Result, Source, Template};
-use regex_automata::{
-    nfa::thompson::{State, Transition, NFA},
-    util::{look::Look, primitives::StateID},
-    PatternID,
-};
+use crate::hir;
+use crate::regex_ir::{compile_program, is_always_start_anchored, Inst, Program};
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
 };
 
-// Restrict the interval to a single transition or gap. The Thompson
-// ranges are sorted and disjoint. At EOF no transition can match.
-fn follow(bytes: Option<&mut Range<u8>>, ranges: &[Transition]) -> Option<StateID> {
-    let bytes = bytes?;
-    let i = ranges.partition_point(|t| t.end < bytes.start);
-    let t = ranges.get(i)?;
-    super::interval::restrict(bytes, t.start, t.end).then_some(t.next)
-}
+const MAX_PROGRAM_INSTS: usize = (10 << 20) / size_of::<Inst>();
 
 pub(super) struct Tracker {
-    pub nfa: NFA,
+    pub program: Program,
+    pub anchored: bool,
     pub slots: HashMap<usize, usize>,
 }
 
 #[derive(Default, Clone, Debug, Hash, PartialEq, Eq)]
 pub(super) struct Frontier {
-    pub pending: Vec<StateID>,
+    pub pending: Vec<usize>,
     pub saved: bool,
 }
 
 impl Tracker {
     pub fn new(id: usize, regex: &str, plan: &Template) -> Result<Self> {
-        let nfa = NFA::compiler()
-            .configure(NFA::config().nfa_size_limit(Some(10 << 20)))
-            .build(regex)
-            .map_err(|e| Error::Invalid {
-                rule: Some(id),
-                message: e.to_string(),
-            })?;
+        let parsed = hir::parse(id, regex)?;
+        let anchored = is_always_start_anchored(&parsed.expr);
+        let program = compile_program(&parsed.expr, MAX_PROGRAM_INSTS)
+            .ok_or_else(|| limit("capture program instructions", MAX_PROGRAM_INSTS))?;
         let mut slots = HashMap::new();
         for (i, &g) in plan.groups.iter().enumerate() {
-            let (lo, hi) =
-                nfa.group_info()
-                    .slots(PatternID::ZERO, g)
-                    .ok_or_else(|| Error::Invalid {
-                        rule: Some(id),
-                        message: format!("missing capture group {g} in Thompson graph"),
-                    })?;
-            slots.insert(lo, 2 * i);
-            slots.insert(hi, 2 * i + 1);
+            if g >= parsed.capture_names.len() {
+                return Err(Error::Invalid {
+                    rule: Some(id),
+                    message: format!("missing capture group {g} in capture program"),
+                });
+            }
+            slots.insert(2 * g, 2 * i);
+            slots.insert(2 * g + 1, 2 * i + 1);
         }
-        Ok(Self { nfa, slots })
+        Ok(Self {
+            program,
+            anchored,
+            slots,
+        })
+    }
+
+    pub fn memory_usage(&self) -> usize {
+        self.program.code.len() * size_of::<Inst>()
     }
 
     pub fn cells(&self, f: &Frontier) -> usize {
@@ -83,59 +79,51 @@ impl Tracker {
         };
         check_size(f.pending.len() + 2)?;
         budget.spend(self.cells(f) + width)?;
-        let entry =
-            (start || !self.nfa.is_always_start_anchored()).then(|| self.nfa.start_anchored());
+        let entry = (start || !self.anchored).then_some(self.program.entry);
         let seed = super::moves::seed::prepare(base, width, &f.pending, f.saved, entry);
         let mut seen = HashSet::new();
         let mut successors = HashSet::new();
-        let inspect = |pc, depth: usize, pending: usize| -> Result<Action<'_, StateID>> {
+        let inspect = |pc: usize, depth: usize, pending: usize| -> Result<Action<'_, usize>> {
             budget.spend(1)?;
             check_size(depth + pending + 2)?;
             if !seen.insert(pc) {
                 return Ok(Action::Skip);
             }
-            let consume = |next: Option<StateID>| next.map_or(Action::Skip, Action::Consume);
-            Ok(match self.nfa.state(pc) {
-                State::Fail => Action::Skip,
-                State::Match { .. } => Action::Accept,
-                State::Look { look, next } => {
-                    if match look {
-                        Look::Start | Look::StartLF | Look::StartCRLF => start,
-                        Look::End | Look::EndLF | Look::EndCRLF => bytes.is_none(),
-                        _ => unreachable!("the route compiler rejects word assertions"),
-                    } {
-                        Action::Jump(*next)
+            Ok(match self.program.code[pc] {
+                Inst::Fail => Action::Skip,
+                Inst::Accept => Action::Accept,
+                Inst::Fork(a, b) => {
+                    budget.spend(width)?;
+                    Action::Split(a, b)
+                }
+                Inst::BeginPath(next) => {
+                    if start {
+                        Action::Jump(next)
                     } else {
                         Action::Skip
                     }
                 }
-                State::Capture { slot, next, .. } => match self.slots.get(&slot.as_usize()) {
-                    Some(&j) => Action::Write(*next, j),
-                    None => Action::Jump(*next),
+                Inst::EndPath(next) => {
+                    if bytes.is_none() {
+                        Action::Jump(next)
+                    } else {
+                        Action::Skip
+                    }
+                }
+                Inst::Save(slot, next) => match self.slots.get(&slot) {
+                    Some(&j) => Action::Write(next, j),
+                    None => Action::Jump(next),
                 },
-                State::Union { alternates } => {
-                    budget.spend(alternates.len() * (1 + width))?;
-                    check_size(depth + pending + alternates.len())?;
-                    Action::Union(alternates)
-                }
-                State::BinaryUnion { alt1, alt2 } => {
-                    budget.spend(width)?;
-                    Action::Split(*alt1, *alt2)
-                }
-                State::ByteRange { trans } => {
-                    consume(follow(bytes.as_deref_mut(), std::slice::from_ref(trans)))
-                }
-                State::Sparse(ts) => consume(follow(bytes.as_deref_mut(), &ts.transitions)),
-                State::Dense(ts) => {
-                    let Some(range) = bytes.as_deref_mut() else {
-                        return Ok(Action::Skip);
-                    };
-                    let first = ts.matches_byte(range.start);
-                    super::interval::dense(range, |b| -> Result<bool> {
-                        budget.spend(1)?;
-                        Ok(ts.matches_byte(b) == first)
-                    })?;
-                    consume(first)
+                Inst::Byte(lo, hi, next) => {
+                    if let Some(range) = bytes.as_deref_mut() {
+                        if range.start <= hi && super::interval::restrict(range, lo, hi) {
+                            Action::Consume(next)
+                        } else {
+                            Action::Skip
+                        }
+                    } else {
+                        Action::Skip
+                    }
                 }
             })
         };

@@ -100,7 +100,7 @@ pub(super) fn machine(
     let mut memory = 0;
     for &r in &live[0] {
         let tracker = Tracker::new(r, rules[r].path, plans[r].as_ref().unwrap())?;
-        memory += tracker.nfa.memory_usage();
+        memory += tracker.memory_usage();
         if memory > 64 << 20 {
             return Err(limit("retained capture NFA bytes", 64 << 20));
         }

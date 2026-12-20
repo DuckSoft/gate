@@ -18,7 +18,7 @@ printf '%s\n' 'pub mod input;' 'pub mod resolved;' 'pub mod resolve;' 'pub mod e
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson,interpolate}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson,interpolate,regex_ir}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -51,6 +51,7 @@ extract cells pack unpack verify
 extract live propagate seek index
 extract interval restrict route_end dense
 extract interpolate parse
+extract regex_ir compile_program is_always_start_anchored
 # Supply the real Claims trait to include! for type checking. Only the
 # Snapshot methods, independent of the arms, are used by ReaderProof.
 cp -r "$root/gate-codegen/src/policy" policy
@@ -84,14 +85,14 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Batch TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
-    Contract/Literal Contract/Parse Contract/SiteText Contract/Template Contract/Framework; do
+    Contract/Literal Contract/Parse Contract/SiteText Contract/Template Contract/Pattern Contract/Framework; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Extracted crates and Shared/Writer (needed by Reader/FunsExternal).
 cp "$root/verification/aeneas/Shared/Writer.lean" Shared/Writer.lean
 for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs Shared/Writer \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate RegexIr; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Compile proofs strictly layer-by-layer (each file is copied only when reached,
@@ -121,7 +122,8 @@ compile_layer \
   Frontend/AllocationProof Frontend/MarkProof Frontend/NumberedProof Frontend/AlgebraProof \
   Frontend/EmissionProof Frontend/SequenceProof Frontend/PrefixProof Frontend/LiteralProof \
   Frontend/IndexProof Frontend/PatternProof Frontend/BasisProof Frontend/LanguageProof \
-  Frontend/HostProof Frontend/TerminalProof Frontend/RoleProof Frontend/RouteProof \
+  Frontend/HostProof Frontend/PatternPairing Frontend/PatternRecognize Frontend/LoweringProof \
+  Frontend/TerminalProof Frontend/RoleProof Frontend/RouteProof \
   Frontend/DfaProof Frontend/PlainProof Frontend/LiveProof Frontend/ReverseProof \
   Frontend/LiveSetProof
 # Layer 3 · Tagged (walk, register reuse, move lowering, reduction, packed & native tables)
@@ -129,7 +131,7 @@ compile_layer \
   Tagged/WalkModel Tagged/WalkProof Tagged/WalkFan Tagged/WalkBytes Tagged/WalkLink \
   Tagged/GroupSlots Tagged/WalkProgram Tagged/WalkSets Tagged/MovesProof Tagged/SlotsProof \
   Tagged/WalkMap Tagged/SeedProof Tagged/WalkClosure Tagged/ProjectionProof \
-  Tagged/GraphModel Tagged/IntervalProof Tagged/DenseProof Tagged/ReuseProof Tagged/LiveOrderProof \
+  Tagged/GraphModel Tagged/IntervalProof Tagged/DenseProof Tagged/ReuseProof Tagged/ProgramTracker Tagged/LiveOrderProof \
   Tagged/LiveTrackProof Tagged/TaggedProof Tagged/ReductionProof Tagged/IdentityProof \
   Tagged/RenderProof Tagged/HandoffProof Tagged/PackedProof Tagged/ArmsProof \
   Tagged/GroupProof Tagged/CellsProof Tagged/Readback Tagged/PackedRows \
@@ -158,6 +160,23 @@ grep -Fq "'GateStudy.PlanProof.emitted' " audit
 grep -Fq "'GateStudy.MachineRequest.same' " audit
 grep -Fq "'GateStudy.MachineRequest.requests' " audit
 grep -Fq "'GateStudy.MachineRequest.siteRequests' " audit
+grep -Fq "'GateStudy.MachineRequest.fullRequests' " audit
+grep -Fq "'GateStudy.Producer.fullSource' " audit
+grep -Fq "'GateStudy.Producer.fullRequests' " audit
+grep -Fq "'GateStudy.Producer.fullUniversal' " audit
+grep -Fq "'GateStudy.LanguageProof.patternDirect' " audit
+for name in compile_paired_zero compile_paired_pos compile_paired compile_numbered compile_anchored; do
+  grep -Fq "'GateStudy.PatternPairing.$name' " audit
+done
+for name in accepts_u128OfNat compileExpr_reach compile_recognizes compile_main; do
+  grep -Fq "'GateStudy.PatternRecognize.$name' " audit
+done
+for name in is_always_start_anchored_correct compile_expr_correct compile_program_correct extracted_paired extracted_anchored extracted_recognizes extracted_main; do
+  grep -Fq "'GateStudy.LoweringProof.$name' " audit
+done
+for name in build_code ofExtracted byte_bounds byte_tested_before byte_tested_restrict; do
+  grep -Fq "'GateStudy.ProgramTracker.$name' " audit
+done
 for name in PlanGroups.test PlanGroups.active PlanGroups.empty LiveSetProof.Plain.aligned SelectorText.plans SelectorText.generated; do
   grep -Fq "'GateStudy.$name' " audit
 done

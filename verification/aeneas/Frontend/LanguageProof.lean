@@ -11,7 +11,10 @@ namespace GateStudy.LanguageProof
 def Main (g : Graph) (v : Usize) : Matcher → Prop
   | .exact key => Nonempty (LiteralProof.Terminal g (Path.literal key) false v)
   | .prefixPath key => Nonempty (LiteralProof.Terminal g (Path.literal key) true v)
-  | .pattern r _ => Nonempty (BasisProof.Basis g v r) ∨ Nonempty (AlgebraProof.Layout g v r)
+  | .pattern r _ =>
+      Nonempty (BasisProof.Basis g v r) ∨
+      Nonempty (AlgebraProof.Layout g v r) ∨
+      (∀ p : Path128, (Regex.search r (bytes p)).isSome = true ↔ finalAt g p v)
 
 def Excluded (g : Graph) (k : Path.Bytes) (v : Usize) : Prop :=
   Marker g k v ∨ Nonempty (PrefixProof.Exclusion g k v)
@@ -30,7 +33,18 @@ theorem pattern {rows : AllocationProof.Adj} {xs r gs body capture d base} {v : 
     (laws : AlgebraProof.Equivalent capture body) :
     Main rows.slice v (.pattern r gs) := by
   obtain ⟨_,_,view,built⟩ := done
-  exact .inr ⟨⟨body,capture,_,_,_,AllocationProof.layout view built mem,program,laws⟩⟩
+  exact .inr (.inl ⟨⟨body,capture,_,_,_,AllocationProof.layout view built mem,program,laws⟩⟩)
+
+theorem patternDirect {rows : AllocationProof.Adj} {xs r gs body} {v : Usize}
+    (done : EmissionProof.Built rows xs) (mem : (v.val,body) ∈ xs)
+    (equiv : ∀ p : Path128, (Regex.search r (bytes p)).isSome = true ↔
+      TDFA.Predicate.Search (EdgeProof.label p NumberedProof.anyByte)
+        (TDFA.Thompson.meaning (TDFA.Wiring.interpret (EdgeProof.label p) body)) [] p) :
+    Main rows.slice v (.pattern r gs) := by
+  obtain ⟨_,_,view,built⟩ := done
+  refine .inr (.inr fun p => ?_)
+  rw [EdgeProof.recognize (AllocationProof.layout view built mem)]
+  exact equiv p
 
 structure RuleLayout (g : Graph) (row : priority.Predicate) (r : Rule) : Prop where
   main : Main g row.accept r.matcher
@@ -70,12 +84,14 @@ theorem eligible_iff (layout : RuleLayout g row r) (valid : Path.Canonical (byte
       simp [t.literal.finish,TrieProof.segment]
     | pattern re gs =>
       rw [h] at main
-      rcases main with sim | layout
+      rcases main with sim | layout | direct
       · obtain ⟨w⟩ := sim
         exact BasisProof.accepts w p valid
       · obtain ⟨w⟩ := layout
         exact AlgebraProof.accepts w p
+      · exact direct p
 
 #print axioms GateStudy.LanguageProof.pattern
+#print axioms GateStudy.LanguageProof.patternDirect
 #print axioms eligible_iff
 end GateStudy.LanguageProof

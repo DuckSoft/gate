@@ -3,12 +3,14 @@
 mod automaton;
 mod closure;
 mod emit;
+mod hir;
 mod interpolate;
 mod plan;
 mod plans;
 pub mod policy;
 mod priority;
 mod pruning;
+mod regex_ir;
 pub mod selectors;
 mod simulation;
 mod source;

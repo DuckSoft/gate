@@ -23,6 +23,8 @@ pub fn route_end(bytes: &Range<u8>, next: &[usize]) -> usize {
 }
 
 /// Keep the longest run whose dense transition equals the first one.
+/// Retained as a verified general combinator (`Tagged/DenseProof.lean`).
+#[allow(dead_code)]
 pub fn dense<E>(
     bytes: &mut Range<u8>,
     mut same: impl FnMut(u8) -> Result<bool, E>,

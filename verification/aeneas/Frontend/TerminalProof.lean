@@ -34,7 +34,7 @@ private theorem main {m} (call : MainCall g m v h) (prev : Built g xs) :
     intro t ys later
     obtain ⟨endpt⟩ := recognize _ later.graph
     exact (endpt.arcs _ _).mpr (.inl ⟨rfl,rfl⟩)
-  | pattern pred _ _ =>
+  | pattern pred _ _ | direct pred _ =>
     exact ⟨_,pred.grow prev,fun _ _ later =>
       regular later.done (later.retained _ List.mem_cons_self)⟩
 

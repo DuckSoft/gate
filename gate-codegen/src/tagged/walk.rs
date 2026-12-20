@@ -6,6 +6,8 @@ pub enum Action<'a, I> {
     Jump(I),
     Write(I, usize),
     Split(I, I),
+    /// General multi-way fanout retained for verified walk proofs (`Tagged/WalkFan.lean`).
+    #[allow(dead_code)]
     Union(&'a [I]),
     Consume(I),
 }

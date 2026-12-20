@@ -1,13 +1,13 @@
 //! Thompson NFA followed by subset construction. A state's output is the
 //! route that wins if the request path ends at this boundary.
 use super::closure::{
-    accepts_byte, bit, class_mask, closure, literal_edges, next_epoch, targets, transitions, Edge,
+    accepts_byte, bit, closure, literal_edges, next_epoch, targets, transitions, Edge,
 };
 use super::priority::{winner, Predicate};
 use super::pruning::{dominator, retain, summarize, Activity, Owner, Part};
+use super::regex_ir::CoreExpr;
 use super::thompson;
 use super::{encode, Error, Kind, Result, Rule, State, ALPHABET, MAX_STATES};
-use regex_syntax::hir::{Class, Hir, HirKind as H, Look};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 type Id = usize;
 
@@ -48,14 +48,8 @@ impl thompson::Sink for Nfa {
     }
 }
 
-impl thompson::Builder<u8> for Nfa {
-    fn body(&mut self, byte: &u8, a: Id, b: Id) -> Result<()> {
-        self.edge(a, Edge::Bytes(bit(*byte)), b)
-    }
-}
-
-impl thompson::Builder<Hir> for Nfa {
-    fn body(&mut self, expr: &Hir, a: Id, b: Id) -> Result<()> {
+impl thompson::Builder<CoreExpr> for Nfa {
+    fn body(&mut self, expr: &CoreExpr, a: Id, b: Id) -> Result<()> {
         self.emit(expr, a, b)
     }
 }
@@ -81,20 +75,7 @@ impl Nfa {
         self.rule = id as usize;
         self.current = Some((tag, Part::Main));
         let accept = match rule.kind {
-            Kind::Regex => {
-                if !rule.path.is_ascii() {
-                    return Err(Error::Invalid {
-                        rule: Some(self.rule),
-                        message: format!(
-                            "pattern {:?} contains non-ASCII characters, but Gate matches \
-                             percent-encoded paths; write {:?}",
-                            rule.path,
-                            encode(rule.path)
-                        ),
-                    });
-                }
-                self.predicate(rule.path)?
-            }
+            Kind::Regex => self.predicate(rule.path)?,
             Kind::Exact | Kind::Prefix => self.literal(rule)?,
         };
         self.current = Some((tag, Part::Exclusion));
@@ -179,46 +160,40 @@ impl Nfa {
         Ok(())
     }
 
-    fn emit(&mut self, h: &Hir, from: Id, to: Id) -> Result<()> {
+    fn emit(&mut self, e: &CoreExpr, from: Id, to: Id) -> Result<()> {
         use Edge::*;
-        match h.kind() {
-            H::Empty => self.edge(from, Always, to)?,
-            H::Literal(l) => thompson::sequence(self, &l.0, from, to)?,
-            H::Class(class) => {
-                let mask = class_mask(|b| match class {
-                    Class::Unicode(c) => c
-                        .ranges()
-                        .iter()
-                        .any(|r| r.start() <= b as char && b as char <= r.end()),
-                    Class::Bytes(c) => c.ranges().iter().any(|r| r.start() <= b && b <= r.end()),
-                });
-                self.edge(from, Bytes(mask), to)?;
+        match e {
+            CoreExpr::Empty => self.edge(from, Always, to)?,
+            CoreExpr::Fail => self.edge(from, Bytes(0), to)?,
+            CoreExpr::Class(mask) => self.edge(from, Bytes(*mask), to)?,
+            CoreExpr::Start => self.edge(from, Start, to)?,
+            CoreExpr::End => self.edge(from, End, to)?,
+            CoreExpr::Capture(_, sub) => self.emit(sub, from, to)?,
+            CoreExpr::Concat(a, b) => {
+                let mid = self.node()?;
+                self.emit(a, from, mid)?;
+                self.emit(b, mid, to)?;
             }
-            // Routed paths never contain line breaks, so multiline anchors
-            // are the same as the plain ones.
-            H::Look(Look::Start | Look::StartLF | Look::StartCRLF) => self.edge(from, Start, to)?,
-            H::Look(Look::End | Look::EndLF | Look::EndCRLF) => self.edge(from, End, to)?,
-            H::Look(_) => {
-                return Err(Error::Unsupported {
-                    rule: self.rule,
-                    feature: "word boundary (\\b or \\B)",
-                })
+            CoreExpr::Alt(a, b) => {
+                self.emit(a, from, to)?;
+                self.emit(b, from, to)?;
             }
-            H::Capture(c) => self.emit(&c.sub, from, to)?,
-            H::Concat(v) => thompson::sequence(self, v, from, to)?,
-            H::Alternation(v) => thompson::alternatives(self, v, from, to)?,
-            H::Repetition(r) => thompson::repeat(self, r.sub.as_ref(), from, to, r.min, r.max)?,
+            CoreExpr::Repeat(sub, min, max, _) => {
+                if let Some(hi) = *max {
+                    if hi < *min {
+                        return self.edge(from, Bytes(0), to);
+                    }
+                }
+                thompson::repeat(self, sub.as_ref(), from, to, *min, *max)?;
+            }
         }
         Ok(())
     }
 
     fn predicate(&mut self, s: &str) -> Result<Id> {
         let end = self.node()?;
-        let h = regex_syntax::parse(s).map_err(|e| Error::Invalid {
-            rule: Some(self.rule),
-            message: e.to_string(),
-        })?;
-        self.emit(&h, 0, end)?;
+        let parsed = super::hir::parse(self.rule, s)?;
+        self.emit(&parsed.expr, 0, end)?;
         // Once this expression has matched, longer strings also match unless an EOI assertion was required.
         self.edge(end, Edge::Bytes(!0), end)?;
         Ok(end)

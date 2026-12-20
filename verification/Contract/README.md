@@ -125,6 +125,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`Reduces.preserves` and `request`](../aeneas/Tagged/ReductionProof.lean) | Compose checked projections and control quotients with materialization, sparse move lowering and IAP. The result covers every canonical path under the local layout and builder obligations. |
 | [`Build.select` and `request`](../aeneas/Tagged/TaggedProof.lean) | Local subset and tracker obligations plus successful map checks yield the decoded materialized selection and IAP decision on every canonical path, before register optimization. |
 | [`Template.groups_nodup`, `no_dollar_groups`, `groups_eq_dedup`](Template.lean) & [`TemplateProof.parse_correct`](../aeneas/Shared/TemplateProof.lean) | Pure `$`-interpolation specification and Aeneas extraction proof for `gate-codegen/src/interpolate.rs`, proving exact agreement of merged pieces and deduplicated capture group slots and connecting directly into [`GroupSlots.from_parse`](../aeneas/Tagged/GroupSlots.lean). |
+| [`Pattern.compileProgram`, `Pattern.read`](Pattern.lean) & [`PatternPairing`, `PatternRecognize`, `LoweringProof`](../aeneas/Frontend/LoweringProof.lean) | Independent `CoreExpr` → 7-instruction bytecode compiler (1-to-1 with `Spec.Regex.Inst`) and concrete `ReadPattern` discharging the abstract pattern parameter in [`Producer.FullLocal`](../aeneas/Compose/Producer.lean); universally proves capture pairing (`compile_paired`), anchoring (`compile_anchored`), recognition equivalence (`compile_recognizes`, `HostProof.MainCall.direct`), Aeneas extraction equivalence (`LoweringProof`), and 1-to-1 [`ProgramTracker`](../aeneas/Tagged/ProgramTracker.lean). |
 | [`selection` and `request`](../aeneas/Frontend/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 
 The [Rust policy compiler](../../gate-codegen/src/policy/mod.rs) separates
@@ -185,9 +186,9 @@ for patterns on *every* route, including unreachable routes.
 | --- | --- |
 | [Producer.trace](../aeneas/Compose/Producer.lean) | A successful extracted stream and the local obligations determine all ordered host calls, the complete selector module and pattern coverage. |
 | [FilesProof.domain](../aeneas/Compose/FilesProof.lean) | Retaining the exact files for interpretation accepts exactly the original successful builds. Failure to read an emitted file cannot silently discard a configuration. |
-| [`Producer.source`](../aeneas/Compose/Producer.lean) / [`Producer.siteSource`](../aeneas/Compose/Producer.lean) | Given `Local` (or concrete `SiteLocal` with `SiteText.read`), interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
-| [`Producer.requests`](../aeneas/Compose/Producer.lean) / [`Producer.siteRequests`](../aeneas/Compose/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
-| [`Producer.universal`](../aeneas/Compose/Producer.lean) / [`Producer.siteUniversal`](../aeneas/Compose/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
+| [`Producer.source`](../aeneas/Compose/Producer.lean) / [`siteSource`](../aeneas/Compose/Producer.lean) / [`fullSource`](../aeneas/Compose/Producer.lean) | Given `Local` (or concrete `SiteLocal` / `FullLocal` with `SiteText.read` and `Pattern.read`), interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
+| [`Producer.requests`](../aeneas/Compose/Producer.lean) / [`siteRequests`](../aeneas/Compose/Producer.lean) / [`fullRequests`](../aeneas/Compose/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
+| [`Producer.universal`](../aeneas/Compose/Producer.lean) / [`siteUniversal`](../aeneas/Compose/Producer.lean) / [`fullUniversal`](../aeneas/Compose/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
 
 [Metadata.decode_render](Metadata.lean) resolves inherited access, public
 routes, interleaved external policies and provider schemas.
@@ -221,11 +222,16 @@ that fit a Rust slice.
    [`SiteCheck.lean`](SiteCheck.lean)). What remains at this boundary is the
    Nix module's own projection soundness (`exports → NixValid`) and confirming
    that `build.rs` forwards `SITE.hosts` unchanged to the extracted functions.
-2. **Pattern and template lowering.** Fix the independent interpretation
-   of regex and replacement text. Relate the Rust HIR, numbered search
-   instructions, recognition graph and requested group indices to it.
-   The source proof checks serialized template pieces. Applying a
-   replacement to an HTTP action is outside the decision contract.
+2. **Pattern and template lowering.** [`Contract.Template`](Template.lean) +
+   [`TemplateProof`](../aeneas/Shared/TemplateProof.lean) and [`Contract.Pattern`](Pattern.lean) +
+   [`LoweringProof`](../aeneas/Frontend/LoweringProof.lean) +
+   [`ProgramTracker`](../aeneas/Tagged/ProgramTracker.lean) now concretely
+   instantiate `ReadPattern` (`Producer.FullLocal`) from the unified `CoreExpr`
+   IR and 7-instruction bytecode compiled by [`regex_ir.rs`](../../gate-codegen/src/regex_ir.rs)
+   and parsed by [`interpolate.rs`](../../gate-codegen/src/interpolate.rs).
+   Only the `regex_syntax::hir::Hir → CoreExpr` AST parser (`hir.rs`) remains
+   abstract as `Pattern.Frontend`. Applying a replacement to an HTTP action
+   remains outside the decision contract.
 3. **Host compiler.** Derive the local construction traces from the
    remaining Rust driver code. Examples include trie and subset map
    operations, graph ownership and exclusion edges, tracker layout,

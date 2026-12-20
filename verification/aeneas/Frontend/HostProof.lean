@@ -76,6 +76,12 @@ inductive MainCall : Adj → Matcher → Usize → Adj → Prop where
   | pattern {s t : Adj} {v : Usize} {e capture : Body} {r d base gs} :
       PredicateCall s v e t → NumberedProof.Layout r capture d base →
       AlgebraProof.Equivalent capture e → MainCall s (.pattern r gs) v t
+  | direct {s t : Adj} {v : Usize} {e : Body} {r gs} :
+      PredicateCall s v e t →
+      (∀ p : TrieProof.Path128, (Regex.search r (TrieProof.bytes p)).isSome = true ↔
+        Predicate.Search (EdgeProof.label p anyByte)
+          (Thompson.meaning (Wiring.interpret (EdgeProof.label p) e)) [] p) →
+      MainCall s (.pattern r gs) v t
 
 theorem MainCall.grow {m} (call : MainCall g m v h) (prev : Built g xs) :
     ∃ ys, Extension g xs h ys ∧ ∀ t zs, Extension h ys t zs →
@@ -88,6 +94,9 @@ theorem MainCall.grow {m} (call : MainCall g m v h) (prev : Built g xs) :
   | pattern pred program laws =>
     exact ⟨_,pred.grow prev,fun _ _ later =>
       LanguageProof.pattern later.done (later.retained _ List.mem_cons_self) program laws⟩
+  | direct pred equiv =>
+    exact ⟨_,pred.grow prev,fun _ _ later =>
+      LanguageProof.patternDirect later.done (later.retained _ List.mem_cons_self) equiv⟩
 
 inductive Exclusions : Adj → List String → List Usize → Adj → Prop where
   | nil {s : Adj} : Exclusions s [] [] s

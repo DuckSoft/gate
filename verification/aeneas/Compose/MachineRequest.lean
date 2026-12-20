@@ -68,7 +68,18 @@ theorem siteRequests {project : Config → Input Unit} {patterns : ReadPattern}
           some (decidePath (meaning h.nix ok j) ctx raw) :=
   requests api.toLocal c f p h
 
+theorem fullRequests {project : Config → Input Unit} {frontend : Pattern.Frontend}
+    (api : Producer.FullLocal driver project frontend)
+    (c f p) (h : RustAccepted project (EmitterProof.build project (Producer.environment driver)) c f p) :
+    ∃ ok : PatternsDefined (Pattern.read frontend) (project c), ∀ j : HostId (project c),
+      ∀ (ctx : Context (routeCount (project c) j) (project c).policies.length)
+        (size : SessionInput.fits ctx) raw, fits raw →
+        run SiteText.read f j.val (SessionInput.encode ctx size) raw =
+          some (decidePath (meaning h.nix ok j) ctx raw) :=
+  siteRequests api c f p h
+
 #print axioms same
 #print axioms requests
 #print axioms siteRequests
+#print axioms fullRequests
 end GateStudy.MachineRequest

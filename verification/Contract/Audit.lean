@@ -1,6 +1,7 @@
 import Contract.Parse
 import Contract.SiteText
 import Contract.Template
+import Contract.Pattern
 import Contract.Metadata
 import Contract.Predicate
 import Contract.Budget
@@ -38,6 +39,13 @@ open GateStudy.Contract
 #print axioms Template.no_dollar_groups
 #print axioms Template.refs_lt
 #print axioms Template.groups_eq_dedup
+#print axioms Pattern.findRunEnd_bounds
+#print axioms Pattern.findRunEnd_spec
+#print axioms Pattern.compileExpr_region
+#print axioms Pattern.compileRaw_wf
+#print axioms Pattern.read_groups_nodup
+#print axioms Pattern.read_groups_lt
+#print axioms Pattern.read_program_eq
 #print axioms Predicate.trace_emit
 #print axioms Predicate.calls_correct
 #print axioms Predicate.generate_total
