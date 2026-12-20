@@ -76,3 +76,107 @@ pub fn index(
         i += 1;
     }
 }
+
+fn strictly_ascending(xs: &[usize], bound: usize) -> bool {
+    let mut i = 0;
+    let mut prev = 0;
+    while i < xs.len() {
+        let x = xs[i];
+        if x >= bound || (i > 0 && x <= prev) {
+            return false;
+        }
+        prev = x;
+        i += 1;
+    }
+    true
+}
+
+fn contains_sorted(xs: &[usize], target: usize) -> bool {
+    let mut i = 0;
+    while i < xs.len() {
+        let x = xs[i];
+        if x == target {
+            return true;
+        }
+        if x > target {
+            return false;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn subset_sorted(sub: &[usize], sup: &[usize]) -> bool {
+    let mut i = 0;
+    let mut j = 0;
+    while i < sub.len() {
+        if j >= sup.len() {
+            return false;
+        }
+        if sup[j] == sub[i] {
+            i += 1;
+            j += 1;
+        } else if sup[j] < sub[i] {
+            j += 1;
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+fn check_live_edges(sets: &[Vec<usize>], q: usize, next: &impl Fn(usize, usize) -> usize) -> bool {
+    let mut k = 0;
+    while k < 94 {
+        let dst = next(q, k);
+        if dst >= sets.len() || !subset_sorted(&sets[dst], &sets[q]) {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+fn check_live_rows(
+    sets: &[Vec<usize>],
+    plan_count: usize,
+    winner: &impl Fn(usize) -> Option<u32>,
+    uses_groups: &impl Fn(usize) -> bool,
+    next: &impl Fn(usize, usize) -> usize,
+) -> bool {
+    let mut q = 0;
+    while q < sets.len() {
+        if !strictly_ascending(&sets[q], plan_count) {
+            return false;
+        }
+        if let Some(id) = winner(q) {
+            let r = id as usize;
+            if r >= plan_count {
+                return false;
+            }
+            if uses_groups(r) && !contains_sorted(&sets[q], r) {
+                return false;
+            }
+        }
+        if !check_live_edges(sets, q, next) {
+            return false;
+        }
+        q += 1;
+    }
+    true
+}
+
+/// Validate that `sets` is a strictly-ascending, backward-closed liveness
+/// invariant covering every capture-using EOF winner.
+pub fn check_live(
+    sets: &[Vec<usize>],
+    plan_count: usize,
+    winner: impl Fn(usize) -> Option<u32>,
+    uses_groups: impl Fn(usize) -> bool,
+    next: impl Fn(usize, usize) -> usize,
+) -> bool {
+    if sets.is_empty() {
+        return false;
+    }
+    check_live_rows(sets, plan_count, &winner, &uses_groups, &next)
+}

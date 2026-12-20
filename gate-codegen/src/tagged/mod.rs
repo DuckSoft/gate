@@ -148,10 +148,7 @@ impl Graph {
     }
 
     fn terminal(&self, s: usize) -> bool {
-        self.rows[s]
-            .edges
-            .iter()
-            .all(|e| e.to == s && identity(&self.ops[e.op]))
+        graph::is_terminal(&self.rows[s], s, |id| &self.ops[id])
     }
 }
 

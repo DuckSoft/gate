@@ -90,16 +90,21 @@ impl Native<'_> {
         }
         let fallback = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&fallback);
-        let mut decoded = [fallback; WIDTH];
-        for (&e, bytes) in &groups {
-            for &b in bytes {
-                decoded[b - FIRST] = e;
-            }
+        let arms: Vec<_> = groups.into_iter().collect();
+        if !crate::selectors::ranges::check_groups(
+            FIRST,
+            WIDTH,
+            arms.len(),
+            |a| &arms[a].1,
+            |a, k| arms[a].0 == edge(graph, loc, k),
+            |k| fallback == edge(graph, loc, k),
+        ) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid tagged native byte groups".into(),
+            });
         }
-        for (b, e) in decoded.into_iter().enumerate() {
-            assert_eq!(e, edge(graph, loc, b));
-        }
-        for (e, keys) in groups.into_iter().chain([(fallback, vec![])]) {
+        for (e, keys) in arms.into_iter().chain([(fallback, vec![])]) {
             if keys.is_empty() {
                 write(src, Default);
             } else {
@@ -132,7 +137,24 @@ impl Native<'_> {
 
 pub(super) fn render(graph: &CheckedGraph, hints: &[&str]) -> Result<String> {
     let locs = partition::<WIDTH>(hints, FIRST, |s, b| graph.rows[s].edges[b].to)?;
-    let bank = graph.rows.iter().map(|r| r.count).max().unwrap();
+    if !super::moves::graph::check_partition(
+        &graph.rows,
+        locs.len(),
+        |i| locs[i].base,
+        |i| locs[i].table,
+        |i, k| locs[i].next[k],
+    ) {
+        return Err(Error::Invalid {
+            rule: None,
+            message: "invalid tagged prefix partition".into(),
+        });
+    }
+    let Some(bank) = super::moves::graph::max_count(&graph.rows) else {
+        return Err(Error::Invalid {
+            rule: None,
+            message: "empty tagged automaton graph".into(),
+        });
+    };
     let mut src = String::new();
     let ids = table::emit(graph, &locs, bank, &mut src)?;
     let base = src.len();

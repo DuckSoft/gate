@@ -36,19 +36,19 @@ aeneas -backend lean -loops-to-rec -use-lean-modules false \
 cp "$root/verification/aeneas/Generator/FunsExternal.lean" Generator/
 charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
   --start-from crate::selectors::stream --start-from crate::selectors::append --start-from crate::selectors::finish \
-  --start-from crate::selectors::native::groups --start-from crate::selectors::native::transition --start-from crate::selectors::ranges::lower --start-from crate::state::table \
+  --start-from crate::selectors::native::groups --start-from crate::selectors::native::transition --start-from crate::selectors::ranges::lower --start-from crate::selectors::ranges::check_groups --start-from crate::state::table \
   -- --edition=2021 --crate-type=lib -Adead-code router.rs
 aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
   -split-files -no-progress-bar -dest Router router.llbc
 cp "$root/verification/aeneas/Router/"{TypesExternal,FunsExternal}.lean Router/
-extract moves lower projection rename initial_layout finish_projection old seed::prepare identity render::assignment render::finish graph::check graph::check_projection native::write packed::cell packed::result packed::dispatch
+extract moves lower projection rename initial_layout finish_projection old seed::prepare identity render::assignment render::finish graph::check graph::check_projection graph::is_terminal graph::max_count graph::check_partition native::write packed::cell packed::result packed::dispatch
 extract simulation check
-extract priority winner key
-extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
+extract priority winner key contains_sorted check_sorted_set check_rank_order
+extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions check_roles check_classes
 extract pruning dominator keep summarize retain label
 extract thompson repeat sequence alternatives
-extract cells pack unpack verify
-extract live propagate seek index
+extract cells pack unpack verify check_row check_addresses
+extract live propagate seek index check_live
 extract interval restrict route_end dense
 extract interpolate parse
 extract regex_ir compile_program is_always_start_anchored
@@ -125,7 +125,7 @@ compile_layer \
   Frontend/HostProof Frontend/PatternPairing Frontend/PatternRecognize Frontend/LoweringProof \
   Frontend/TerminalProof Frontend/RoleProof Frontend/RouteProof \
   Frontend/DfaProof Frontend/PlainProof Frontend/LiveProof Frontend/ReverseProof \
-  Frontend/LiveSetProof
+  Frontend/LiveSetProof Frontend/DriverCheckProof
 # Layer 3 · Tagged (walk, register reuse, move lowering, reduction, packed & native tables)
 compile_layer \
   Tagged/WalkModel Tagged/WalkProof Tagged/WalkFan Tagged/WalkBytes Tagged/WalkLink \
@@ -135,7 +135,7 @@ compile_layer \
   Tagged/LiveTrackProof Tagged/TaggedProof Tagged/ReductionProof Tagged/IdentityProof \
   Tagged/RenderProof Tagged/HandoffProof Tagged/PackedProof Tagged/ArmsProof \
   Tagged/GroupProof Tagged/CellsProof Tagged/Readback Tagged/PackedRows \
-  Tagged/NativeProof Tagged/CellArrayProof Tagged/WidthProof Tagged/DispatchProof
+  Tagged/NativeProof Tagged/HostCheckProof Tagged/CellArrayProof Tagged/WidthProof Tagged/DispatchProof
 # Layer 4 · Plain (capture-free automaton layout, scanning, placement)
 compile_layer \
   Plain/PlainEmitProof Plain/PlainLayoutProof Plain/ColumnsProof Plain/PlainArrayProof \
@@ -530,6 +530,17 @@ for name in longest abort; do
 done
 for name in partition constant reuse Shared.same; do
   grep -Fq "'GateStudy.ReuseProof.$name' " audit
+done
+for name in is_strictly_ascending_sound contains_sorted_true contains_sorted_iff \
+    check_sorted_set_perm check_rank_order_sorted check_roles_edges \
+    check_classes_sound check_classes_move live_strictly_ascending_sound \
+    live_contains_sorted_sound live_subset_sorted_sublist check_live_sound check_live_no_tags; do
+  grep -Fq "'GateStudy.DriverCheckProof.$name' " audit
+done
+for name in aligned_of_sublist checked_live_at_finish checked_live_before_step \
+    checked_live_cursor is_terminal_sound max_count_sound check_partition_layout \
+    check_row_sound check_addresses_sound check_groups_choose; do
+  grep -Fq "'GateStudy.HostCheckProof.$name' " audit
 done
 grep -Fq "'GateStudy.Contract.Metadata.decode_render' " audit
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then

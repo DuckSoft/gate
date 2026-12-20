@@ -165,3 +165,101 @@ pub fn check_projection<'a>(
     }
     check_projected_rows(old_rows, new_rows, &layout, &old_op, &new_op)
 }
+
+fn is_terminal_edges<'a>(row: &Row, row_idx: usize, op: &impl Fn(usize) -> &'a [Source]) -> bool {
+    let mut k = 0;
+    while k < WIDTH {
+        let e = row.edges[k];
+        if e.to != row_idx || !super::identity(op(e.op)) {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Check whether every graphic transition of `row` is an identity self-loop.
+pub fn is_terminal<'a>(row: &Row, row_idx: usize, op: impl Fn(usize) -> &'a [Source]) -> bool {
+    is_terminal_edges(row, row_idx, &op)
+}
+
+/// Panic-free maximum register count across all rows of a non-empty graph.
+pub fn max_count(rows: &[Row]) -> Option<usize> {
+    if rows.is_empty() {
+        return None;
+    }
+    let mut max = rows[0].count;
+    let mut i = 1;
+    while i < rows.len() {
+        if rows[i].count > max {
+            max = rows[i].count;
+        }
+        i += 1;
+    }
+    Some(max)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_partition_edges(
+    rows: &[Row],
+    loc_count: usize,
+    loc_idx: usize,
+    loc_base: usize,
+    loc_table: bool,
+    base: &impl Fn(usize) -> usize,
+    table: &impl Fn(usize) -> bool,
+    next: &impl Fn(usize, usize) -> usize,
+) -> bool {
+    let row = &rows[loc_base];
+    let mut k = 0;
+    while k < WIDTH {
+        let dst = next(loc_idx, k);
+        if dst >= loc_count {
+            return false;
+        }
+        if base(dst) != row.edges[k].to {
+            return false;
+        }
+        if loc_table && !table(dst) {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+fn check_partition_locs(
+    rows: &[Row],
+    loc_count: usize,
+    base: &impl Fn(usize) -> usize,
+    table: &impl Fn(usize) -> bool,
+    next: &impl Fn(usize, usize) -> usize,
+) -> bool {
+    let mut i = 0;
+    while i < loc_count {
+        let b = base(i);
+        if b >= rows.len() {
+            return false;
+        }
+        if !check_partition_edges(rows, loc_count, i, b, table(i), base, table, next) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Validate that a prefix partition preserves the initial state, every graphic
+/// transition's underlying graph row, and table-region closure.
+pub fn check_partition(
+    rows: &[Row],
+    loc_count: usize,
+    base: impl Fn(usize) -> usize,
+    table: impl Fn(usize) -> bool,
+    next: impl Fn(usize, usize) -> usize,
+) -> bool {
+    if rows.is_empty() || loc_count == 0 || base(0) != 0 {
+        return false;
+    }
+    check_partition_locs(rows, loc_count, &base, &table, &next)
+}

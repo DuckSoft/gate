@@ -34,6 +34,18 @@ fn live(dfa: &[State], plans: &[Option<Template>], budget: &mut Budget) -> Resul
         }
         propagation::propagate(&pred, &mut sets, id, &seeds, budget)?;
     }
+    if !propagation::check_live(
+        &sets,
+        plans.len(),
+        |q| dfa[q].winner,
+        |r| crate::plans::uses_groups(&plans[r]),
+        |q, k| dfa[q].next[FIRST + k],
+    ) {
+        return Err(Error::Invalid {
+            rule: None,
+            message: "invalid capture liveness sets".into(),
+        });
+    }
     Ok(sets)
 }
 

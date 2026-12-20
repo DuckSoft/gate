@@ -550,3 +550,79 @@ fn explanations_name_the_fix() {
     );
     assert!(m.contains("5000") && m.contains("4096"));
 }
+
+#[test]
+fn host_driver_validators_reject_corrupted_outputs_without_panicking() {
+    use crate::closure::{check_classes, check_roles, Edge};
+    use crate::priority::{check_rank_order, check_sorted_set, contains_sorted};
+    use crate::selectors::ranges::check_groups;
+
+    // priority::contains_sorted & check_sorted_set
+    assert!(contains_sorted(&[1, 4, 9, 15], 9));
+    assert!(!contains_sorted(&[1, 4, 9, 15], 5));
+    assert!(check_sorted_set(&[9, 1, 4], &[1, 4, 9]));
+    assert!(!check_sorted_set(&[9, 1, 4], &[1, 4, 4])); // duplicate
+    assert!(!check_sorted_set(&[9, 1, 4], &[1, 9, 4])); // unsorted
+    assert!(!check_sorted_set(&[9, 1, 4], &[1, 4, 8])); // wrong element
+
+    // priority::check_rank_order
+    let good_rank = [(0u8, 0usize, 2usize), (1, 0, 0), (2, 5, 1)];
+    let mut seen = [false; 3];
+    assert!(check_rank_order(&good_rank, &mut seen));
+    let bad_order = [(0u8, 0usize, 2usize), (2, 5, 1), (1, 0, 0)];
+    assert!(!check_rank_order(&bad_order, &mut seen));
+    let dup_id = [(0u8, 0usize, 0usize), (1, 0, 0), (2, 5, 1)];
+    assert!(!check_rank_order(&dup_id, &mut seen));
+
+    // closure::check_roles
+    let edges = vec![
+        vec![(Edge::Bytes(u128::MAX), 0), (Edge::Start, 1)],
+        vec![(Edge::Bytes(u128::MAX), 1)],
+    ];
+    assert!(check_roles(
+        &edges,
+        |u| u == 0,
+        |u, v| u == 1 && v == 1,
+        |u| u == 1,
+        |u| u == 1,
+    ));
+    // Non-root entry into exclusion fails.
+    let bad_roles = vec![
+        vec![(Edge::Bytes(u128::MAX), 0)],
+        vec![(Edge::Always, 2)],
+        vec![(Edge::Bytes(u128::MAX), 2)],
+    ];
+    assert!(!check_roles(
+        &bad_roles,
+        |u| u == 0,
+        |u, v| u > 0 && v > 0,
+        |u| u == 2,
+        |u| u == 2,
+    ));
+
+    // closure::check_classes
+    let mut repr = [0usize; 128];
+    assert!(check_classes(&edges, &repr));
+    repr[1] = 2; // repr[b] > b
+    assert!(!check_classes(&edges, &repr));
+
+    // selectors::ranges::check_groups
+    let arms = [vec![33usize, 34], vec![40]];
+    assert!(check_groups(
+        33,
+        94,
+        arms.len(),
+        |a| &arms[a],
+        |a, k| (a == 0 && (k == 0 || k == 1)) || (a == 1 && k == 7),
+        |k| k != 0 && k != 1 && k != 7,
+    ));
+    let bad_arms = [vec![34usize, 33]]; // unsorted arm keys
+    assert!(!check_groups(
+        33,
+        94,
+        bad_arms.len(),
+        |a| &bad_arms[a],
+        |_, _| true,
+        |_| true,
+    ));
+}

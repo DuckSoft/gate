@@ -161,3 +161,175 @@ pub fn transitions<const N: usize, E>(
     }
     Ok(next)
 }
+
+fn has_full_loop(row: &[(Edge, usize)], node: usize) -> bool {
+    let mut j = 0;
+    while j < row.len() {
+        let (edge, to) = row[j];
+        if to == node {
+            if let Edge::Bytes(mask) = edge {
+                if mask == u128::MAX {
+                    return true;
+                }
+            }
+        }
+        j += 1;
+    }
+    false
+}
+
+fn check_role_edge(
+    from: usize,
+    edge: Edge,
+    to: usize,
+    node_count: usize,
+    is_unowned: &impl Fn(usize) -> bool,
+    same_owner: &impl Fn(usize, usize) -> bool,
+    is_exclusion: &impl Fn(usize) -> bool,
+) -> bool {
+    if to >= node_count {
+        return false;
+    }
+    if !is_unowned(from) && !same_owner(from, to) {
+        return false;
+    }
+    if is_exclusion(to) {
+        match edge {
+            Edge::Start => from == 0,
+            Edge::Always | Edge::Bytes(_) => same_owner(from, to) && is_exclusion(from),
+            Edge::End => false,
+        }
+    } else {
+        true
+    }
+}
+
+fn check_role_row(
+    from: usize,
+    row: &[(Edge, usize)],
+    node_count: usize,
+    is_unowned: &impl Fn(usize) -> bool,
+    same_owner: &impl Fn(usize, usize) -> bool,
+    is_exclusion: &impl Fn(usize) -> bool,
+) -> bool {
+    let mut j = 0;
+    while j < row.len() {
+        let (edge, to) = row[j];
+        if !check_role_edge(
+            from,
+            edge,
+            to,
+            node_count,
+            is_unowned,
+            same_owner,
+            is_exclusion,
+        ) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+fn check_roles_rows(
+    edges: &[Vec<(Edge, usize)>],
+    is_unowned: &impl Fn(usize) -> bool,
+    same_owner: &impl Fn(usize, usize) -> bool,
+    is_exclusion: &impl Fn(usize) -> bool,
+    is_terminal: &impl Fn(usize) -> bool,
+) -> bool {
+    let mut u = 0;
+    while u < edges.len() {
+        if is_terminal(u) && !has_full_loop(&edges[u], u) {
+            return false;
+        }
+        if !check_role_row(
+            u,
+            &edges[u],
+            edges.len(),
+            is_unowned,
+            same_owner,
+            is_exclusion,
+        ) {
+            return false;
+        }
+        u += 1;
+    }
+    true
+}
+
+/// Validate NFA ownership isolation, anchored exclusion entry guards, and
+/// sticky full-byte loops on accept/marker terminals before determinization.
+pub fn check_roles(
+    edges: &[Vec<(Edge, usize)>],
+    is_unowned: impl Fn(usize) -> bool,
+    same_owner: impl Fn(usize, usize) -> bool,
+    is_exclusion: impl Fn(usize) -> bool,
+    is_terminal: impl Fn(usize) -> bool,
+) -> bool {
+    if edges.is_empty() {
+        return false;
+    }
+    check_roles_rows(edges, &is_unowned, &same_owner, &is_exclusion, &is_terminal)
+}
+
+fn check_mask_classes(mask: u128, repr: &[usize]) -> bool {
+    let mut b = 0;
+    while b < 128 {
+        let r = repr[b];
+        if accepts_byte(mask, bit(b as u8)) != accepts_byte(mask, bit(r as u8)) {
+            return false;
+        }
+        b += 1;
+    }
+    true
+}
+
+fn check_row_classes(row: &[(Edge, usize)], repr: &[usize]) -> bool {
+    let mut j = 0;
+    while j < row.len() {
+        let (edge, _) = row[j];
+        if let Edge::Bytes(mask) = edge {
+            if !check_mask_classes(mask, repr) {
+                return false;
+            }
+        }
+        j += 1;
+    }
+    true
+}
+
+fn check_repr_fixed(repr: &[usize]) -> bool {
+    let mut b = 0;
+    while b < 128 {
+        let r = repr[b];
+        if r > b || repr[r] != r {
+            return false;
+        }
+        b += 1;
+    }
+    true
+}
+
+fn check_edges_classes(edges: &[Vec<(Edge, usize)>], repr: &[usize]) -> bool {
+    let mut u = 0;
+    while u < edges.len() {
+        if !check_row_classes(&edges[u], repr) {
+            return false;
+        }
+        u += 1;
+    }
+    true
+}
+
+/// Validate that `repr` maps every ASCII byte `b < 128` to an earlier or equal
+/// fixed-point representative with identical acceptance on every byte edge.
+pub fn check_classes(edges: &[Vec<(Edge, usize)>], repr: &[usize]) -> bool {
+    if repr.len() != 128 {
+        return false;
+    }
+    if !check_repr_fixed(repr) {
+        return false;
+    }
+    check_edges_classes(edges, repr)
+}

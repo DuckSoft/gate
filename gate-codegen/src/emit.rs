@@ -55,7 +55,21 @@ impl Native<'_> {
         let mut groups = groups(&self.plan.states()[i]);
         let default = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&default);
-        for (dest, keys) in groups {
+        let arms: Vec<_> = groups.into_iter().collect();
+        if !crate::selectors::ranges::check_groups(
+            0,
+            crate::ALPHABET,
+            arms.len(),
+            |a| &arms[a].1,
+            |a, k| arms[a].0 == self.plan.states()[i].next[k],
+            |k| default == self.plan.states()[i].next[k],
+        ) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid plain native byte groups".into(),
+            });
+        }
+        for (dest, keys) in arms {
             write(src, Fragment::Arm(&keys));
             self.transition(src, dest, depth)?;
             write(src, Fragment::Close);

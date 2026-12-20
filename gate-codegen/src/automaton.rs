@@ -199,11 +199,18 @@ impl Nfa {
         Ok(end)
     }
 
-    fn closure(&self, marks: &mut Marks, nodes: &[Id], start: bool, end: bool) -> Vec<Id> {
+    fn closure(&self, marks: &mut Marks, nodes: &[Id], start: bool, end: bool) -> Result<Vec<Id>> {
         marks.epoch = next_epoch(&mut marks.seen, marks.epoch);
-        let mut out = closure(&self.edges, &mut marks.seen, marks.epoch, nodes, start, end);
+        let raw = closure(&self.edges, &mut marks.seen, marks.epoch, nodes, start, end);
+        let mut out = raw.clone();
         out.sort_unstable();
-        out
+        if !super::priority::check_sorted_set(&raw, &out) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid NFA closure sort".into(),
+            });
+        }
+        Ok(out)
     }
 
     // Accept and exclusion-accept nodes loop on every byte, so once one of
@@ -223,12 +230,24 @@ impl Nfa {
     }
 
     pub fn determinize(&self) -> Result<Vec<State>> {
+        if !super::closure::check_roles(
+            &self.edges,
+            |u| self.owner[u].is_none(),
+            |u, v| matches!((self.owner[u], self.owner[v]), (Some((a, _)), Some((b, _))) if a == b),
+            |u| matches!(self.owner[u], Some((_, Part::Exclusion | Part::Marker))),
+            |u| matches!(self.owner[u], Some((_, Part::Accept | Part::Marker))),
+        ) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid NFA role layout".into(),
+            });
+        }
         let mut marks = Marks {
             seen: vec![0; self.edges.len()],
             epoch: 0,
         };
         // Root 0 loops on every byte, so unanchored searches restart at every boundary.
-        let init = self.prune(self.closure(&mut marks, &[0], true, false));
+        let init = self.prune(self.closure(&mut marks, &[0], true, false)?);
         let mut intern = BTreeMap::from([((true, init.clone()), 0)]);
         let mut states = vec![init];
         let mut rows = vec![];
@@ -257,6 +276,12 @@ impl Nfa {
                     .or_insert(b)
             })
             .collect();
+        if !super::closure::check_classes(&self.edges, &repr) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid NFA byte classes".into(),
+            });
+        }
         let mut work = 0usize;
         while rows.len() < states.len() {
             let i = rows.len();
@@ -272,11 +297,13 @@ impl Nfa {
                     limit: SUBSET_WORK,
                 });
             }
-            let at_end = self.closure(&mut marks, &active, i == 0, true);
-            let winner = winner(&self.tags, &|v| at_end.binary_search(&v).is_ok());
+            let at_end = self.closure(&mut marks, &active, i == 0, true)?;
+            let winner = winner(&self.tags, &|v| {
+                super::priority::contains_sorted(&at_end, v)
+            });
             let next = transitions(&repr, |b| {
                 let dst = targets(&self.edges, &active, bit(b as u8));
-                let dest = self.prune(self.closure(&mut marks, &dst, false, false));
+                let dest = self.prune(self.closure(&mut marks, &dst, false, false)?);
                 let key = (false, dest);
                 Ok(if let Some(&id) = intern.get(&key) {
                     id
@@ -320,6 +347,13 @@ impl RecognitionDfa {
             .map(|(id, rule)| super::priority::key(rule.kind, rule.path.as_bytes(), id))
             .collect();
         ranked.sort_unstable_by_key(|&(kind, depth, id)| (kind, std::cmp::Reverse(depth), id));
+        let mut seen = vec![false; ranked.len()];
+        if !super::priority::check_rank_order(&ranked, &mut seen) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid route priority ordering".into(),
+            });
+        }
         let mut nfa = Nfa::new(prune);
         for (_, _, id) in ranked {
             nfa.add(id as u32, &rules[id])?;
@@ -423,9 +457,12 @@ fn closure_respects_anchors_cycles_and_epoch_wrap() {
         (false, true, vec![0, 2]),
         (false, false, vec![0, 2]),
     ] {
-        assert_eq!(nfa.closure(&mut marks, &[2, 0, 2], start, end), expected);
+        assert_eq!(
+            nfa.closure(&mut marks, &[2, 0, 2], start, end).unwrap(),
+            expected
+        );
     }
-    assert!(nfa.closure(&mut marks, &[], true, true).is_empty());
+    assert!(nfa.closure(&mut marks, &[], true, true).unwrap().is_empty());
 }
 
 #[test]

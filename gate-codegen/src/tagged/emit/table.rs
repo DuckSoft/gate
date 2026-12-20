@@ -110,7 +110,9 @@ pub(super) fn emit(
 
     let mut ids = HashMap::new();
     let mut finishes = vec![];
+    let mut row_locs = Vec::with_capacity(rows.len());
     for (row, (i, loc)) in locs.iter().enumerate().filter(|(_, l)| l.table).enumerate() {
+        row_locs.push(i);
         let finish = &graph.rows[loc.base].finish;
         let address = *ids.entry(finish).or_insert_with(|| {
             finishes.push(finish);
@@ -123,17 +125,23 @@ pub(super) fn emit(
         };
     }
 
-    // Check the destination address even for a direct native handoff.
-    // Immediate finishes require an identity loop on the original graph.
-    for (i, loc) in locs.iter().enumerate().filter(|(_, l)| l.table) {
-        let address = index[i];
-        if address < count {
-            assert_eq!(address % stride, 0);
-            assert!(std::ptr::eq(rows[address / stride], loc));
-        } else {
-            assert!(graph.terminal(loc.base));
-            assert_eq!(finishes[address - count], &graph.rows[loc.base].finish);
-        }
+    // Validate the destination address map for every table location via the
+    // extracted panic-free checker. Immediate finishes require an identity loop.
+    if !cells::check_addresses(
+        locs.len(),
+        rows.len(),
+        stride,
+        finishes.len(),
+        &index,
+        &row_locs,
+        |i| locs[i].table,
+        |i| graph.terminal(locs[i].base),
+        |i, f| finishes[f] == &graph.rows[locs[i].base].finish,
+    ) {
+        return Err(Error::Invalid {
+            rule: None,
+            message: "invalid packed table addresses".into(),
+        });
     }
     let mut cells = Cells::new(count + finishes.len(), graph.ops.len(), count);
     let mut programs = BTreeSet::new();
@@ -146,7 +154,12 @@ pub(super) fn emit(
                 programs.insert(e.op);
                 e.op + 1
             };
-            assert_ne!(index[e.to], usize::MAX);
+            if index[e.to] >= count + finishes.len() {
+                return Err(Error::Invalid {
+                    rule: None,
+                    message: "packed table transition target has no address".into(),
+                });
+            }
             cells.push(index[e.to], op);
         }
         let finish = &graph.rows[loc.base].finish;
@@ -154,7 +167,7 @@ pub(super) fn emit(
 
         // Decode the final representation for every input, including EOF.
         // Even a transfer entering a terminal row must execute once.
-        cells::verify(
+        if !cells::check_row(
             i * stride,
             width,
             &class[FIRST..FIRST + WIDTH],
@@ -162,13 +175,15 @@ pub(super) fn emit(
             |cell| cells.read(cell),
             |b| {
                 let e = edge(graph, loc, b);
-                let unchanged = graph.ops[e.op]
-                    .iter()
-                    .enumerate()
-                    .all(|(j, &v)| v == super::Source::Old(j));
+                let unchanged = identity(&graph.ops[e.op]);
                 (index[e.to], if unchanged { 0 } else { e.op + 1 })
             },
-        );
+        ) {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "packed table readback mismatch".into(),
+            });
+        }
     }
     let mut moves = String::new();
     let mut results = String::new();

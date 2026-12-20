@@ -126,6 +126,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`Build.select` and `request`](../aeneas/Tagged/TaggedProof.lean) | Local subset and tracker obligations plus successful map checks yield the decoded materialized selection and IAP decision on every canonical path, before register optimization. |
 | [`Template.groups_nodup`, `no_dollar_groups`, `groups_eq_dedup`](Template.lean) & [`TemplateProof.parse_correct`](../aeneas/Shared/TemplateProof.lean) | Pure `$`-interpolation specification and Aeneas extraction proof for `gate-codegen/src/interpolate.rs`, proving exact agreement of merged pieces and deduplicated capture group slots and connecting directly into [`GroupSlots.from_parse`](../aeneas/Tagged/GroupSlots.lean). |
 | [`Pattern.compileProgram`, `Pattern.read`](Pattern.lean) & [`PatternPairing`, `PatternRecognize`, `LoweringProof`](../aeneas/Frontend/LoweringProof.lean) | Independent `CoreExpr` → 7-instruction bytecode compiler (1-to-1 with `Spec.Regex.Inst`) and concrete `ReadPattern` discharging the abstract pattern parameter in [`Producer.FullLocal`](../aeneas/Compose/Producer.lean); universally proves capture pairing (`compile_paired`), anchoring (`compile_anchored`), recognition equivalence (`compile_recognizes`, `HostProof.MainCall.direct`), Aeneas extraction equivalence (`LoweringProof`), and 1-to-1 [`ProgramTracker`](../aeneas/Tagged/ProgramTracker.lean). |
+| [`DriverCheckProof`](../aeneas/Frontend/DriverCheckProof.lean) & [`HostCheckProof`](../aeneas/Tagged/HostCheckProof.lean) | Compile-time pure slice validators (`check_sorted_set`, `contains_sorted`, `check_rank_order`, `check_roles`, `check_classes`, `check_live`, `is_terminal`, `max_count`, `check_partition`, `check_row`, `check_addresses`, `check_groups`) wired fail-closed across host builders (zero runtime overhead; 23 audited theorems) discharging sorting, role edges, byte classes, liveness/seek alignment, terminal shortcuts, register bank maxima, prefix partition closure, packed readback/addresses, and native byte-range grouping without modeling `HashMap`/`BTreeMap` internals. |
 | [`selection` and `request`](../aeneas/Frontend/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 
 The [Rust policy compiler](../../gate-codegen/src/policy/mod.rs) separates
@@ -232,13 +233,16 @@ that fit a Rust slice.
    Only the `regex_syntax::hir::Hir → CoreExpr` AST parser (`hir.rs`) remains
    abstract as `Pattern.Frontend`. Applying a replacement to an HTTP action
    remains outside the decision contract.
-3. **Host compiler.** Derive the local construction traces from the
-   remaining Rust driver code. Examples include trie and subset map
-   operations, graph ownership and exclusion edges, tracker layout,
-   register optimization steps, and the choice of emitted jump targets.
-   The [reverse index](../aeneas/Frontend/ReverseProof.lean) and
-   [job schedule](../aeneas/Frontend/LiveSetProof.lean) derive predecessor and seed
-   coverage from the corresponding row and plan enumerations.
+3. **Host compiler.** [`DriverCheckProof`](../aeneas/Frontend/DriverCheckProof.lean)
+   and [`HostCheckProof`](../aeneas/Tagged/HostCheckProof.lean) now validate the
+   outputs of sorting, role assignment, byte-class partitioning, reverse
+   liveness propagation, terminal detection, bank maxima, prefix partitioning,
+   packed table readback/addressing, and native byte-range grouping at compile
+   time via pure slice validators wired fail-closed across the host builders.
+   What remains at the host driver boundary is connecting the imperative
+   per-host `compile_host` control flow (subset interning map trace, tracker
+   orchestration, and stage sequencing) into a single extracted Lean function
+   producing `Producer.FullLocal.host`.
 4. **Target execution.** [FilesProof.Implements](../aeneas/Compose/FilesProof.lean)
    requires agreement with the source readers wherever they return an
    observation. It mentions no source configuration or expected decision.
