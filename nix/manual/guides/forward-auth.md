@@ -1,5 +1,5 @@
 If you already operate an HTTP authentication service (such as OAuth2 Proxy or
-Authelia) or want to avoid Gate's experimental native OIDC stack, use
+Authelia) or prefer to keep session management outside Gate, use
 `forwardAuth` to delegate authentication and authorization per route.
 
 ## NixOS module fragment

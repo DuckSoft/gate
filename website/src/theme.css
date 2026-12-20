@@ -1,13 +1,42 @@
+/* Sumi ink and warm paper. Reserve vermilion for navigation and emphasis. */
 :root {
-  --sl-color-accent-low: #103a39;
-  --sl-color-accent: #18867c;
-  --sl-color-accent-high: #88e3d1;
+  --sl-color-white: #fff7eb;
+  --sl-color-gray-1: #f4ecdf;
+  --sl-color-gray-2: #e2d9cb;
+  --sl-color-gray-3: #c4b8a9;
+  --sl-color-gray-4: #998c7f;
+  --sl-color-gray-5: #574f47;
+  --sl-color-gray-6: #2b2723;
+  --sl-color-black: #201d1a;
+  --sl-color-accent-low: #502b20;
+  --sl-color-accent: #ff926b;
+  --sl-color-accent-high: #ffbea5;
   --sl-content-width: 46rem;
 }
 :root[data-theme='light'] {
-  --sl-color-accent-low: #d6f5ee;
-  --sl-color-accent: #00756a;
-  --sl-color-accent-high: #095248;
+  --sl-color-white: #292520;
+  --sl-color-gray-1: #342f29;
+  --sl-color-gray-2: #423b34;
+  --sl-color-gray-3: #62584e;
+  --sl-color-gray-4: #8d7f72;
+  --sl-color-gray-5: #d6cabb;
+  --sl-color-gray-6: #eee6da;
+  --sl-color-gray-7: #f6efe4;
+  --sl-color-black: #fcf9f3;
+  --sl-color-accent-low: #f9dfd1;
+  --sl-color-accent: #a4381c;
+  --sl-color-accent-high: #802a15;
+}
+.site-title {
+  color: var(--sl-color-white);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  gap: 0.35em;
+}
+.sidebar-content a[aria-current='page'] {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  box-shadow: inset 3px 0 var(--sl-color-accent);
 }
 .sl-markdown-content code { overflow-wrap: anywhere; }
 .sl-markdown-content h3 code { color: var(--sl-color-accent-high); }

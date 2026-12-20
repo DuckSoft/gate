@@ -3,12 +3,6 @@ title: OIDC clients and providers
 description: How Gate implements standardized OpenID Connect discovery, PKCE login, client authentication, and ID token verification, and where provider-specific behavior lives.
 ---
 
-:::caution[Experimental feature]
-Native OIDC support is **highly experimental**. Verify discovery metadata,
-signing algorithms, scopes, and claim shapes against your identity provider in
-a test environment before production use.
-:::
-
 Gate's native OIDC runtime implements **standardized OpenID Connect Core 1.0 and
 OAuth 2.0** using the `openidconnect` crate. There are no provider-specific code
 paths in Rust—differences between identity providers (such as Keycloak, Kanidm,

@@ -27,6 +27,8 @@ and checks on the resulting executable happen later.
 ## Stage 2: Safe Rust code generation (`nix/render.nix`, `nix/rust.nix`)
 
 `nix/render.nix` produces a single derivation (`gate-site.rs`) defining
+single-source-of-truth decision metadata constants (`ROUTE_POLICIES`,
+`POLICY_PROVIDERS`, `PROVIDER_SCHEMAS`) referenced directly by
 `pub static SITE: Site = ...;` using types from `crate::model`:
 
 - **No user-supplied Rust identifiers:** attribute names from Nix (listeners,
@@ -81,41 +83,45 @@ host.
 ## Stage 4: Build-time route and policy compilation (`build.rs`)
 
 `build.rs` includes `src/model.rs`, `src/site.rs`, and `src/fixture.rs` via
-`#[path = ...]` (with `cargo:rerun-if-changed` on all three) and calls
+`#[path = ...]` (with `cargo:rerun-if-changed` on all three), validates all
+site index tables (`hosts`, `providers`, `policies`, `networks`), and calls
 `gate_codegen::compile_host` for every host:
 
 - Emits `$OUT_DIR/selectors.rs` (for `SITE`) and `$OUT_DIR/fixture_selectors.rs`
   (for tests), each defining `fn host_<i>(path: &[u8]) -> Option<(RouteId, Spans)>`,
   template `Piece` plans, and `static SELECTORS: [Selector; ...]`.
-- **Fail-closed:** there is no runtime route-compiler fallback. If
-  `compile_host` returns an error, `build.rs` prints `gate_codegen::explain(...)`
-  to stderr and exits with code `1`.
+- **Fail-closed with compile-time validation:** there is no runtime
+  route-compiler fallback. Each routing and optimization stage validates its
+  output with pure slice checkers before emission; if `compile_host` returns an
+  error, `build.rs` prints `gate_codegen::explain(...)` to stderr and exits with
+  code `1`.
 
 ### Native OIDC dispatch
 
-`gate-codegen/src/policy` checks every policy ID, name and client binding
-before resolving claim names against that client's `Provider.claims`.
-Suppose the client uses `groupsClaim = "teams"` and extracts
-`[ "department" "teams" ]`. The selector
-`{ all = [ "ops" { claim.department = "finance"; } ]; }` tests slot 1
-first. It reads slot 0 only if the user belongs to `ops`. A missing slot
-fails that test. The reserved `sub` reads the verified subject directly.
+`gate-codegen/src/policy` validates every policy ID, name, and client binding,
+then resolves claim names once (`policy::resolve`) into typed `ResolvedPolicy`
+trees against that client's `Provider.claims`. For example, if a client uses
+`groupsClaim = "teams"` and extracts `[ "department" "teams" ]`, the selector
+`{ all = [ "ops" { claim.department = "finance"; } ]; }` tests slot 1 first and
+reads slot 0 only when the user belongs to `ops`. Missing slots fail closed,
+and the reserved `sub` selector reads the verified subject directly.
 
-`build.rs` writes one Rust function to `OUT_DIR/policies.rs`. It dispatches
-on the pair of policy and provider IDs and uses short-circuiting `&&` and
-`||` on borrowed values. Unmatched pairs deny. Gate calls the function
-after authenticating the selected client, including for login-only access.
-It re-evaluates the policy on each request without storing decisions.
+`policy::emitter` renders a single Rust dispatch function to
+`$OUT_DIR/policies.rs` that matches on `(policy_id, provider_id)` using
+short-circuiting `&&` and `||` over borrowed session values (denying unmatched
+pairs by default). Gate re-evaluates this predicate on every protected request
+after authenticating the session, including login-only policies, without caching
+authorization decisions.
 
-The runtime adapter in `src/policy.rs` reads the verified subject and
-claim slots from the session. The compiler also emits a forward-only
-instruction list for comparison in tests. Only the generated Rust
-predicate runs on requests.
+At runtime, `src/policy.rs` exposes a thin `Snapshot` adapter over the session's
+verified subject and claim slots. The compiler also emits a diagnostic
+forward-only instruction tape for tests, while only the generated native Rust
+predicate executes on live traffic.
 
-To check the full generated `policies.rs` against an independent Lean
+To verify the generated `policies.rs` byte for byte against an independent Lean
 reference for your configuration, build
-[`gateWithPolicyCheck`](/gate/internals/verification/#check-a-configured-site).
-The ordinary package build has no Lean dependency.
+[`gateWithPolicyCheck`](/gate/internals/verification/#native-oidc-policies-gatewithpolicycheck)
+(the regular package build has no Lean dependency).
 
 ## See also
 

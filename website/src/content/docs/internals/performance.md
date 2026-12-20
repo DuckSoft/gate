@@ -93,10 +93,11 @@ and tables appear in the [Tagged DFA specification](/gate/internals/routing-comp
 - **Large native matchers remain expensive to compile:** compiling 256
   unanchored rules with native branches can take minutes and ~1 GiB of `rustc`
   RAM; use `routing.tablePrefixes` to bound compile-time cost.
-- **No multi-host or long-soak production benchmarks:** the VM harness runs
-  short fixed-work bursts with client, Gate, and upstream sharing one guest. It
-  does not measure multi-day memory stability, 4,096-route live traffic, or
-  HTTP/3 throughput.
+- **Multi-host and long-soak benchmarks not yet published:** the VM harness
+  currently runs short fixed-work bursts with client, Gate, and upstream
+  sharing one guest, so it does not yet measure multi-day memory stability,
+  4,096-route live traffic, or HTTP/3 throughput. Dedicated multi-host and
+  long-soak benchmark data will be published later.
 - **Upstream keep-alive pool cap:** idle upstream connections are capped at
   `(RLIMIT_NOFILE / 4).min(256)` divided across connectors.
 - **HTTP/3 connection retirement:** connections hitting 64 local stream resets

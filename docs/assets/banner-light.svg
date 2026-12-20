@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" role="img" aria-label="Gate">
+<rect width="1200" height="260" rx="20" fill="#f8f3e9"/>
+<g stroke="#a69887" stroke-width="3" fill="none">
+  <path d="M-12 56H100C175 56 151 130 224 130H302M-12 204H100C175 204 151 130 224 130"/>
+  <path d="M-12 130H224" stroke="#be4726"/>
+  <g fill="#f8f3e9">
+    <circle cx="70" cy="56" r="10"/><circle cx="70" cy="204" r="10"/>
+    <circle cx="70" cy="130" r="10" stroke="#be4726"/>
+    <circle cx="224" cy="130" r="13"/><circle cx="302" cy="130" r="9"/>
+  </g>
+</g>
+<g transform="translate(1200 0) scale(-1 1)"><g stroke="#a69887" stroke-width="3" fill="none">
+  <path d="M-12 56H100C175 56 151 130 224 130H302M-12 204H100C175 204 151 130 224 130"/>
+  <path d="M-12 130H224" stroke="#be4726"/>
+  <g fill="#f8f3e9">
+    <circle cx="70" cy="56" r="10"/><circle cx="70" cy="204" r="10"/>
+    <circle cx="70" cy="130" r="10" stroke="#be4726"/>
+    <circle cx="224" cy="130" r="13"/><circle cx="302" cy="130" r="9"/>
+  </g>
+</g></g>
+<g transform="translate(343 45) scale(1.7)"><g fill="#292520">
+  <path d="M2 13Q50 26 98 13L93 27Q50 33 7 27Z"/>
+  <path d="M22 25H33L26 87H11ZM67 25H78L89 87H74ZM11 39H89V48H11Z"/>
+</g>
+<path d="M43 87V71Q43 60 54 60H95" fill="none" stroke="#be4726" stroke-width="5"/>
+<circle cx="95" cy="60" r="5.5" fill="#be4726"/>
+<g fill="#292520" fill-rule="evenodd">
+  <path d="M169 30L161 39A20 20 0 1 0 160 66V58H147V47H172V72A32 32 0 1 1 169 30Z"/>
+  <path d="M178 44Q186 36 198 36Q217 36 217 55V81H206V76Q201 82 192 82C171 82 170 54 195 54H205C205 44 194 43 184 51ZM205 62H197C184 62 185 73 194 73Q205 73 205 62Z"/>
+  <path d="M227 25H239V37H251V47H239V65Q239 75 250 70L253 80Q227 88 227 67V47H221V37H227Z"/>
+  <path d="M298 63H267Q270 79 290 68L297 75C283 90 255 81 255 59C255 29 301 26 298 63ZM267 54H286C285 42 269 42 267 54Z"/>
+</g></g>
+</svg>

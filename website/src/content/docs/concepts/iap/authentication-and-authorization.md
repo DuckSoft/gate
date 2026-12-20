@@ -3,13 +3,6 @@ title: Authentication and authorization
 description: How Gate separates identity verification from route authorization across native OIDC and forward authentication.
 ---
 
-:::caution[Experimental feature]
-Gate's native identity-aware proxy (IAP) is **highly experimental** and still
-under design. Options and authorization behavior may change between releases.
-Test both allowed and denied requests against your identity provider before
-deploying or upgrading.
-:::
-
 Gate protects applications without their own sign-in by pairing a compiled
 routing decision with a named **access policy** under
 `services.gate.accessPolicies.<name>`. Every access policy uses exactly one of

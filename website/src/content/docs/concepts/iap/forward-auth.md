@@ -63,7 +63,6 @@ latency low.
 | Session storage | Managed by Gate (`sessions.redb`) | Managed by external service |
 | Multiple policies on one host | Allowed if all share one OIDC provider | Allowed (multiple `forwardAuth` policies may share a host) |
 | Browser `302` redirect check | Requires `Accept: text/html` + `GET`/`HEAD` | Requires `GET`/`HEAD` (does not inspect `Accept`) |
-| Maturity | Highly experimental | Stable delegation mechanism |
 
 ## See also
 

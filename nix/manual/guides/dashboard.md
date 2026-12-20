@@ -1,10 +1,3 @@
-:::caution[Experimental feature]
-Gate's native identity-aware proxy (IAP) is **highly experimental**. Test both
-allowed and denied accounts against your identity provider before deploying. If
-you already run OAuth2 Proxy or Authelia, see [Delegate sign-in with
-forwardAuth](/gate/guides/forward-auth/).
-:::
-
 Suppose the dashboard at `app.example.net` should open only for members of the
 **auditors** team. Gate can make that decision before the dashboard sees the
 request, even if the application has no sign-in support.

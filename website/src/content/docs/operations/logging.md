@@ -80,7 +80,10 @@ For a complete scrape job and a way to test it, follow
 [Scrape Gate with Prometheus](/gate/guides/prometheus/).
 
 Add a [metrics location](/gate/reference/virtual-hosts/locations/#prometheus-metrics)
-to a loopback or access-controlled host. The default `metrics = { };` includes
+to a loopback or access-controlled host. Gate pre-allocates dense recording
+slots and scrape projections from your compiled configuration—so there is no
+label lookup on the request path and metric cardinality is bounded by
+construction. The default `metrics = { };` includes
 the following measurements. To collect just these families and the existing
 upstream outcomes and connection times, use
 `metrics.include = [ "activity" "upstreams" ];`. Neither family can be

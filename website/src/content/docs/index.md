@@ -19,8 +19,16 @@ The routes, backend pools and access rules travel with the system generation.
   Yggdrasil or any Linux interface with `SO_BINDTODEVICE`, interface-scoped
   firewall rules and automatic `tailscale cert` renewal.
 - **Built-in access control.** Protect apps without their own sign-in using
-  native OIDC (typed claims, local `redb` sessions and shared callbacks),
-  `forwardAuth` delegation or Nginx-compatible signed download links.
+  native OIDC (typed claims, local `redb` sessions, and shared callbacks),
+  `forwardAuth` delegation, or Nginx-compatible signed download links.
+- **Formally verified routing & policy core.** Gate's TDFA routing compiler,
+  algebraic OIDC policy engine, path canonicalizer, and runtime bounds guards
+  are verified in Lean 4 and Aeneas, with opt-in per-site checks
+  (`gateWithTdfaCheck` and `gateWithPolicyCheck`) for your own NixOS builds.
+- **Hardened defaults & bounded metrics.** Enforces `openat2(RESOLVE_BENEATH)`
+  file containment, SNI/`Host` alignment, automatic header/cookie sanitization,
+  and pre-allocated Prometheus series with zero label lookup on the request
+  path.
 
 ## Where to start
 
@@ -37,8 +45,8 @@ The routes, backend pools and access rules travel with the system generation.
 | Operate, inspect and troubleshoot `gate.service` | [Deployment and upgrades](/gate/operations/deployment/) |
 | Review a configuration pinned to v0.5.0 | [Upgrade checklist](/gate/operations/deployment/#upgrading-from-v050) |
 | Dive into the TDFA compiler, HTTP/3 and concurrency | [Internals](/gate/internals/architecture/) |
+| Verify your site's routing & OIDC policies with Lean | [Formal verification](/gate/internals/verification/) |
 
-:::caution[Experimental features]
-Gate’s identity-aware proxy (IAP) is still under design. Test allowed and
-denied requests with your issuer before deploying. HTTP/3 is also experimental.
+:::caution[Experimental HTTP/3]
+HTTP/3 support (`http3 = true` on HTTPS listeners) is experimental and opt-in.
 :::

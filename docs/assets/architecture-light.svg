@@ -1,26 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 784 224" width="784" height="224" role="img" aria-label="Gate compilation and runtime architecture">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#475569"/>
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#594f45"/>
     </marker>
-    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#00756a"/>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#a4381c"/>
     </marker>
   </defs>
   <style>
-    .stage { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.25; rx: 10; }
-    .stage-title { font: 600 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #334155; letter-spacing: 0.06em; }
-    .stage-sub { font: 400 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #64748b; }
-    .box { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.25; rx: 7; }
-    .box-accent { fill: #eefbf8; stroke: #00756a; stroke-width: 1.5; rx: 7; }
-    .box-dashed { fill: #ffffff; stroke: #64748b; stroke-width: 1.25; stroke-dasharray: 4 3; rx: 7; }
-    .title { font: 600 12.5px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #0f172a; text-anchor: middle; }
-    .sub { font: 400 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #475569; text-anchor: middle; }
-    .title-accent { font: 600 12.5px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #095248; text-anchor: middle; }
-    .sub-accent { font: 400 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #00756a; text-anchor: middle; }
-    .edge { fill: none; stroke: #475569; stroke-width: 1.4; marker-end: url(#arrow); }
-    .edge-teal { fill: none; stroke: #00756a; stroke-width: 1.5; marker-end: url(#arrow-teal); }
-    .edge-dashed { fill: none; stroke: #64748b; stroke-width: 1.4; stroke-dasharray: 4 3; marker-end: url(#arrow); }
+    .stage { fill: #f8f3e9; stroke: #d6cabb; stroke-width: 1.25; rx: 10; }
+    .stage-title { font: 600 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #423b34; letter-spacing: 0.06em; }
+    .stage-sub { font: 400 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #665b50; }
+    .box { fill: #fffdf9; stroke: #978979; stroke-width: 1.25; rx: 7; }
+    .box-accent { fill: #f9dfd1; stroke: #a4381c; stroke-width: 1.5; rx: 7; }
+    .box-dashed { fill: #fffdf9; stroke: #665b50; stroke-width: 1.25; stroke-dasharray: 4 3; rx: 7; }
+    .title { font: 600 12.5px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #292520; text-anchor: middle; }
+    .sub { font: 400 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #594f45; text-anchor: middle; }
+    .title-accent { font: 600 12.5px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #802a15; text-anchor: middle; }
+    .sub-accent { font: 400 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #a4381c; text-anchor: middle; }
+    .edge { fill: none; stroke: #594f45; stroke-width: 1.4; marker-end: url(#arrow); }
+    .edge-accent { fill: none; stroke: #a4381c; stroke-width: 1.5; marker-end: url(#arrow-accent); }
+    .edge-dashed { fill: none; stroke: #665b50; stroke-width: 1.4; stroke-dasharray: 4 3; marker-end: url(#arrow); }
   </style>
 
   <!-- Stage 1: Nix evaluation -->
@@ -66,6 +66,6 @@
   <path class="edge" d="M 230 91 L 288 91"/>
   <path class="edge" d="M 392 118 L 392 142"/>
   <path class="edge" d="M 230 171 L 288 171"/>
-  <path class="edge-teal" d="M 494 171 L 552 171"/>
+  <path class="edge-accent" d="M 494 171 L 552 171"/>
   <path class="edge-dashed" d="M 656 118 L 656 142"/>
 </svg>

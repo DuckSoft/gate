@@ -1,14 +1,14 @@
-A reports service might receive a burst of requests each morning and sit
-idle for the rest of the day. Let systemd listen on a Unix socket and start
-the application on the first connection. Gate can keep serving other routes
-while the application starts.
+For a service that only sees traffic occasionally—say, an internal reports tool
+used each morning—you can let systemd listen on a Unix socket and launch the
+application on the first incoming request while Gate keeps serving other routes
+normally.
 
 ## Connect Gate to the socket
 
-Start with [your first local site](/gate/guides/first-site/). Import this
-module alongside `proxy.nix`. It adds `/reports` to the existing site.
-If you already have a socket-activated HTTP service, you only need the
-two `services.gate` declarations and your own socket name.
+Start from [your first local site](/gate/guides/first-site/) and import this
+module alongside `proxy.nix` to add `/reports` to the existing site. If you
+already have a socket-activated HTTP service, you only need the two
+`services.gate` declarations and your own socket name.
 
 <!-- gate:main -->
 

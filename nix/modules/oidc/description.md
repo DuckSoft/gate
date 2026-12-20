@@ -9,8 +9,8 @@ as a redirect URI. Reference `company` from a
 [native policy](/gate/reference/access-policies/oidc/). Keep the client
 secret outside the Nix store.
 
-:::caution[Experimental IAP]
+:::tip[Verify provider claims]
 Confirm which scopes your client can request and which claims the issuer
-actually returns. Test a permitted account and a denied account after
+actually returns. Test both an allowed account and a denied account after
 changing the client or policy.
 :::

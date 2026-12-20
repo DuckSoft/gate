@@ -3,9 +3,10 @@ title: Testing
 description: Running Cargo unit and TDFA verification tests, Nix static checks, KVM NixOS VM integration tests, and understanding Gate CI.
 ---
 
-Start with the workspace tests for Rust changes. Use the Nix checks for
-generated sites, documentation and the [Lean specification](/gate/internals/verification/).
-The NixOS VM tests exercise live services and network traffic.
+For Rust changes, start with the Cargo workspace tests. Use the Nix checks to
+validate generated sites, documentation, and the
+[Lean 4 formal verification suite](/gate/internals/verification/), and run the
+KVM NixOS VM tests to exercise live services and network traffic.
 
 ## 1. Cargo workspace tests
 
@@ -26,10 +27,11 @@ include:
   overlapping byte-class captures, exhaustive $16^3$ 3-step transfer
   compositions across `/` and `/ap/` handoffs, 4 injected-fault negative
   controls (`witness()`), and budget fail-closed behavior.
-- **`src/routing.rs` & `src/routing/captures.rs`:** runs
+- **`src/routing.rs`, `src/routing/path.rs` & `src/routing/captures.rs`:** tests
+  path canonicalization, capture-span and group-slot bounds guards, and runs
   `configured_routing_tables_compile` on every configured host (and on
-  `src/fixture.rs` in the default package), testing compiled `SELECTORS` against
-  linear reference selection and `regex::Regex::captures`.
+  `src/fixture.rs` in the default package) against linear reference selection
+  and `regex::Regex::captures`.
 
 ## 2. Flake checks (`nix flake check`)
 

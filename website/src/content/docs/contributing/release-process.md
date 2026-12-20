@@ -22,7 +22,7 @@ automatically.
    regressions.
 4. **Review breaking or experimental changes:** note any changed NixOS options
    (with removed-option migration guards in place) and highlight experimental
-   IAP or HTTP/3 changes clearly in release notes.
+   HTTP/3 changes clearly in release notes.
 
 ## Tagging and publishing
 
