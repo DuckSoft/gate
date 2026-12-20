@@ -1,5 +1,5 @@
 import Reader.Types
-import IAP.Writer
+import Shared.Writer
 
 open Aeneas Aeneas.Std GateStudy.EmitterProof
 

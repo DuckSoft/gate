@@ -1,6 +1,6 @@
-import ReaderProof
-import EmitterProof
-import PlanProof
+import IAP.ReaderProof
+import IAP.EmitterProof
+import Shared.PlanProof
 
 open Aeneas Aeneas.Std generator GateStudy.Spec.IAP GateStudy.Contract
 open GateStudy.Policy (Atom Expr)

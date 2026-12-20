@@ -1,7 +1,7 @@
 # Gate Formal Verification Architecture & Agent Swarm Specification
 
 > **Audience:** Autonomous coding/proving agents and agent swarms continuing Gate's formal verification effort ([Issue #35](https://github.com/peigongdsd/gate/issues/35)).
-> **Design rule:** Keep the **decision kernel** small and frozen; co-evolve `gate-codegen` and `verification/aeneas/` together so Rust types carry invariants and proofs stay short, modular, and fast to replay.
+> **Core Principle:** Keep the **decision kernel** small and frozen; **co-evolve `gate-codegen` and `verification/aeneas/` together** so Rust types carry local invariants and Lean proofs stay short, layered, and fast to replay.
 
 ---
 
@@ -22,90 +22,125 @@ Every verification artifact targets the universal build-correctness contract in 
 ### Trusted Computing Base (Explicitly Out of Scope)
 - Nix evaluator, `rustc`, LLVM, Linux kernel (`openat2`, `SO_BINDTODEVICE`, systemd)
 - Pingora, Quinn/`h3`, `rustls`, `reqwest`, `openidconnect`, `redb`, `tokio`
-- Charon + Aeneas translator fidelity and standard-library external models in `verification/aeneas/*/FunsExternal.lean`
-- OIDC IdP honesty, JWT/TLS cryptography, session persistence/refresh network lifecycle, HTTP response rendering & template expansion after spans are returned
+- Charon + Aeneas translator fidelity and the 5 small stdlib external bridges in `verification/aeneas/{Generator,Router,Reader,Walk}/{TypesExternal,FunsExternal}.lean`
+- OIDC IdP honesty, JWT/TLS cryptography, session persistence/refresh network lifecycle, HTTP response rendering & template expansion after capture spans are returned
 
 ---
 
-## 2. Module Dependency DAG & Ownership Tiers
+## 2. Repository Ownership Tiers (4 Global Tiers)
 
 ```text
-Layer 0 (FROZEN KERNEL — edit only for explicit semantic changes)
+Tier 0 · FROZEN DECISION KERNEL (edit ONLY for explicit semantic spec changes)
   Spec/{Path,Captures,Routing,Claims,IAP,Dispatch}.lean
   Policy.lean, Refinement.lean, Native.lean, Render.lean
   Proof/{Composition,Native}.lean
 
-Layer 1 (FROZEN TOP-LEVEL CONTRACT + STAGE INTERFACES)
+Tier 1 · FROZEN TOP-LEVEL CONTRACT + STAGE INTERFACES
   Contract/{Input,Rust,Link,Budget,Compiler,Metadata,Predicate,Literal,Parse}.lean
-  Contract/Framework.lean   <-- Step 0 module boundaries & extensibility theorems
+  Contract/Framework.lean   <-- Merged-compiler contracts & extensibility theorems
 
-Layer 2 (THEORY & TRANSLATION-VALIDATION KERNELS — independent of Rust driver)
+Tier 2 · INDEPENDENT TDFA THEORY & TRANSLATION-VALIDATION KERNELS
   TDFA/{Machine,Certificate,Dispatch,Ordered,Stack,Anchor,Inspect,Search,
         Language,Recognize,Symbolic,Bank,Layout,Selection,Tracking,
         Materialize,Pairing,Fragment,Thompson,Repeat,Wiring,Predicate,Batch}.lean
 
-Layer 3 (CO-EVOLVING RUST COMPILER + AENEAS PROOFS — refactor together!)
-  Rust crate:   gate-codegen/src/{policy/, selectors*, state.rs, plans.rs, source.rs,
-                                  priority.rs, pruning.rs, closure.rs, simulation.rs,
-                                  thompson.rs, tagged/} + build.rs + src/policy.rs
-  Lean proofs:  verification/aeneas/{IAP/, EmitterProof.lean, ReaderProof.lean,
-                                     Producer.lean, MachineRequest.lean, ...}
+Tier 3 · CO-EVOLVING RUST COMPILER + 7-LAYER AENEAS PROOF SUITE
+  Rust crate:   gate-codegen/src/{lib.rs, policy/, selectors*, state.rs, plans.rs,
+                                  source.rs, priority.rs, pruning.rs, closure.rs,
+                                  simulation.rs, thompson.rs, template.rs, tagged/}
+                + build.rs + src/policy.rs
+  Lean proofs:  verification/aeneas/{Shared,IAP,Frontend,Tagged,Plain,Emit,Compose}/
 ```
 
-### Hard Rules for Agents / Swarms
-1. **NEVER edit Layer 0 (`Spec/`, `Proof/`) or `Contract/{Input,Rust,Compiler}.lean` to "make a stuck proof pass."** If a Rust change seems to require changing Layer 0, stop and report a semantic discrepancy.
-2. **Audit every theorem with `#print axioms`.** Allowed axioms ONLY: `propext`, `Quot.sound`, `Classical.choice` (or empty). Zero `sorry`, `admit`, `axiom`, `opaque`, or `native_decide` anywhere.
-3. **Never treat inconclusive as accepted.** Timeouts, budget exhaustion, or unsupported features must either fail closed (`applyRequired` → `none` / build error) or retain the last verified artifact (`applyOptional` → keep original machine).
-4. **Keep the independent Lean policy reference over NAMED inputs.** Even when Rust resolves names once into typed IDs/slots, Lean proofs MUST connect back to `Contract.Input` / `Spec.IAP.evalNamed` so a shared resolution bug cannot hide.
+### Hard Invariants for All Agents / Swarms
+1. **NEVER edit Tier 0 (`Spec/`, `Proof/`) or `Contract/{Input,Rust,Compiler}.lean` to make a stuck proof pass.** If a Rust change seems to require editing Tier 0, stop and report a semantic discrepancy.
+2. **Audit every new/modified theorem with `#print axioms`.** Allowed axioms ONLY: `{propext, Quot.sound, Classical.choice}` (or empty). Zero `sorry`, `admit`, `axiom`, `opaque`, or `native_decide`.
+3. **Never treat inconclusive as accepted.** Timeouts, budget exhaustion, or unsupported features must either fail closed (`Framework.CheckedPass.applyRequired` → `none` / build error) or keep the last verified artifact (`Framework.CheckedPass.applyOptional` → original machine).
+4. **Keep the independent Lean policy reference over NAMED inputs.** Even though Rust resolves names once into typed IDs/slots (`ResolvedPolicy`), Lean proofs MUST connect back to `Contract.Input` / `Contract.generate` / `Spec.IAP.evalNamed` so a shared name-resolution bug cannot hide.
+5. **Respect the 7-layer DAG in `verification/aeneas/`.** Never add upward or cross-layer cycles; [`aeneas/emitter.sh`](aeneas/emitter.sh) enforces layer order at Lean compile time by staging each layer into `$scratch` only when reached.
 
 ---
 
 ## 3. Merged Compiler Architecture (`gate-codegen`)
 
-Gate keeps **one build-only compiler crate** (`gate-codegen`) with **two narrow primary compilation entry points** (one for policy, one for host routing) plus separate diagnostic/observer hooks:
+Gate keeps **one build-only compiler crate** (`gate-codegen`) with **two narrow primary entry points** plus separate diagnostic/observer hooks:
+
+- **Policy primary entry point:** `gate_codegen::policy::generate(&[Client], &[Binding], &[NativeV1]) -> Result<String, String>`
+  - Diagnostic tape (separate): `gate_codegen::policy::compile(...)` (reuses the same `ResolvedPolicy` output of `policy::resolve`)
+- **Routing primary entry point:** `gate_codegen::compile_host(HostInput<'_>) -> Result<Compiled>` where `HostInput { routes: &[Rule], table_prefixes: &[&str] }` and each `Rule` pairs its matcher, exclusions, and `template: Option<&str>`
+  - Diagnostic graph observer (separate): `gate_codegen::observe::compile_host(HostInput<'_>, &mut impl FnMut(TaggedReference))`
 
 ### A. Policy Pipeline (`gate-codegen/src/policy/`)
-| Stage | Rust Module | Input → Output | Lean Contract (`Contract/Framework.lean`) | Verification Strategy |
+| Stage | Rust File (LoC) | Input → Output | Lean Contract | Verification Status |
 | --- | --- | --- | --- | --- |
-| P0 · Validate | `policy/mod.rs` | `(&[Client], &[Binding], &[NativeV1]) → Result<(), String>` | `NixValid` + binding/scope/limit checks | Unit + negative mutation tests (may reject, cannot emit code) |
-| P1 · Resolve (once) | `policy/resolve.rs` | `(&[Client], &[NativeV1]) → Option<Vec<ResolvedPolicy>>` | `Framework.PolicyFrontend` (agrees with `Contract.generate` & `Predicate.observed`) | **Direct Aeneas extraction** + Lean proof against named spec |
-| P2a · Native Emit | `policy/emitter.rs` | `&[ResolvedPolicy] → policies.rs` (`String`) | `Framework.PolicyEmitter` (consumes ONLY resolved IR; no re-lookups) | **Direct Aeneas extraction** + round-trip `Contract.Parse` + `IAP/Runtime.lean` |
-| P2b · Diagnostic Tape | `policy/tape.rs` | `&ResolvedExpr → Vec<Test>` | `Policy.compiler_correct`, `Spec.IAP.extracted_tape` | Differential + exhaustive trace tests (`policy-proof`) |
+| P0 · Validate | `policy/mod.rs` (225) | `(&[Client], &[Binding], &[NativeV1]) → Result<(), String>` | `NixValid` + schema/scope/limit checks | Unit + negative mutation tests (may reject, cannot rewrite IR) |
+| P1 · Resolve (once) | `policy/resolve.rs` (142), `resolved.rs` (49) | `(&[Client], &[NativeV1]) → Option<Vec<ResolvedPolicy>>` | `Framework.PolicyFrontend`, `EmitterProof.resolve_all_correct` | **Extracted & verified in Aeneas** against named `Contract.generate` |
+| P2a · Native Emit | `policy/emitter.rs` (90) | `&[ResolvedPolicy] → policies.rs` (`String`) | `Framework.PolicyEmitter`, `EmitterProof.emit_module_correct` | **Extracted & verified in Aeneas** (consumes ONLY resolved IR; zero lookups) + `Contract.Parse` + `IAP/Runtime.lean` |
+| P2b · Diagnostic Tape | `policy/tape.rs` (101) | `&[ResolvedPolicy] → Vec<Test>` | `Policy.compiler_correct`, `Spec.IAP.extracted_tape` | Differential + exhaustive trace tests (`policy-proof`), shares P1 IR |
 
 ### B. Routing Pipeline (`gate-codegen/src/` + `build.rs`)
-| Stage | Rust Module | Input → Output | Lean Contract (`Contract/Framework.lean`) | Verification Strategy |
+| Stage | Rust Files | Input → Output | Lean Contract | Verification Strategy |
 | --- | --- | --- | --- | --- |
-| R0 · Paired Host Input | `build.rs`, `gate-codegen/src/lib.rs` | `&[HostRoute]` (matcher + exclude + optional template) + `table_prefixes` | `Framework.HostSpec` (`ofHost_rules` eliminates parallel-slice alignment) | Type-enforced pairing + projection proof |
-| R1 · Recognition & Plain DFA | `priority.rs`, `closure.rs`, `pruning.rs`, `automaton.rs`, `simulation.rs` | `HostSpec → Minimized Plain DFA` | `RouteProof`, `DfaProof`, `SimulationProof` | Direct Aeneas extraction for kernels (`priority`, `closure`, `pruning`) + **verified validator** (`simulation::check`) for minimization |
-| R2 · Tagged Construction | `template.rs`, `tagged/{live,walk,interval,build,moves/seed}.rs` | `(Plain DFA, HostSpec, Plans) → Raw Tagged Graph` | `TDFA.Bank`, `TDFA.Materialize`, `TaggedProof`, `WalkProof` | Direct Aeneas extraction for pure kernels (`live`, `walk`, `interval`, `seed`) |
+| R0 · Paired Host Input | `build.rs`, `lib.rs`, `template.rs` | `HostInput { routes: &[Rule], table_prefixes }` | `Framework.HostSpec` (`ofHost_rules`) | Type-enforced route/template pairing (no parallel slice mismatch) |
+| R1 · Recognition & Plain DFA | `priority.rs`, `closure.rs`, `pruning.rs`, `automaton.rs`, `simulation.rs` | `HostInput → Minimized Plain DFA` | `Frontend/RouteProof.lean`, `Frontend/DfaProof.lean`, `Shared/SimulationProof.lean` | Direct Aeneas extraction for pure kernels (`priority`, `closure`, `pruning`) + verified validator (`simulation::check`) |
+| R2 · Tagged Construction | `template.rs`, `tagged/{live,walk,interval,build,moves/seed}.rs` | `(Plain DFA, HostInput, Plans) → Raw Tagged Graph` | `TDFA/Bank.lean`, `TDFA/Materialize.lean`, `Tagged/TaggedProof.lean`, `Tagged/WalkProof.lean` | Direct Aeneas extraction for pure kernels (`live`, `walk`, `interval`, `seed`) |
 | R3 · Optimization Passes | `tagged/{reduce,sharing,control}.rs` + `moves/{graph,projection}.rs` | `Raw Graph → Optimized Graph` | `Framework.CheckedPass` (`applyOptional` / `applyRequired` / `applyChain`) | **Translation validation**: untrusted optimizer + Aeneas-verified checkers (`simulation::check`, `moves::projection`, `graph::check`) |
-| R4 · Emission | `selectors*.rs`, `state.rs`, `plans.rs`, `tagged/{moves,emit}/` | `Checked Graph → selectors.rs` | `SelectorText`, `ModuleText`, `FilesProof`, `Producer`, `MachineRequest` | Aeneas-extracted emitters + UTF-8 source readers |
+| R4 · Emission | `selectors*.rs`, `state.rs`, `plans.rs`, `tagged/{moves,emit}/` | `Checked Graph → selectors.rs` | `Compose/{SelectorText,ModuleText,FilesProof,Producer,MachineRequest}.lean` | Aeneas-extracted emitters + UTF-8 source readers |
 
 ---
 
-## 4. Writing Rust That Aeneas & Lean Love (Co-Design Rules)
+## 4. Strict 7-Layer Proof DAG (`verification/aeneas/`)
 
-Aeneas does **not** use inline Rust `#[requires]`/`#[ensures]` annotations (unlike Verus/Creusot). Instead, Rust code shape directly controls proof size and Charon extraction reliability:
+All 151 Aeneas proof modules (18,883 LoC; 378 audited theorems) are organized into 7 strictly acyclic directories. Each layer may import ONLY lower-numbered layers (plus `Loops`, Tier 0–2 specs, and extracted Rust crates). `emitter.sh` copies each layer's files into `$scratch` only when that layer is compiled, so **Lean rejects any upward or cyclic import at compile time**.
 
-### DO (keeps proofs 5–10× smaller)
-1. **Use `Box<T>` for small recursive IR trees** (e.g. `ResolvedExpr::{Both, Either}(Box<Self>, Box<Self>)`). Aeneas erases `Box<T>` transparently to `T`, giving a 1-to-1 Lean inductive type with zero arena-index bounds proofs!
-2. **Use `#[derive(Clone, Copy)]` newtype IDs** (`PolicyId(pub usize)`, `ProviderId(pub usize)`, `ClaimSlot(pub usize)`) and single paired structs (`HostRoute`) so invariants live in types, not parallel-slice preconditions.
-3. **Separate untrusted producers from tiny pure validators.** Keep `HashMap`, `BTreeMap`, `Arc`, `format!`, heuristics, and error-message formatting in *unextracted* Rust. Put soundness-critical logic in pure, slice/index-based functions (`&[T]`, `Vec<T>`, `Option`/`Result`, simple `while` loops or structural recursion).
-4. **Extract a stage boundary once, not 10 micro-functions.** Fewer Charon entrypoints mean fewer Lean "trace glue" files (`*Link.lean`, `*Input.lean`).
-5. **Use trait adapters (`source::Writer`, `selectors::Writer`) ONLY at the final string-formatting boundary** so `std::fmt` stays outside Charon.
+```text
+Layer 0 · Shared/    ( 9 files, 1,126 LoC)  deps: []
+Layer 1 · IAP/       ( 9 files, 1,254 LoC)  deps: [Shared]
+Layer 2 · Frontend/  (41 files, 5,594 LoC)  deps: [Shared, IAP*]
+Layer 3 · Tagged/    (34 files, 3,916 LoC)  deps: [Shared, Frontend]
+Layer 4 · Plain/     (11 files, 1,198 LoC)  deps: [Shared, Frontend, Tagged*]
+Layer 5 · Emit/      (35 files, 4,624 LoC)  deps: [Shared, Tagged, Plain]
+Layer 6 · Compose/   (12 files, 1,171 LoC)  deps: [Shared, IAP, Emit]
+```
+*(Narrow cross-layer bridges marked `*`: `Frontend/RouteProof → IAP/EmitterProof`; `Plain/PlainEmitProof → Tagged/NativeProof`; `Plain/PlacementProof → Tagged/DispatchProof`.)*
+
+| Layer | Directory | Key Entry-Point Modules & Theorems | What Workers Own Here |
+| --- | --- | --- | --- |
+| 0 | `Shared/` | [`Writer.lean`](aeneas/Shared/Writer.lean), [`SimulationProof.lean`](aeneas/Shared/SimulationProof.lean), [`ModuleProof.lean`](aeneas/Shared/ModuleProof.lean), [`PlanProof.lean`](aeneas/Shared/PlanProof.lean), [`RangeProof.lean`](aeneas/Shared/RangeProof.lean), [`ArrayProof.lean`](aeneas/Shared/ArrayProof.lean) | UTF-8 literal writer, control-map validator (`check_sound`), module/plan/range/array helpers |
+| 1 | `IAP/` | [`Lookup.lean`](aeneas/IAP/Lookup.lean), [`Expression.lean`](aeneas/IAP/Expression.lean), [`Dispatch.lean`](aeneas/IAP/Dispatch.lean), [`EmitterProof.lean`](aeneas/IAP/EmitterProof.lean), [`ReaderProof.lean`](aeneas/IAP/ReaderProof.lean), [`Runtime.lean`](aeneas/IAP/Runtime.lean) | Single-pass policy resolver (`resolve_all_correct`), typed emitter (`emit_module_correct`), runtime `Snapshot` reader (`Runtime.accepted`, `Runtime.claims`) |
+| 2 | `Frontend/` | [`PriorityProof.lean`](aeneas/Frontend/PriorityProof.lean), [`ClosureProof.lean`](aeneas/Frontend/ClosureProof.lean), [`PruningProof.lean`](aeneas/Frontend/PruningProof.lean), [`RouteProof.lean`](aeneas/Frontend/RouteProof.lean), [`DfaProof.lean`](aeneas/Frontend/DfaProof.lean), [`LiveSetProof.lean`](aeneas/Frontend/LiveSetProof.lean) | NFA/Thompson, ε-closure, rule priority, pruning, subset DFA, host recognition, plain/liveness boundary |
+| 3 | `Tagged/` | [`WalkProof.lean`](aeneas/Tagged/WalkProof.lean), [`ReuseProof.lean`](aeneas/Tagged/ReuseProof.lean), [`TaggedProof.lean`](aeneas/Tagged/TaggedProof.lean), [`MovesProof.lean`](aeneas/Tagged/MovesProof.lean), [`ReductionProof.lean`](aeneas/Tagged/ReductionProof.lean), [`HandoffProof.lean`](aeneas/Tagged/HandoffProof.lean), [`PackedProof.lean`](aeneas/Tagged/PackedProof.lean), [`NativeProof.lean`](aeneas/Tagged/NativeProof.lean), [`DispatchProof.lean`](aeneas/Tagged/DispatchProof.lean) | Tagged walk, interval/reuse allocation, move lowering, checked register projection & reduction, packed & native dispatch tables |
+| 4 | `Plain/` | [`PlainEmitProof.lean`](aeneas/Plain/PlainEmitProof.lean), [`PlainLayoutProof.lean`](aeneas/Plain/PlainLayoutProof.lean), [`PlacementProof.lean`](aeneas/Plain/PlacementProof.lean) | Capture-free (plain) DFA emission, layout, column scanning, row placement |
+| 5 | `Emit/` | [`SourceProof.lean`](aeneas/Emit/SourceProof.lean), [`FiniteProof.lean`](aeneas/Emit/FiniteProof.lean), [`GraphProof.lean`](aeneas/Emit/GraphProof.lean), [`DecisionProof.lean`](aeneas/Emit/DecisionProof.lean), [`PlainText.lean`](aeneas/Emit/PlainText.lean), [`TagText.lean`](aeneas/Emit/TagText.lean), [`TagDriver.lean`](aeneas/Emit/TagDriver.lean) | Rust source printers, lex/parse roundtrips, bounded `usize` register-machine execution, graph validator (`GraphProof.checked`) |
+| 6 | `Compose/` | [`LinkProof.lean`](aeneas/Compose/LinkProof.lean), [`SelectorText.lean`](aeneas/Compose/SelectorText.lean), [`ModuleText.lean`](aeneas/Compose/ModuleText.lean), [`FilesProof.lean`](aeneas/Compose/FilesProof.lean), [`StreamProof.lean`](aeneas/Compose/StreamProof.lean), [`Producer.lean`](aeneas/Compose/Producer.lean), [`MachineRequest.lean`](aeneas/Compose/MachineRequest.lean) | Host streaming, module text assembly, `Producer.{source,compiler,requests,universal}`, `MachineRequest.requests` |
+
+---
+
+## 5. Writing Rust That Aeneas & Lean Love (Empirically Verified Co-Design Rules)
+
+Aeneas (`nightly-2026.12.19-ab0f217` + Charon `0.1.343`) does **not** use inline Rust `#[requires]`/`#[ensures]` annotations. Instead, Rust code shape directly determines whether Charon/Aeneas succeeds cleanly and how small the Lean proofs stay. All 6 rules below were empirically validated during Step 1 (`policy/resolve.rs` + `policy/emitter.rs`):
+
+### DO (keeps extracted Lean clean and proofs 5–10× smaller)
+1. **Use `Box<T>` for small recursive IR trees** (e.g. `ResolvedExpr::{Both, Either}(Box<Self>, Box<Self>)`). Aeneas erases `Box<T>` transparently to `T`, yielding a direct 1-to-1 Lean inductive type with zero arena-index bounds proofs.
+2. **Use `#[derive(Clone, Copy)]` newtype IDs and leaf enums** (`PolicyId(usize)`, `ProviderId(usize)`, `ClaimSlot(usize)`, `ResolvedAtom::{Subject, Member}`). Wrapping `Copy` leaf payloads in a `Copy` enum and passing `*a` to a helper avoids Aeneas's reborrow bug when matching multi-field enum variants containing `&'static str`.
+3. **Prefer simple tail recursion (`fn f(..., i: usize)`) over `while` loops when iterating `&[T]` whose elements contain `&'static str`.** Aeneas `-loops-to-rec` rejects `while` loops over slices of borrowed-string structs with `unsupported nested borrows`, whereas explicit tail-recursive functions translate directly with zero `trait Row: Copy` hacks.
+4. **Factor conditional `&mut W` writes into tiny helpers** (e.g. `fn paren(out: &mut W, parent: bool, all: bool, ch: char)`). Inline `if wrap { out.character(ch); }` inside recursive `&mut W` functions can trigger Aeneas `Could not match the contexts` errors.
+5. **Write explicit `match opt { Some(x) => ..., None => None }` (with `#[allow(clippy::manual_map)]`) instead of `?` or `.map(...)`** inside Charon-extracted functions to avoid generating `Try` / `ControlFlow` / `FnOnce` trait boilerplate in Lean.
+6. **Never shadow a Rust module name with a local variable** (e.g., avoid `let resolved = ...` when `pub mod resolved;` exists in the same crate). Aeneas qualifies enum constructors as `resolved.ResolvedCondition.Require`, which Lean parses as a field projection on the local variable!
 
 ### AVOID inside Charon-extracted modules
 - `HashMap`, `BTreeMap`, `BTreeSet`, `Arc<[T]>`, `Cow`, `format!`, `std::fmt::Write`
-- Higher-order closures (`impl FnOnce` / `FnMut`) capturing mutable state when a direct slice loop or data enum works instead
+- Higher-order closures (`impl FnOnce` / `FnMut`) capturing mutable state when a direct slice helper or data enum works
 - Returning `&mut` into nested structs inside loops (triggers complex Aeneas backward functions)
-- `unwrap()` / `assert!()` inside extracted code unless preceded by an explicit, locally provable check (prefer returning `Option`/`Result` so Lean doesn't need extra panic-freedom side-conditions)
+- `unwrap()` / `assert!()` inside extracted code — return `Option` / `Result` instead so Lean needs zero panic-freedom side-conditions
+- Putting untrusted heuristics / error-message formatting inside extracted functions — keep them in unextracted Rust and extract only the pure slice-based validator or IR emitter
 
 ---
 
-## 5. Extensibility Playbooks (Proven in `Contract/Framework.lean`)
+## 6. Extensibility Playbooks (Proven in `Contract/Framework.lean`)
 
 ### Playbook A: Adding a New Nix Policy Shorthand
-*Goal:* Add Nix sugar (e.g. a role macro or shorthand attribute) without modifying `Spec/`, `Contract/`, or any emitter/runtime proof.
+*Goal:* Add Nix policy sugar without editing Tier 0 (`Spec/`), Tier 1 (`Contract/`), or any emitter/runtime proof.
 1. Define the shorthand's surface type `Surface`, validity `valid`, surface semantics `eval`, and lowering `desugar : Surface → Condition Allow` in Nix + a small Lean adapter file.
 2. Prove **only two local lemmas** (instantiating `Framework.PolicyShorthand`):
    - `desugar_valid : valid c x → allowed c (desugar x)` (preserves depth ≤ 16, nodes ≤ 256, declared fields)
@@ -115,24 +150,25 @@ Aeneas does **not** use inline Rust `#[requires]`/`#[ensures]` annotations (unli
 ### Playbook B: Adding or Replacing a Routing Optimization Pass
 *Goal:* Add a new DFA/TDFA optimization (state merging, register sharing, table layout) without proving optimizer internals.
 1. Implement the untrusted optimizer freely in `gate-codegen` (`HashMap`, heuristics, budget trials all allowed).
-2. Implement a tiny, pure, slice-only Rust validator `check(before, after, cert) -> bool` (in the Aeneas-friendly subset).
+2. Implement a tiny, pure, slice-only Rust validator `check(before, after, cert) -> bool` following the Aeneas rules in Section 5.
 3. Prove local soundness `check m m' c = true → ∀ p, Path.Canonical p → run m' p = run m p` (instantiating `Framework.CheckedPass`).
-4. Wire it via `applyOptional` (if optional/budgeted: falls back to `m` on failure) or `applyRequired` (fails closed on `false`/`none`).
+4. Wire it via `applyOptional` (optional/budgeted: falls back to `m` on failure) or `applyRequired` (fails closed on `false`/`none`).
 5. Apply `Framework.applyChain_preserves` and `Framework.optimizer_reuses_dispatch` — all downstream routing & IAP dispatch theorems apply **unchanged**.
 
 ---
 
-## 6. Exact Verification Commands
+## 7. Exact Verification Commands
 
-Run all commands from the repository root.
+Run all commands from the repository root (`gate-verify` / `gate`).
 
-### CI-Required Checks (Offline Nix + Lean 4.35.0)
+### CI-Required Checks (Offline Nix + Lean 4.35.0 + Rust 1.95)
 ```sh
 nix build --no-link -L .#checks.x86_64-linux.spec
 nix build --no-link -L .#checks.x86_64-linux.policy-proof
-nix develop -c cargo test -p gate-codegen
 nix develop -c cargo fmt --check
-nix develop -c cargo clippy --all-targets -- -D warnings
+nix develop -c cargo clippy -p gate-codegen --all-targets -- -D warnings
+nix develop -c cargo test -p gate-codegen
+nix develop -c cargo check --tests --benches
 ```
 
 ### Opt-In Contract & TDFA Checks (Lean 4.35.0)
@@ -141,35 +177,46 @@ nix build --no-link -L .#decision-contract
 nix build --no-link -L .#tdfa-proof
 ```
 
-### Full Aeneas Production Extraction & Replay (Lean 4.36.0 + Charon 0.1.343)
+### Full 7-Layer Aeneas Extraction & Replay (Lean 4.36.0 + Charon 0.1.343)
 Requires pinned [Aeneas `nightly-2026.12.19-ab0f217`](https://github.com/AeneasVerif/aeneas/releases/tag/nightly-2026.12.19-ab0f217), Rust `nightly-2026-11-25` (`rustc-dev`, `rust-src`, `llvm-tools`), and Lean `4.36.0`:
 ```sh
-CHARON_TOOLCHAIN_IS_IN_PATH=1 AENEAS_LEAN=/path/to/aeneas/backends/lean ./verification/aeneas/emitter.sh
+AENEAS_DIST="/path/to/aeneas-dist"
+export AENEAS_LEAN="$AENEAS_DIST/backends/lean"
+export RUSTUP_TOOLCHAIN="nightly-2026-11-25"
+SYSROOT=$(rustc --print sysroot)
+export LD_LIBRARY_PATH="$SYSROOT/lib:${LD_LIBRARY_PATH:-}"
+export PATH="$AENEAS_DIST:/path/to/lean-4.36.0/bin:$SYSROOT/bin:$PATH"
+export CHARON_TOOLCHAIN_IS_IN_PATH=1
+
+./verification/aeneas/replay.sh    # ~6s  (site.nix fixture extraction)
+./verification/aeneas/emitter.sh   # ~4m  (all 151 modules, 378 audited theorems)
 ```
-Check exits non-zero if:
+Both scripts exit non-zero if:
 - Any generated Aeneas `.lean` file contains `sorry`, `axiom`, `admit`, or `opaque`
 - Any Lean file produces a warning (`-DwarningAsError=true`)
+- Any layer imports a higher-numbered layer (compile-time DAG violation)
 - Any audited theorem depends on an axiom outside `{propext, Quot.sound, Classical.choice}`
 
 ---
 
-## 7. Open Proof Obligations & Swarm Task Queue
+## 8. Completed Milestones & Open Swarm Task Queue
 
 | Track | Status | Files Owned | Discharged Premise / Goal | Parallelizable? |
 | --- | --- | --- | --- | --- |
-| **Step 0 · Framework** | Done | `verification/Contract/Framework.lean`, `verification/ARCHITECTURE.md` | Module boundaries, `PolicyShorthand`, `HostSpec`, `CheckedPass`, `MergedCompiler` | Prerequisite (complete) |
-| **Step 1 · Policy Single-Pass** | In progress / Next | `gate-codegen/src/policy/*`, `verification/aeneas/IAP/*`, `EmitterProof.lean` | Resolve once into typed `ResolvedPolicy`; extract resolver + emitter; keep named Lean spec | Independent of Steps 2–5 |
-| **Step 2 · Paired HostRoute** | Next | `build.rs`, `gate-codegen/src/{lib,template}.rs`, `gate-codegen/src/*tests.rs` | Replace parallel `(rules, templates)` slices with `&[HostRoute]`; narrow `compile_host` API | Independent of Step 1 |
-| **Step 3 · Narrow API** | Paired with 1 & 2 | `gate-codegen/src/lib.rs`, `gate-codegen/src/policy/mod.rs` | One normal entry point each for policy and routing; isolate observers/tape diagnostics | Paired with Steps 1–2 |
-| **Step 4 · Local Routing Invariants** | Open | `gate-codegen/src/{automaton,plan,tagged/*}.rs`, `verification/aeneas/*` | Private constructors per routing stage (`ParsedPattern`, `RecognitionDfa`, `TaggedLayout`, `CheckedGraph`) | Shards by stage |
-| **Step 5 · Verified Optimization Checks** | Open | `gate-codegen/src/tagged/{reduce,sharing,control,verify,moves/graph}.rs`, `verification/aeneas/ReductionProof.lean` | Prove full per-pass validator soundness (register projection + quotient + EOF + simultaneous moves) and production fail-closed wiring | Independent after Step 4 |
-| **Step 6 · Production Links** | Open | `nix/render.nix`, `build.rs`, `verification/aeneas/Producer.lean`, `FilesProof.lean` | (1) Nix → `NixValid` + `site.rs` metadata, (2) `ReadPattern` HIR/template lowering, (3) `Producer.Local` driver traces, (4) `FilesProof.Implements` TCB boundary | Shards across 4 sub-obligations |
+| **Step 0 · Framework** | **Done** (`962ab58`) | `verification/Contract/Framework.lean`, `verification/ARCHITECTURE.md` | Module boundaries, `PolicyShorthand`, `HostSpec`, `CheckedPass`, `MergedCompiler` | Prerequisite (complete) |
+| **Step 1 · Policy Single-Pass** | **Done** (`7fbe6b7`) | `gate-codegen/src/policy/*`, `verification/aeneas/IAP/*`, `Compose/Producer.lean` | Resolve once into typed `ResolvedPolicy`; extract resolver + 90-LoC emitter; verify both against named `Contract.generate` | Complete |
+| **Step 2 · Paired HostRoute** | **Done** (`1aefea5`) | `build.rs`, `gate-codegen/src/{lib,template}.rs`, tests | Pair `Rule.template: Option<&str>` inside `HostInput<'a>`; remove parallel-slice mismatch | Complete |
+| **Step 3 · Narrow Compiler API** | **Done** (`1aefea5`) | `gate-codegen/src/lib.rs`, `gate-codegen/src/policy/mod.rs` | Single primary entry points (`policy::generate`, `compile_host`); isolate `observe::compile_host` & `policy::compile` | Complete |
+| **Aeneas 7-Layer DAG** | **Done** (this branch) | `verification/aeneas/{Shared,IAP,Frontend,Tagged,Plain,Emit,Compose}/`, `emitter.sh`, docs | Reorganize all 151 proof modules into strict 7-layer compile-time-enforced DAG; 0 broken doc links; 378 theorems verified | Complete |
+| **Step 4 · Local Routing Invariants** | **Open (Next)** | `gate-codegen/src/{automaton,plan,tagged/*}.rs`, `verification/aeneas/{Frontend,Tagged,Plain}/` | Enforce per-stage invariants via private Rust constructors (`ParsedPattern`, `RecognitionDfa`, `TaggedLayout`, `CheckedGraph`) so Lean proofs drop redundant well-formedness side-conditions | Shards cleanly by layer (`Frontend` / `Tagged` / `Plain`) |
+| **Step 5 · Verified Optimization Checks** | **Open** | `gate-codegen/src/tagged/{reduce,sharing,control,verify,moves/graph}.rs`, `verification/aeneas/Tagged/ReductionProof.lean`, `Emit/GraphProof.lean` | Extract & verify full per-pass validator soundness (register projection + quotient + EOF + simultaneous moves) and wire fail-closed `applyOptional`/`applyRequired` in production | Independent after Step 4 |
+| **Step 6 · Production Links** | **Open** | `nix/render.nix`, `build.rs`, `verification/aeneas/Compose/{Producer,FilesProof}.lean` | 4 sub-obligations: (1) Nix → `NixValid` + `site.rs` metadata, (2) `ReadPattern` HIR/template lowering, (3) `Producer.Local` host-driver traces, (4) `FilesProof.Implements` backend TCB boundary | Shards across 4 disjoint workers |
 
 ### Swarm Worker Protocol
-When spawning workers against this repo:
-1. Assign **disjoint file ownership** from the table above using isolated workspaces (`workspace: "share"`).
+When spawning autonomous workers on this branch (`verify/compiler-framework`):
+1. Assign **disjoint file ownership** from Steps 4–6 using isolated git worktrees (`workspace: "share"`).
 2. Every worker PR/commit MUST report:
-   - Exact theorem/premise discharged or simplified
-   - Exact commands run and pass status (`spec`, `policy-proof`, `decision-contract`, `cargo test`, `emitter.sh`)
-   - Delta in Rust LoC and Lean LoC (goal: keep both lean and growing downward where code is simplified!)
-3. Escalate back to a high-reasoning lead agent if a Lean proof stalls for >4 compiler iterations — usually the Rust helper shape or induction hypothesis needs redesign, not more tactics.
+   - Exact theorem/premise discharged or Rust invariant enforced
+   - Exact commands run and pass status (`spec`, `policy-proof`, `decision-contract`, `tdfa-proof`, `cargo test -p gate-codegen`, `emitter.sh`, `replay.sh`)
+   - Delta in Rust LoC and Lean LoC (target: shrink or hold Lean LoC steady while tightening Rust types)
+3. **Escalation rule:** If a Lean proof stalls for >4 compiler iterations on an Aeneas-extracted function, stop adding tactics and inspect the Rust helper against Section 5 — usually reshaping a loop, `Copy` atom, or helper boundary solves it in 10 lines instead of 200 lines of tactic proof.

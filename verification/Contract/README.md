@@ -6,7 +6,7 @@ compilation. Once compilation succeeds, every required observation of
 that program must agree with the source.
 
 The full production theorem is **open**. The IAP generator now has a
-[separate universal proof](../aeneas/EmitterProof.lean). [`CodegenCorrect` and `Universal`](Compiler.lean)
+[separate universal proof](../aeneas/IAP/EmitterProof.lean). [`CodegenCorrect` and `Universal`](Compiler.lean)
 state the goal, and [`Framework.lean`](Framework.lean) (summarized in
 [`verification/ARCHITECTURE.md`](../ARCHITECTURE.md)) fixes the merged compiler
 module boundaries, policy shorthand adapters, paired host route records, and
@@ -101,34 +101,38 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`necessary` and `exact_location`](Budget.lean) | Every correct byte DFA with EOF output satisfies the prefix bound. An exact location of the form `/a…a` needs at least one more state than the number of copies of `a`. |
 | [`expression_correct`](../aeneas/IAP/Expression.lean) | The extracted Rust generator resolves named leaves and emits correctly grouped predicates for every original n-ary selector, including singletons. |
 | [`module_correct`](../aeneas/IAP/Dispatch.lean) | For every input representation, the extracted Rust generator terminates and emits exactly the reference module, including IDs, literals and default denial. |
-| [`accepted_source` and `named_claims`](../aeneas/EmitterProof.lean) | Every accepted build in the typed model emits the token program's bytes. Its decisions agree with the named source for all subjects, verified documents and grants. |
-| [`iap_correct` and `request`](../aeneas/EmitterProof.lean) | Under the explicit Rust subset assumption the predicate clause of `Correct` follows. The token result also composes with the reference selector. |
-| [`follows` and `selection`](../aeneas/HandoffProof.lean) | Local projections of decoded dispatch locations, successors, finishes and extracted commands preserve selection across any native/table handoffs. |
-| [Packed cells](../aeneas/PackedProof.lean) and [native arms](../aeneas/NativeProof.lean) | Given local layout constraints, disjoint native ranges and a packed suffix select the same winner and captures on every canonical path. |
-| [`identity_correct`, `early` and `enter`](../aeneas/IdentityProof.lean) | Rust identity checks justify terminal shortcuts on graphic paths. A shortcut still applies the incoming transfer and reads the full length at EOF. |
-| [`rendered_transfer` and `finish`](../aeneas/RenderProof.lean) | For every operand slice the Rust writer prints the ordered assignment components for the proved transfer. Even-length finish operands produce the exact EOF expression. |
-| [`lower_correct` and `every_path`](../aeneas/MovesProof.lean) | For any operand slice the production TDFA traversal emits exactly the required parallel register updates. With the original transitions and EOF actions, this preserves execution on every path for all graphs within the register bound. |
-| [`check_sound` and `all_paths`](../aeneas/SimulationProof.lean) | Every successful Rust control-map check preserves the edge-label trace and EOF output on every path of valid columns. |
-| [`projection_correct` and `finish_correct`](../aeneas/ProjectionProof.lean) | Every checked change of register layout preserves related banks through a transfer and gives equal results on all renamed EOF reads along checked paths. |
-| [`scan_correct` and `winner_correct`](../aeneas/PriorityProof.lean) | The Rust EOF scan returns the minimum-rank eligible rule given the stable permutation, original IDs and the NFA marks up to the first eligible rule. |
-| [`closure_correct`](../aeneas/ClosureProof.lean) | For a fresh visit epoch, successful Rust closure returns the exact set reachable without consuming a byte, without duplicates, for any anchor flags. |
-| [`transition_correct`](../aeneas/ClosureProof.lean) | The Rust destination scan and closure follow exactly one matching byte edge and any number of unconditional edges. |
-| [`reachable` and `eof`](../aeneas/SubsetProof.lean) | Local edge constraints and activity summaries suffice for the pruning and EOF invariants on any retained execution of the kernels. |
-| [`class_move`](../aeneas/SubsetProof.lean) and [`walk`](../aeneas/TableProof.lean) | Equal keys over all graph masks give equal moves. One table with local kernel calls for each cell supplies the retained run and correct start flag on every input. |
-| [`summary_correct` and `retain_correct`](../aeneas/ActivityProof.lean) | Given the node roles and a zeroed buffer covering each rank, the extracted activity scan computes the flags and the Rust filter implements the cut. |
-| [`invariant` and `pruned_winner`](../aeneas/PruningProof.lean) | For closed steps with sticky markers, isolated rules and anchored exclusions, the Rust pruning decisions preserve the winner through arbitrarily many cuts. The unpruned NFA must still recognize each rule. |
-| [`ranges_correct`](../aeneas/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
+| [`accepted_source` and `named_claims`](../aeneas/IAP/EmitterProof.lean) | Every accepted build in the typed model emits the token program's bytes. Its decisions agree with the named source for all subjects, verified documents and grants. |
+| [`iap_correct` and `request`](../aeneas/IAP/EmitterProof.lean) | Under the explicit Rust subset assumption the predicate clause of `Correct` follows. The token result also composes with the reference selector. |
+| [`follows` and `selection`](../aeneas/Tagged/HandoffProof.lean) | Local projections of decoded dispatch locations, successors, finishes and extracted commands preserve selection across any native/table handoffs. |
+| [Packed cells](../aeneas/Tagged/PackedProof.lean) and [native arms](../aeneas/Tagged/NativeProof.lean) | Given local layout constraints, disjoint native ranges and a packed suffix select the same winner and captures on every canonical path. |
+| [`identity_correct`, `early` and `enter`](../aeneas/Tagged/IdentityProof.lean) | Rust identity checks justify terminal shortcuts on graphic paths. A shortcut still applies the incoming transfer and reads the full length at EOF. |
+| [`rendered_transfer` and `finish`](../aeneas/Tagged/RenderProof.lean) | For every operand slice the Rust writer prints the ordered assignment components for the proved transfer. Even-length finish operands produce the exact EOF expression. |
+| [`lower_correct` and `every_path`](../aeneas/Tagged/MovesProof.lean) | For any operand slice the production TDFA traversal emits exactly the required parallel register updates. With the original transitions and EOF actions, this preserves execution on every path for all graphs within the register bound. |
+| [`check_sound` and `all_paths`](../aeneas/Shared/SimulationProof.lean) | Every successful Rust control-map check preserves the edge-label trace and EOF output on every path of valid columns. |
+| [`projection_correct` and `finish_correct`](../aeneas/Tagged/ProjectionProof.lean) | Every checked change of register layout preserves related banks through a transfer and gives equal results on all renamed EOF reads along checked paths. |
+| [`scan_correct` and `winner_correct`](../aeneas/Frontend/PriorityProof.lean) | The Rust EOF scan returns the minimum-rank eligible rule given the stable permutation, original IDs and the NFA marks up to the first eligible rule. |
+| [`closure_correct`](../aeneas/Frontend/ClosureProof.lean) | For a fresh visit epoch, successful Rust closure returns the exact set reachable without consuming a byte, without duplicates, for any anchor flags. |
+| [`transition_correct`](../aeneas/Frontend/ClosureProof.lean) | The Rust destination scan and closure follow exactly one matching byte edge and any number of unconditional edges. |
+| [`reachable` and `eof`](../aeneas/Frontend/SubsetProof.lean) | Local edge constraints and activity summaries suffice for the pruning and EOF invariants on any retained execution of the kernels. |
+| [`class_move`](../aeneas/Frontend/SubsetProof.lean) and [`walk`](../aeneas/Frontend/TableProof.lean) | Equal keys over all graph masks give equal moves. One table with local kernel calls for each cell supplies the retained run and correct start flag on every input. |
+| [`summary_correct` and `retain_correct`](../aeneas/Frontend/ActivityProof.lean) | Given the node roles and a zeroed buffer covering each rank, the extracted activity scan computes the flags and the Rust filter implements the cut. |
+| [`invariant` and `pruned_winner`](../aeneas/Frontend/PruningProof.lean) | For closed steps with sticky markers, isolated rules and anchored exclusions, the Rust pruning decisions preserve the winner through arbitrarily many cuts. The unpruned NFA must still recognize each rule. |
+| [`ranges_correct`](../aeneas/Shared/RangeProof.lean) | Expanding the inclusive Rust match patterns recovers the exact input sequence of byte keys. |
 | [`compile_correct`](../TDFA/Bank.lean) | For every numbered regex program, requested endpoint vector and path, the implicit symbolic TDFA returns the same projected capture bank as the independent backtracking search. |
 | [`represents`](../TDFA/Materialize.lean) | Local tracker equations, the underlying DFA winner and well-paired group slots suffice to derive the materialized graph's route and capture result. |
-| [`old_correct`](../aeneas/SlotsProof.lean) | The extracted Rust generator reads each pending thread and saved match from its assigned range of registers on every representable layout. |
-| [`minimized`, `projected` and `request`](../aeneas/DfaProof.lean) | Given the local subset row layout, successful Rust map checks preserve the specified winner through minimization and tagged projection. The minimized result composes with implicit captures and IAP. |
-| [`Reduces.preserves` and `request`](../aeneas/ReductionProof.lean) | Compose checked projections and control quotients with materialization, sparse move lowering and IAP. The result covers every canonical path under the local layout and builder obligations. |
-| [`Build.select` and `request`](../aeneas/TaggedProof.lean) | Local subset and tracker obligations plus successful map checks yield the decoded materialized selection and IAP decision on every canonical path, before register optimization. |
-| [`selection` and `request`](../aeneas/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
+| [`old_correct`](../aeneas/Tagged/SlotsProof.lean) | The extracted Rust generator reads each pending thread and saved match from its assigned range of registers on every representable layout. |
+| [`minimized`, `projected` and `request`](../aeneas/Frontend/DfaProof.lean) | Given the local subset row layout, successful Rust map checks preserve the specified winner through minimization and tagged projection. The minimized result composes with implicit captures and IAP. |
+| [`Reduces.preserves` and `request`](../aeneas/Tagged/ReductionProof.lean) | Compose checked projections and control quotients with materialization, sparse move lowering and IAP. The result covers every canonical path under the local layout and builder obligations. |
+| [`Build.select` and `request`](../aeneas/Tagged/TaggedProof.lean) | Local subset and tracker obligations plus successful map checks yield the decoded materialized selection and IAP decision on every canonical path, before register optimization. |
+| [`selection` and `request`](../aeneas/Frontend/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 
-The [Rust generator](../../gate-codegen/src/policy/emitter.rs) takes
-unresolved declarations directly. It performs provider and field lookup,
-traverses the selectors and prints the whole module. The validator and
+The [Rust policy compiler](../../gate-codegen/src/policy/mod.rs) separates
+resolution from emission. [`resolve::all`](../../gate-codegen/src/policy/resolve.rs)
+binds provider and field names once into typed `ResolvedPolicy` trees
+(`PolicyId`, `ProviderId`, `ClaimSlot`, `ResolvedExpr`), which feed both the
+diagnostic tape and [`emitter::module`](../../gate-codegen/src/policy/emitter.rs).
+Both stages are extracted and verified through Aeneas (`resolve_all_correct`
+and `emit_module_correct` composed into `module_correct`). The validator and
 comparison tape may reject inputs but cannot rewrite them. The
 [typed projection](../aeneas/IAP/Marshal.lean) constructs the two input
 slices from the named configuration, checking Rust representation sizes.
@@ -137,7 +141,7 @@ Nothing in this process asks whether a generated answer is correct.
 [Parse.roundtrip](Parse.lean) reads the complete UTF-8 file back into
 tokenized match arms, including the empty module. Its [literal reader](Literal.lean)
 consumes decimal indices and escaped strings without consuming any following
-delimiter. [accepted_bytes](../aeneas/EmitterProof.lean) starts with the bytes
+delimiter. [accepted_bytes](../aeneas/IAP/EmitterProof.lean) starts with the bytes
 produced by the extracted emitter and evaluates them using only the policy ID,
 provider ID and snapshot. The reader is defined for the emitted fragment.
 Its behavior on other Rust source is unspecified. The proof needs no
@@ -146,7 +150,7 @@ comparison against the file from a particular build.
 [Predicate.trace_emit](Predicate.lean) proves the order and multiplicity of
 claim reads in the short-circuit token semantics. The reader consumes a
 skipped group to balance parentheses without consulting its claims.
-[accepted_calls](../aeneas/EmitterProof.lean) extends this to the whole
+[accepted_calls](../aeneas/IAP/EmitterProof.lean) extends this to the whole
 policy file. A wrong provider, an external policy, an unknown index and a
 login-only arm all read zero claims. The result concerns source evaluation.
 It makes no prediction about timing or memory accesses after optimization.
@@ -161,7 +165,7 @@ specified subject and documents. Neither theorem needs routing traces.
 
 ## Joining the two selector backends
 
-The main entry point is [Producer](../aeneas/Producer.lean).
+The main entry point is [Producer](../aeneas/Compose/Producer.lean).
 The quantified implication has the following shape.
 
 ```text
@@ -178,28 +182,28 @@ for patterns on *every* route, including unreachable routes.
 
 | Theorem | What it establishes |
 | --- | --- |
-| [Producer.trace](../aeneas/Producer.lean) | A successful extracted stream and the local obligations determine all ordered host calls, the complete selector module and pattern coverage. |
-| [FilesProof.domain](../aeneas/FilesProof.lean) | Retaining the exact files for interpretation accepts exactly the original successful builds. Failure to read an emitted file cannot silently discard a configuration. |
-| [Producer.source](../aeneas/Producer.lean) | Given `Local`, interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
-| [Producer.requests](../aeneas/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
-| [Producer.universal](../aeneas/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
+| [Producer.trace](../aeneas/Compose/Producer.lean) | A successful extracted stream and the local obligations determine all ordered host calls, the complete selector module and pattern coverage. |
+| [FilesProof.domain](../aeneas/Compose/FilesProof.lean) | Retaining the exact files for interpretation accepts exactly the original successful builds. Failure to read an emitted file cannot silently discard a configuration. |
+| [Producer.source](../aeneas/Compose/Producer.lean) | Given `Local`, interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
+| [Producer.requests](../aeneas/Compose/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
+| [Producer.universal](../aeneas/Compose/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
 
 [Metadata.decode_render](Metadata.lean) resolves inherited access, public
 routes, interleaved external policies and provider schemas. The
-[selector reader](../aeneas/ModuleText.lean) parses the complete module,
+[selector reader](../aeneas/Compose/ModuleText.lean) parses the complete module,
 including the host dispatch indices and plan literals. Only the
 `site.rs` metadata reader is supplied as a parameter.
 
-[MachineRequest.requests](../aeneas/MachineRequest.lean) specializes the
+[MachineRequest.requests](../aeneas/Compose/MachineRequest.lean) specializes the
 request result to machine-sized capture offsets, provided a successful
 canonicalization fits a Rust slice. It uses the extracted snapshot
 methods. This is a source-level result. The compiled-program theorem
 separately requires `Implements` for the three observations.
 
-The [plain](../aeneas/PlainEmitProof.lean) and
-[tagged](../aeneas/TaggedProof.lean) builders share
-[recognition evidence](../aeneas/RouteProof.lean). Both native branches
-and packed handoffs have source readers. [FiniteProof](../aeneas/FiniteProof.lean)
+The [plain](../aeneas/Plain/PlainEmitProof.lean) and
+[tagged](../aeneas/Tagged/TaggedProof.lean) builders share
+[recognition evidence](../aeneas/Frontend/RouteProof.lean). Both native branches
+and packed handoffs have source readers. [FiniteProof](../aeneas/Emit/FiniteProof.lean)
 bounds the tagged register bank and cursor, including the original EOF
 offset after an early return. Its `usize` theorem specializes to paths
 that fit a Rust slice.
@@ -219,10 +223,10 @@ that fit a Rust slice.
    remaining Rust driver code. Examples include trie and subset map
    operations, graph ownership and exclusion edges, tracker layout,
    register optimization steps, and the choice of emitted jump targets.
-   The [reverse index](../aeneas/ReverseProof.lean) and
-   [job schedule](../aeneas/LiveSetProof.lean) derive predecessor and seed
+   The [reverse index](../aeneas/Frontend/ReverseProof.lean) and
+   [job schedule](../aeneas/Frontend/LiveSetProof.lean) derive predecessor and seed
    coverage from the corresponding row and plan enumerations.
-4. **Target execution.** [FilesProof.Implements](../aeneas/FilesProof.lean)
+4. **Target execution.** [FilesProof.Implements](../aeneas/Compose/FilesProof.lean)
    requires agreement with the source readers wherever they return an
    observation. It mentions no source configuration or expected decision.
    The production link includes the Rust subset, address arithmetic,

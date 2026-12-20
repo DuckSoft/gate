@@ -16,9 +16,9 @@ The site comparisons below are separate diagnostics.
 | How are the compiler stages, boundaries, and proof obligations structured (for humans & agent swarms)? | [Architecture & swarm handoff](ARCHITECTURE.md) and [Contract/Framework.lean](Contract/Framework.lean) |
 | Which configurations count? | [Nix validity and Rust acceptance](Contract/README.md) |
 | Does a native policy return the right Boolean and read the right claims? | [Runtime.accepted and Runtime.claims](aeneas/IAP/Runtime.lean) |
-| What connects the generated functions to the right host? | [StreamProof](aeneas/StreamProof.lean) and [ModuleText](aeneas/ModuleText.lean) |
-| When does the generated source preserve every decision? | [Producer.source and Producer.requests](aeneas/Producer.lean) |
-| Which result uses the Rust snapshot methods and machine-sized capture offsets together? | [MachineRequest.requests](aeneas/MachineRequest.lean) |
+| What connects the generated functions to the right host? | [StreamProof](aeneas/Compose/StreamProof.lean) and [ModuleText](aeneas/Compose/ModuleText.lean) |
+| When does the generated source preserve every decision? | [Producer.source and Producer.requests](aeneas/Compose/Producer.lean) |
+| Which result uses the Rust snapshot methods and machine-sized capture offsets together? | [MachineRequest.requests](aeneas/Compose/MachineRequest.lean) |
 | What does the compiled-program theorem still require? | [Remaining proof work](Contract/README.md#remaining-proof-work) |
 
 Start with [`permit_iff`](Proof/Composition.lean). For an ordinary request on a
@@ -120,7 +120,7 @@ claim declarations and tape edges to confirm that mismatches are rejected.
 | [Native dispatch](Native.lean) | `dispatch_correct` accounts for all policy and provider IDs, including gaps. `named_correct` proves agreement with the named selector for a session of the bound schema. |
 | [Native composition](Proof/Native.lean) | `dispatch_agrees` lifts these results through identity checks and the ordinary route decision, assuming the site and table share the same policy bindings. |
 | [Rust source](Render.lean) | `accepted_program` gives a witness whose bytes match the accepted file and whose modeled behavior satisfies the dispatch and selector theorems. |
-| [Production IAP generator](aeneas/EmitterProof.lean) | `accepted_source` gives the complete file and its token semantics for every accepted build in the typed model. `named_claims` connects the result to the original policy and claim evidence. |
+| [Production IAP generator](aeneas/IAP/EmitterProof.lean) | `accepted_source` gives the complete file and its token semantics for every accepted build in the typed model. `named_claims` connects the result to the original policy and claim evidence. |
 
 `permit_mono` allows an authenticated session to disappear. If the session
 remains, it fixes the subject and client schema. Each field in the weaker
@@ -152,7 +152,7 @@ the modeled generator, including unknown IDs and missing claims.
 It interprets the printed policy with the extracted snapshot methods.
 The claim extraction contract starts from already verified documents.
 
-The [combined proof](aeneas/Producer.lean) has three distinct boundaries.
+The [combined proof](aeneas/Compose/Producer.lean) has three distinct boundaries.
 The Nix projection must supply valid declarations. The site adapter and
 each successful host compilation must satisfy `Producer.Local`, including
 the construction and emission traces for that host. Finally, the target

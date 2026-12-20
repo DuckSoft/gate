@@ -87,7 +87,7 @@ parallel register updates preserves the captures of the reference search.
 Further proofs cover register sharing, early returns and transitions
 between native branches and packed tables.
 
-The [combined source theorem](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/Producer.lean)
+The [combined source theorem](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/Compose/Producer.lean)
 connects the policy and selector readers to the same build. It requires
 the site metadata to match the declarations and each host compiler call
 to supply the construction steps used by the proofs. Under those
@@ -125,7 +125,7 @@ concern what it does.
    This includes interpreting regex and replacement text and showing
    that the graph builder and emitters supply the required steps.
 3. Establish that the compiled program implements the source readers.
-   The proof makes the [backend contract](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/FilesProof.lean)
+   The proof makes the [backend contract](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/Compose/FilesProof.lean)
    explicit and relies on the extraction tools and library models.
 
 The [request specification](https://github.com/peigongdsd/gate/blob/main/verification/Proof/Composition.lean)

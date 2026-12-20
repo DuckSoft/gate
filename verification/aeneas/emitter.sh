@@ -76,8 +76,7 @@ if grep -En '(^|[^[:alnum:]_])(sorry|axiom|admit|opaque)([^[:alnum:]_]|$)' \
   exit 1
 fi
 export LEAN_PATH="$scratch:$imports"
-mkdir Spec Proof Contract TDFA IAP
-cp "$root/verification/aeneas/IAP/"*.lean IAP/
+mkdir Spec Proof Contract TDFA Shared IAP Frontend Tagged Plain Emit Compose
 cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
     Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
@@ -88,18 +87,71 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs IAP/Writer IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+# Extracted crates and Shared/Writer (needed by Reader/FunsExternal).
+cp "$root/verification/aeneas/Shared/Writer.lean" Shared/Writer.lean
+for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs Shared/Writer \
     Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
-for module in EmitterProof PlanProof PlanGroups PlanText ModuleProof ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime WalkVec WalkModel WalkProof WalkFan WalkBytes WalkLink GroupSlots WalkProgram WalkSets MovesProof SlotsProof WalkMap SeedProof WalkClosure ProjectionProof SimulationProof PriorityProof RankProof KeyProof \
-    ClosureProof EpochProof PruningProof ActivityProof OwnerProof SubsetProof TableProof ClassesProof RepresentativeProof RowProof InternProof RangeProof TrieProof BitProof MaskProof RepeatProof NetworkProof EdgeProof AllocationProof MarkProof NumberedProof AlgebraProof EmissionProof SequenceProof PrefixProof LiteralProof IndexProof PatternProof BasisProof LanguageProof HostProof TerminalProof RoleProof RouteProof DfaProof \
-    PlainProof IntervalProof DenseProof ReuseProof LiveProof ReverseProof LiveSetProof LiveOrderProof LiveTrackProof TaggedProof \
-    ReductionProof IdentityProof RenderProof HandoffProof PackedProof ArmsProof GroupProof CellsProof Readback PackedRows NativeProof CellArrayProof \
-    WidthProof PlainEmitProof PlainLayoutProof ColumnsProof PlainArrayProof StateProof TargetProof RowCells ColumnProof ClassScan ArrayProof TableText SourceProof PieceProof LexProof TreeProof LoopProof OperandProof AssignProof ByteText DispatchText PackedText BranchProof RegisterProof FiniteProof DispatchProof PlacementProof DecisionProof LinkProof TableOnly CellLayout SelectIds Driver Direct PlainText BindProof PrepareProof TransferProof BucketProof CollectProof OuterProof TagHead TagTree TagText GraphProof GraphInput FrameProof TagCalls PackedWriter TagDriver SelectorText BodyText ModuleText FilesProof StreamProof StreamLink ReaderIds ReaderDecision SessionInput Producer MachineRequest; do
-  cp "$root/verification/aeneas/$module.lean" .
-  lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
-done
+# Compile proofs strictly layer-by-layer (each file is copied only when reached,
+# so Lean enforces the 7-layer acyclic DAG: Shared -> IAP -> Frontend -> Tagged -> Plain -> Emit -> Compose).
+compile_layer() {
+  local module
+  for module in "$@"; do
+    cp "$root/verification/aeneas/$module.lean" "$module.lean"
+    lean -DwarningAsError=true -o "$module.olean" "$module.lean" | tee -a audit
+  done
+}
+# Layer 0 · Shared (Writer compiled above)
+compile_layer \
+  Shared/PlanProof Shared/PlanGroups Shared/PlanText Shared/ModuleProof \
+  Shared/WalkVec Shared/SimulationProof Shared/RangeProof Shared/ArrayProof
+# Layer 1 · IAP (policy resolver, emitter, runtime reader)
+compile_layer \
+  IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
+  IAP/EmitterProof IAP/ReaderProof IAP/Arguments IAP/Invoke IAP/Runtime
+# Layer 2 · Frontend (NFA/Thompson, closure, priority, pruning, DFA, liveness boundary)
+compile_layer \
+  Frontend/PriorityProof Frontend/RankProof Frontend/KeyProof Frontend/ClosureProof \
+  Frontend/EpochProof Frontend/PruningProof Frontend/ActivityProof Frontend/OwnerProof \
+  Frontend/SubsetProof Frontend/TableProof Frontend/ClassesProof Frontend/RepresentativeProof \
+  Frontend/RowProof Frontend/InternProof Frontend/TrieProof Frontend/BitProof \
+  Frontend/MaskProof Frontend/RepeatProof Frontend/NetworkProof Frontend/EdgeProof \
+  Frontend/AllocationProof Frontend/MarkProof Frontend/NumberedProof Frontend/AlgebraProof \
+  Frontend/EmissionProof Frontend/SequenceProof Frontend/PrefixProof Frontend/LiteralProof \
+  Frontend/IndexProof Frontend/PatternProof Frontend/BasisProof Frontend/LanguageProof \
+  Frontend/HostProof Frontend/TerminalProof Frontend/RoleProof Frontend/RouteProof \
+  Frontend/DfaProof Frontend/PlainProof Frontend/LiveProof Frontend/ReverseProof \
+  Frontend/LiveSetProof
+# Layer 3 · Tagged (walk, register reuse, move lowering, reduction, packed & native tables)
+compile_layer \
+  Tagged/WalkModel Tagged/WalkProof Tagged/WalkFan Tagged/WalkBytes Tagged/WalkLink \
+  Tagged/GroupSlots Tagged/WalkProgram Tagged/WalkSets Tagged/MovesProof Tagged/SlotsProof \
+  Tagged/WalkMap Tagged/SeedProof Tagged/WalkClosure Tagged/ProjectionProof \
+  Tagged/IntervalProof Tagged/DenseProof Tagged/ReuseProof Tagged/LiveOrderProof \
+  Tagged/LiveTrackProof Tagged/TaggedProof Tagged/ReductionProof Tagged/IdentityProof \
+  Tagged/RenderProof Tagged/HandoffProof Tagged/PackedProof Tagged/ArmsProof \
+  Tagged/GroupProof Tagged/CellsProof Tagged/Readback Tagged/PackedRows \
+  Tagged/NativeProof Tagged/CellArrayProof Tagged/WidthProof Tagged/DispatchProof
+# Layer 4 · Plain (capture-free automaton layout, scanning, placement)
+compile_layer \
+  Plain/PlainEmitProof Plain/PlainLayoutProof Plain/ColumnsProof Plain/PlainArrayProof \
+  Plain/StateProof Plain/TargetProof Plain/RowCells Plain/ColumnProof Plain/ClassScan \
+  Plain/PlacementProof Plain/SelectIds
+# Layer 5 · Emit (Rust source printers, lex/parse roundtrips, register machine, graph check)
+compile_layer \
+  Emit/TableText Emit/SourceProof Emit/PieceProof Emit/LexProof Emit/TreeProof \
+  Emit/LoopProof Emit/OperandProof Emit/AssignProof Emit/ByteText Emit/DispatchText \
+  Emit/PackedText Emit/BranchProof Emit/RegisterProof Emit/FiniteProof Emit/DecisionProof \
+  Emit/TableOnly Emit/CellLayout Emit/Driver Emit/Direct Emit/PlainText Emit/BindProof \
+  Emit/PrepareProof Emit/TransferProof Emit/BucketProof Emit/CollectProof Emit/OuterProof \
+  Emit/TagHead Emit/TagTree Emit/TagText Emit/GraphProof Emit/GraphInput Emit/FrameProof \
+  Emit/TagCalls Emit/PackedWriter Emit/TagDriver
+# Layer 6 · Compose (end-to-end host, module, stream, reader, and universal producer theorems)
+compile_layer \
+  Compose/LinkProof Compose/SelectorText Compose/BodyText Compose/ModuleText \
+  Compose/FilesProof Compose/StreamProof Compose/StreamLink Compose/ReaderIds \
+  Compose/ReaderDecision Compose/SessionInput Compose/Producer Compose/MachineRequest
 grep -Fq "'GateStudy.PlanProof.borrowed' " audit
 grep -Fq "'GateStudy.PlanProof.emitted' " audit
 grep -Fq "'GateStudy.MachineRequest.same' " audit
