@@ -1,10 +1,10 @@
 //! Read-only view of the pre-optimization selector. Serializing it is
 //! optional and never consumes the production optimization budget.
-use super::{Graph, Source, Template};
+use super::{CheckedGraph, Graph, Source, Template};
 use std::io::{self, Write};
 
 pub struct TaggedReference<'a> {
-    pub(super) graph: &'a Graph,
+    pub(super) graph: &'a CheckedGraph,
     pub(super) plans: &'a [Option<Template>],
 }
 

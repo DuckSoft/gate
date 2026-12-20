@@ -53,7 +53,7 @@ theorem sizes (p : PlanGroups.Table) : Plans arity p (lengths p) := by
 
 inductive Checked (plans : PlanGroups.Table) : TDFA.Machine → Prop where
   | passed {rows : Slice moves.graph.Row} {pool : Storage}
-      (run : moves.graph.check lookup arity rows pool plans = .ok ()) :
+      (run : moves.graph.check lookup arity rows pool plans = .ok true) :
       Checked plans (machine (ops pool) rows)
 
 theorem Checked.valid {plans : PlanGroups.Table} {g : TDFA.Machine} (h : Checked plans g) :

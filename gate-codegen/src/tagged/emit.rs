@@ -3,7 +3,7 @@
 //! its starting boundary. An EOF operand always uses the full path length.
 mod table;
 use super::moves::native::{write, TaggedFragment::*};
-use super::{moves::render, Edge, Graph, Result, Source, FIRST, WIDTH};
+use super::{moves::render, CheckedGraph, Edge, Graph, Result, Source, FIRST, WIDTH};
 use crate::{
     emit::SOURCE_LIMIT,
     plan::{partition, Location},
@@ -130,7 +130,7 @@ impl Native<'_> {
     }
 }
 
-pub(super) fn render(graph: &Graph, hints: &[&str]) -> Result<String> {
+pub(super) fn render(graph: &CheckedGraph, hints: &[&str]) -> Result<String> {
     let locs = partition::<WIDTH>(hints, FIRST, |s, b| graph.rows[s].edges[b].to)?;
     let bank = graph.rows.iter().map(|r| r.count).max().unwrap();
     let mut src = String::new();

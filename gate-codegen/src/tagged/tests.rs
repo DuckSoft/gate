@@ -250,8 +250,9 @@ fn ordered_search_matches_regex_before_and_after_reduction() {
         let mut budget = Budget::new();
         let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
             .unwrap()
+            .unwrap()
+            .verify(&plans)
             .unwrap();
-        raw.graph.check(&plans);
         sharing::compare(&raw.graph);
         let oracle = |p: &str| {
             re.is_match(p)
@@ -260,8 +261,7 @@ fn ordered_search_matches_regex_before_and_after_reduction() {
         for path in &cases {
             assert_eq!(run(&raw.graph, path), oracle(path), "raw {pat} on {path:?}");
         }
-        let graph = reduce::reduce(raw, &mut budget).unwrap();
-        graph.check(&plans);
+        let graph = reduce::reduce(raw, &plans, &mut budget).unwrap();
         assert_eq!(verify::check(&graph, &rules, &plans), Ok(()), "{pat}");
         for path in &cases {
             assert_eq!(run(&graph, path), oracle(path), "reduced {pat} on {path:?}");
@@ -281,8 +281,10 @@ fn equal_route_successors_can_have_different_captures() {
     let mut budget = Budget::new();
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
+        .unwrap()
+        .verify(&plans)
         .unwrap();
-    let graph = reduce::reduce(raw, &mut budget).unwrap();
+    let graph = reduce::reduce(raw, &plans, &mut budget).unwrap();
     verify::check(&graph, &rules, &plans).unwrap();
     for a in FIRST..FIRST + WIDTH {
         for b in FIRST..FIRST + WIDTH {
@@ -307,6 +309,8 @@ fn skipped_plans_preserve_route_ids_and_capture_slots() {
     let mut budget = Budget::new();
     let raw = build::machine(&dfa, &rules, &plans, &mut budget)
         .unwrap()
+        .unwrap()
+        .verify(&plans)
         .unwrap();
     let check = |graph: &Graph| {
         assert_eq!(run(graph, "/n"), Some((0, vec![])));
@@ -315,7 +319,7 @@ fn skipped_plans_preserve_route_ids_and_capture_slots() {
         assert_eq!(run(graph, "/ab"), Some((2, vec![3, 4, 2, 3])));
     };
     check(&raw.graph);
-    check(&reduce::reduce(raw, &mut budget).unwrap());
+    check(&reduce::reduce(raw, &plans, &mut budget).unwrap());
 }
 
 #[test]
@@ -363,6 +367,8 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
     let mut budget = Budget::new();
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
+        .unwrap()
+        .verify(&plans)
         .unwrap();
     sharing::compare(&raw.graph);
     let groups: Vec<_> = plans
@@ -370,7 +376,7 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         .map(|t| t.as_ref().map_or(0, |p| p.groups.len()))
         .collect();
     export::graph("host", "raw", &raw.graph, &groups);
-    let reduced = reduce::reduce(raw, &mut budget).unwrap();
+    let reduced = reduce::reduce(raw, &plans, &mut budget).unwrap();
     export::graph("host", "reduced", &reduced, &groups);
     verify::check(&reduced, &rules, &plans).unwrap();
     let regexes: Vec<_> = rules
@@ -449,6 +455,11 @@ fn emitted_register_programs_compose_across_handoffs() {
             }
         }
     }
+    let plans = [Some(Template {
+        groups: vec![1, 2],
+        pieces: vec![],
+    })];
+    let g = g.verify(&plans).unwrap();
     export::graph("moves", "raw", &g, &[2]);
     check_emitted("moves", &cases, |hints| emit::render(&g, hints).unwrap());
 }
@@ -488,12 +499,18 @@ fn emitted_quotient_preserves_end_and_missing() {
             Arc::from([Old(0), Old(1), Old(2), Old(3)]),
         ],
     };
+    let plans = [Some(Template {
+        groups: vec![1, 2, 3],
+        pieces: vec![],
+    })];
     export::graph("quotient", "raw", &graph, &[3]);
     let raw = build::Raw {
         graph,
         route: vec![0, 1, 1],
-    };
-    let reduced = reduce::reduce(raw, &mut Budget::new()).unwrap();
+    }
+    .verify(&plans)
+    .unwrap();
+    let reduced = reduce::reduce(raw, &plans, &mut Budget::new()).unwrap();
     assert_eq!(reduced.rows.len(), 2);
     assert_eq!(reduced.rows[1].count, 1);
     export::graph("quotient", "reduced", &reduced, &[3]);
@@ -559,8 +576,10 @@ fn checker_finds_observable_faults_and_returns_real_witnesses() {
     let mut budget = Budget::new();
     let g = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
+        .unwrap()
+        .verify(&plans)
         .unwrap();
-    let mut g = reduce::reduce(g, &mut budget).unwrap();
+    let mut g = reduce::reduce(g, &plans, &mut budget).unwrap().into_inner();
     let s = b"/cache/files/"
         .iter()
         .fold(0, |s, &b| g.rows[s].edges[b as usize - FIRST].to);
@@ -634,9 +653,11 @@ fn singleton_route_projection_needs_no_refinement() {
     let mut budget = Budget::new();
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
+        .unwrap()
+        .verify(&plans)
         .unwrap();
     let n = raw.graph.rows.len();
-    let graph = reduce::reduce(raw, &mut budget).unwrap();
+    let graph = reduce::reduce(raw, &plans, &mut budget).unwrap();
     assert_eq!(n, graph.rows.len());
     for k in [1499, 1500, 1501] {
         let p = format!("/{}", "a".repeat(k));
@@ -686,4 +707,70 @@ fn interrupted_refinement_cannot_merge_two_different_empty_captures() {
         assert_eq!(run(&g, "bba"), Some((0, vec![3, 3])));
         assert_eq!(run(&g, "aba"), Some((0, vec![1, 1])));
     }
+}
+
+#[test]
+fn checked_graph_rejects_malformed_graphs_without_panicking() {
+    use Source::*;
+    let plans = [Some(Template {
+        groups: vec![1],
+        pieces: vec![],
+    })];
+    // Empty graph is rejected.
+    let empty = Graph {
+        rows: vec![],
+        ops: vec![],
+    };
+    assert!(empty.verify(&plans).is_err());
+
+    let valid_row = Row {
+        count: 0,
+        finish: Finish {
+            winner: None,
+            values: vec![],
+        },
+        edges: [Edge { to: 0, op: 0 }; WIDTH],
+    };
+    let ops = vec![Arc::from([] as [Source; 0])];
+
+    // Non-zero root register count is rejected.
+    let mut bad_root = valid_row.clone();
+    bad_root.count = 1;
+    assert!(Graph {
+        rows: vec![bad_root],
+        ops: ops.clone(),
+    }
+    .verify(&plans)
+    .is_err());
+
+    // Out-of-range transition target is rejected without panicking.
+    let mut bad_target = valid_row.clone();
+    bad_target.edges[0].to = 99;
+    assert!(Graph {
+        rows: vec![bad_target],
+        ops: ops.clone(),
+    }
+    .verify(&plans)
+    .is_err());
+
+    // Out-of-range register slot in EOF finish operands is rejected.
+    let mut bad_slot = valid_row.clone();
+    bad_slot.finish = Finish {
+        winner: Some(0),
+        values: vec![Old(0), Boundary],
+    };
+    assert!(Graph {
+        rows: vec![bad_slot],
+        ops: ops.clone(),
+    }
+    .verify(&plans)
+    .is_err());
+
+    // Valid graph succeeds.
+    assert!(Graph {
+        rows: vec![valid_row],
+        ops,
+    }
+    .verify(&plans)
+    .is_ok());
 }

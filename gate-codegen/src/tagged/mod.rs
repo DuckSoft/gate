@@ -110,13 +110,41 @@ struct Graph {
     ops: Vec<Arc<[Source]>>,
 }
 
+/// A tagged control graph validated by the Aeneas-verified `moves::graph::check`.
+/// Its inner field is private so emitters and observers can only consume
+/// validated graphs.
+struct CheckedGraph(Graph);
+
+impl std::ops::Deref for CheckedGraph {
+    type Target = Graph;
+
+    fn deref(&self) -> &Graph {
+        &self.0
+    }
+}
+
+impl CheckedGraph {
+    fn into_inner(self) -> Graph {
+        self.0
+    }
+}
+
 impl Graph {
-    fn check(&self, plans: &[Option<Template>]) {
-        graph::check(
+    /// Validate simultaneous transfer widths, register slots, capture arities,
+    /// and transition target bounds via the extracted `moves::graph::check`.
+    fn verify(self, plans: &[Option<Template>]) -> Result<CheckedGraph> {
+        let ok = graph::check(
             &self.rows,
             |id| &self.ops[id],
             |id| plans[id as usize].as_ref().map_or(0, |t| t.groups.len()),
         );
+        if !ok {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "invalid tagged automaton graph".into(),
+            });
+        }
+        Ok(CheckedGraph(self))
     }
 
     fn terminal(&self, s: usize) -> bool {
@@ -128,7 +156,7 @@ impl Graph {
 }
 
 pub(super) fn compile(
-    dfa: &[State],
+    dfa: &crate::automaton::RecognitionDfa,
     rules: &[Rule<'_>],
     plans: &[Option<Template>],
     hints: &[&str],
@@ -138,15 +166,14 @@ pub(super) fn compile(
         return Ok(None);
     }
     let mut budget = Budget::new();
-    let Some(raw) = build::machine(dfa, rules, plans, &mut budget)? else {
+    let Some(raw) = build::machine(dfa.states(), rules, plans, &mut budget)? else {
         return Ok(None);
     };
-    raw.graph.check(plans);
+    let raw = raw.verify(plans)?;
     inspect(TaggedReference {
         graph: &raw.graph,
         plans,
     });
-    let graph = reduce::reduce(raw, &mut budget)?;
-    graph.check(plans);
+    let graph = reduce::reduce(raw, plans, &mut budget)?;
     emit::render(&graph, hints).map(Some)
 }

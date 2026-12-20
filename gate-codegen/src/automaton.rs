@@ -324,6 +324,55 @@ impl Nfa {
     }
 }
 
+/// A minimized, non-empty recognition DFA whose minimization passed
+/// `simulation::check`. Constructed only through `RecognitionDfa::compile`.
+pub(super) struct RecognitionDfa {
+    states: Vec<State>,
+}
+
+impl RecognitionDfa {
+    pub fn compile(rules: &[Rule<'_>], prune: bool) -> Result<Self> {
+        if rules.len() > super::MAX_ROUTES {
+            return Err(Error::TooManyRoutes {
+                routes: rules.len(),
+                limit: super::MAX_ROUTES,
+            });
+        }
+        // Compute prefix lengths once. Original IDs break ties in declaration order.
+        let mut ranked: Vec<_> = rules
+            .iter()
+            .enumerate()
+            .map(|(id, rule)| super::priority::key(rule.kind, rule.path.as_bytes(), id))
+            .collect();
+        ranked.sort_unstable_by_key(|&(kind, depth, id)| (kind, std::cmp::Reverse(depth), id));
+        let mut nfa = Nfa::new(prune);
+        for (_, _, id) in ranked {
+            nfa.add(id as u32, &rules[id])?;
+        }
+        let raw = nfa.determinize()?;
+        let states = minimize(&raw)?;
+        if states.is_empty() {
+            return Err(Error::Invalid {
+                rule: None,
+                message: "minimized recognition DFA is empty".into(),
+            });
+        }
+        Ok(Self { states })
+    }
+
+    pub fn states(&self) -> &[State] {
+        &self.states
+    }
+}
+
+impl std::ops::Deref for RecognitionDfa {
+    type Target = [State];
+
+    fn deref(&self) -> &[State] {
+        &self.states
+    }
+}
+
 // Refine by output and successor class. First occurrence order keeps the
 // initial state at zero and makes the generated program deterministic.
 pub(super) fn minimize(rows: &[State]) -> Result<Vec<State>> {
@@ -350,7 +399,7 @@ pub(super) fn minimize(rows: &[State]) -> Result<Vec<State>> {
             })
             .collect::<Vec<_>>();
         if ids == group {
-            verify(rows, &reduced, &ids);
+            verify(rows, &reduced, &ids)?;
             return Ok(reduced);
         }
         group = ids;
@@ -369,11 +418,14 @@ impl crate::simulation::MachineRow for State {
     }
 }
 
-pub(super) fn verify(source: &[State], target: &[State], map: &[usize]) {
-    assert!(
-        crate::simulation::check(source, target, map),
-        "invalid DFA state map"
-    );
+pub(super) fn verify(source: &[State], target: &[State], map: &[usize]) -> Result<()> {
+    if !crate::simulation::check(source, target, map) {
+        return Err(Error::Invalid {
+            rule: None,
+            message: "invalid DFA state map".into(),
+        });
+    }
+    Ok(())
 }
 
 #[test]

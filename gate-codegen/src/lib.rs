@@ -20,7 +20,6 @@ pub use plans::{Piece, Template};
 
 use state::{State, ALPHABET};
 use std::borrow::Cow;
-use std::cmp::Reverse;
 use std::fmt::Write;
 
 pub use priority::Kind;
@@ -114,36 +113,19 @@ pub fn encode(s: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-fn machine_with(rules: &[Rule<'_>], prune: bool) -> Result<Vec<State>> {
-    if rules.len() > MAX_ROUTES {
-        return Err(Error::TooManyRoutes {
-            routes: rules.len(),
-            limit: MAX_ROUTES,
-        });
-    }
-    // Compute prefix lengths once. Original IDs break ties in declaration order.
-    let mut ranked: Vec<_> = rules
-        .iter()
-        .enumerate()
-        .map(|(id, rule)| priority::key(rule.kind, rule.path.as_bytes(), id))
-        .collect();
-    ranked.sort_unstable_by_key(|&(kind, depth, id)| (kind, Reverse(depth), id));
-    let mut nfa = automaton::Nfa::new(prune);
-    for (_, _, id) in ranked {
-        nfa.add(id as u32, &rules[id])?;
-    }
-    automaton::minimize(&nfa.determinize()?)
+fn machine_with(rules: &[Rule<'_>], prune: bool) -> Result<automaton::RecognitionDfa> {
+    automaton::RecognitionDfa::compile(rules, prune)
 }
 
-fn machine(rules: &[Rule<'_>]) -> Result<Vec<State>> {
+fn machine(rules: &[Rule<'_>]) -> Result<automaton::RecognitionDfa> {
     machine_with(rules, true)
 }
 
 /// Emit the body of a safe Rust function taking ASCII bytes named path.
 #[cfg(test)]
 fn compile(rules: &[Rule<'_>], prefixes: &[&str]) -> Result<String> {
-    let states = machine(rules)?;
-    let plan = plan::Plan::new(&states, prefixes)?;
+    let dfa = machine(rules)?;
+    let plan = plan::Plan::new(&dfa, prefixes)?;
     emit::render(&plan)
 }
 
@@ -173,13 +155,13 @@ fn compile_host_with(
     host: HostInput<'_>,
     inspect: impl FnOnce(tagged::TaggedReference<'_>),
 ) -> Result<Compiled> {
-    let states = machine(host.routes)?;
+    let dfa = machine(host.routes)?;
     let plans = template::compile(host.routes)?;
-    let generated = tagged::compile(&states, host.routes, &plans, host.table_prefixes, inspect)?;
+    let generated = tagged::compile(&dfa, host.routes, &plans, host.table_prefixes, inspect)?;
     let tagged = generated.is_some();
     let body = match generated {
         Some(body) => body,
-        None => emit::render(&plan::Plan::new(&states, host.table_prefixes)?)?,
+        None => emit::render(&plan::Plan::new(&dfa, host.table_prefixes)?)?,
     };
     Ok(Compiled {
         body,

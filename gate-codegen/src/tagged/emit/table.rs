@@ -6,7 +6,7 @@ use super::super::moves::{
     native::{write, TaggedFragment},
     packed,
 };
-use super::{edge, parallel, Graph, Loc, Result, FIRST, WIDTH};
+use super::{edge, parallel, CheckedGraph, Graph, Loc, Result, FIRST, WIDTH};
 use crate::{
     state::TABLE_CELL_LIMIT,
     tagged::{identity, limit},
@@ -86,7 +86,7 @@ fn columns(graph: &Graph, rows: &[&Loc]) -> ([u8; 128], Vec<usize>) {
 }
 
 pub(super) fn emit(
-    graph: &Graph,
+    graph: &CheckedGraph,
     locs: &[Loc],
     bank: usize,
     src: &mut String,

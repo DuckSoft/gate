@@ -84,30 +84,60 @@ impl crate::simulation::MachineRow for Row {
     }
 }
 
-fn quotient(graph: Graph, group: &[usize]) -> Graph {
-    let mut rows = Vec::with_capacity(1 + *group.iter().max().unwrap());
+fn quotient(graph: &Graph, group: &[usize]) -> Option<Graph> {
+    let max_group = *group.iter().max()?;
+    let mut rows = Vec::with_capacity(1 + max_group);
     for (row, &k) in graph.rows.iter().zip(group) {
         if k == rows.len() {
             rows.push(remap(row, group));
         }
     }
-    // Both graphs use exactly the same program pool. Check every
-    // transition, including singletons whose targets were renumbered.
-    assert!(
-        crate::simulation::check(&graph.rows, &rows, group),
-        "invalid TDFA quotient"
-    );
-    Graph {
-        rows,
-        ops: graph.ops,
+    // Both graphs use exactly the same program pool. Check every transition
+    // with the extracted validator; reject invalid quotients cleanly so the
+    // optional pass retains the previous verified machine (`applyOptional`).
+    if !crate::simulation::check(&graph.rows, &rows, group) {
+        return None;
     }
+    Some(Graph {
+        rows,
+        ops: graph.ops.clone(),
+    })
 }
 
 pub(super) fn reduce(graph: Graph, route: Vec<usize>, budget: &mut Budget) -> Result<Graph> {
     // A tentative partition is never itself a valid fallback.
     let group = budget.optional(|trial| refine(&graph.rows, route, trial))?;
     Ok(match group {
-        Some(group) if group.iter().enumerate().any(|(i, &k)| i != k) => quotient(graph, &group),
+        Some(group) if group.iter().enumerate().any(|(i, &k)| i != k) => {
+            quotient(&graph, &group).unwrap_or(graph)
+        }
         _ => graph,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tagged::{Finish, Source};
+    use std::sync::Arc;
+
+    #[test]
+    fn quotient_rejects_invalid_partition_without_panicking() {
+        let row = |winner, to| Row {
+            count: 0,
+            finish: Finish {
+                winner,
+                values: vec![],
+            },
+            edges: [Edge { to, op: 0 }; WIDTH],
+        };
+        let graph = Graph {
+            rows: vec![row(None, 1), row(Some(0), 1)],
+            ops: vec![Arc::from([] as [Source; 0])],
+        };
+        // Merging states with distinct winners must be rejected cleanly.
+        assert!(quotient(&graph, &[0, 0]).is_none());
+        // Identity quotient is accepted.
+        assert!(quotient(&graph, &[0, 1]).is_some());
+    }
 }

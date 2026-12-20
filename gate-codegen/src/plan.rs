@@ -84,9 +84,44 @@ impl Stage {
     }
 }
 
+/// A verified partition of a `RecognitionDfa` into native and table regions.
+/// Fields are private so `states` and `table` are always non-empty, equal in
+/// length, and checked by `simulation::check`.
 pub(super) struct Plan {
-    pub states: Vec<State>,
-    pub table: Vec<bool>,
+    states: Vec<State>,
+    table: Vec<bool>,
+}
+
+impl Plan {
+    pub fn new(dfa: &automaton::RecognitionDfa, prefixes: &[&str]) -> Result<Self> {
+        Self::from_states(dfa.states(), prefixes)
+    }
+
+    fn from_states(dfa: &[State], prefixes: &[&str]) -> Result<Self> {
+        let locations = partition(prefixes, 0, |q, b| dfa[q].next[b])?;
+        let states = locations
+            .iter()
+            .map(|loc| State {
+                winner: dfa[loc.base].winner,
+                next: loc.next,
+            })
+            .collect::<Vec<_>>();
+        automaton::verify(
+            &states,
+            dfa,
+            &locations.iter().map(|loc| loc.base).collect::<Vec<_>>(),
+        )?;
+        let table = locations.iter().map(|loc| loc.table).collect();
+        Ok(Self { states, table })
+    }
+
+    pub fn states(&self) -> &[State] {
+        &self.states
+    }
+
+    pub fn table(&self) -> &[bool] {
+        &self.table
+    }
 }
 
 // Only control is lifted into the product. Tagged transfers and finishes
@@ -140,26 +175,6 @@ pub(super) fn partition<const N: usize>(
     Ok(states)
 }
 
-impl Plan {
-    pub fn new(dfa: &[State], prefixes: &[&str]) -> Result<Self> {
-        let locations = partition(prefixes, 0, |q, b| dfa[q].next[b])?;
-        let states = locations
-            .iter()
-            .map(|loc| State {
-                winner: dfa[loc.base].winner,
-                next: loc.next,
-            })
-            .collect::<Vec<_>>();
-        automaton::verify(
-            &states,
-            dfa,
-            &locations.iter().map(|loc| loc.base).collect::<Vec<_>>(),
-        );
-        let table = locations.iter().map(|loc| loc.table).collect();
-        Ok(Self { states, table })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,9 +184,9 @@ mod tests {
             winner: Some(7),
             next: [0; crate::ALPHABET],
         }];
-        let plan = Plan::new(&dfa, &["/ap/nested", "/ap", "/v1/orders", "/ap"]).unwrap();
+        let plan = Plan::from_states(&dfa, &["/ap/nested", "/ap", "/v1/orders", "/ap"]).unwrap();
         let enters =
-            |p: &str| plan.table[p.bytes().fold(0, |i, b| plan.states[i].next[b as usize])];
+            |p: &str| plan.table()[p.bytes().fold(0, |i, b| plan.states()[i].next[b as usize])];
         for p in ["/ap/", "/ap/nested/item", "/v1/orders/42"] {
             assert!(enters(p), "{p}")
         }
@@ -188,7 +203,7 @@ mod tests {
         ] {
             assert!(!enters(p), "{p}")
         }
-        assert!(Plan::new(&dfa, &["/", "/api"]).unwrap().table[0]);
-        assert!(!Plan::new(&dfa, &[]).unwrap().table[0]);
+        assert!(Plan::from_states(&dfa, &["/", "/api"]).unwrap().table()[0]);
+        assert!(!Plan::from_states(&dfa, &[]).unwrap().table()[0]);
     }
 }

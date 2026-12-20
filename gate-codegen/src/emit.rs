@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) const SOURCE_LIMIT: usize = 4 * 1024 * 1024;
 
 fn native_states(plan: &Plan) -> usize {
-    plan.table.iter().filter(|&&t| !t).count()
+    plan.table().iter().filter(|&&t| !t).count()
 }
 
 fn too_large(plan: &Plan) -> Error {
@@ -32,8 +32,8 @@ impl Native<'_> {
     fn transition(&mut self, src: &mut String, target: usize, depth: usize) -> Result<()> {
         match transition(
             src,
-            &self.plan.states,
-            &self.plan.table,
+            self.plan.states(),
+            self.plan.table(),
             &self.offsets,
             &self.shared,
             target,
@@ -51,8 +51,8 @@ impl Native<'_> {
         if src.len() - self.base > SOURCE_LIMIT {
             return Err(too_large(self.plan));
         }
-        write(src, Fragment::Branch(self.plan.states[i].winner));
-        let mut groups = groups(&self.plan.states[i]);
+        write(src, Fragment::Branch(self.plan.states()[i].winner));
+        let mut groups = groups(&self.plan.states()[i]);
         let default = *groups.iter().max_by_key(|(_, v)| v.len()).unwrap().0;
         groups.remove(&default);
         for (dest, keys) in groups {
@@ -70,7 +70,7 @@ impl Native<'_> {
 pub(super) fn render(plan: &Plan) -> Result<String> {
     let mut src = String::new();
     let mut columns = BTreeMap::new();
-    let Some(offsets) = state::table(&plan.states, &plan.table, &mut src, move |key, next| {
+    let Some(offsets) = state::table(plan.states(), plan.table(), &mut src, move |key, next| {
         *columns.entry(key).or_insert(next)
     })
     .map_err(|e| Error::TableTooLarge {
@@ -82,10 +82,10 @@ pub(super) fn render(plan: &Plan) -> Result<String> {
         return Ok(src);
     };
     let base = src.len();
-    let mut shared = vec![false; plan.states.len()];
-    let mut seen = vec![false; plan.states.len()];
+    let mut shared = vec![false; plan.states().len()];
+    let mut seen = vec![false; plan.states().len()];
     shared[0] = true;
-    for (i, s) in plan.states.iter().enumerate() {
+    for (i, s) in plan.states().iter().enumerate() {
         for &t in s.next.iter().collect::<BTreeSet<_>>() {
             shared[t] |= i == t || seen[t];
             seen[t] = true;

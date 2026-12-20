@@ -3,7 +3,7 @@
 Start at [Producer.universal](Compose/Producer.lean) for the full statement,
 [the architecture & swarm handoff](../ARCHITECTURE.md) for the layer map, and
 [the contract](../Contract/README.md#remaining-proof-work) for its open
-premises. The 151 proof modules are organized into a strict 7-layer acyclic
+premises. The 152 proof modules are organized into a strict 7-layer acyclic
 directory DAG enforced at compile time by [`emitter.sh`](emitter.sh):
 
 | Layer | Directory | Modules | Responsibility |
@@ -11,7 +11,7 @@ directory DAG enforced at compile time by [`emitter.sh`](emitter.sh):
 | 0 | `Shared/` | 9 | Common Aeneas helpers (`Writer`, `WalkVec`, `SimulationProof`, `Plan*`, `ModuleProof`, `ArrayProof`, `RangeProof`) |
 | 1 | `IAP/` | 9 | Policy single-pass resolver (`resolve::all`), typed emitter (`emitter::module`), and runtime `Snapshot` reader |
 | 2 | `Frontend/` | 41 | Regex/Thompson NFA, closure, priority, pruning, subset DFA, host recognition, plain/liveness boundary |
-| 3 | `Tagged/` | 34 | Tagged walk, interval/reuse allocation, move lowering, reduction/projection, packed & native dispatch tables |
+| 3 | `Tagged/` | 35 | Shared `GraphModel`, tagged walk, interval/reuse allocation, move lowering, whole-graph projection & quotient validators (`ReductionProof`), packed & native dispatch tables |
 | 4 | `Plain/` | 11 | Capture-free (plain) DFA layout, column scanning, row cells, and placement |
 | 5 | `Emit/` | 35 | Rust source printers, lex/parse roundtrips, finite register-machine execution, and graph validation |
 | 6 | `Compose/` | 12 | End-to-end host/module/stream/file composition, runtime reader bridge, and universal `Producer` / `MachineRequest` theorems |

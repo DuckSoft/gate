@@ -52,6 +52,22 @@ pub(super) struct Raw {
     pub route: Vec<usize>,
 }
 
+/// A pre-optimization tagged graph validated by `moves::graph::check`,
+/// paired with its checked projection to the plain recognition DFA.
+pub(super) struct CheckedRaw {
+    pub graph: super::CheckedGraph,
+    pub route: Vec<usize>,
+}
+
+impl Raw {
+    pub fn verify(self, plans: &[Option<Template>]) -> Result<CheckedRaw> {
+        Ok(CheckedRaw {
+            graph: self.graph.verify(plans)?,
+            route: self.route,
+        })
+    }
+}
+
 // Project away register programs only when comparing the route decision.
 // The tagged control quotient compares the full programs and EOF operands.
 impl crate::simulation::Compare<State> for Row {
@@ -189,10 +205,12 @@ pub(super) fn machine(
     }
     // Check the route projection, including all byte columns before grouping.
     let route: Vec<_> = keys.iter().map(|key| key.q).collect();
-    assert!(
-        crate::simulation::check(&rows, dfa, &route),
-        "invalid projection from tagged to plain routes"
-    );
+    if !crate::simulation::check(&rows, dfa, &route) {
+        return Err(Error::Invalid {
+            rule: None,
+            message: "invalid projection from tagged to plain routes".into(),
+        });
+    }
     Ok(Some(Raw {
         graph: Graph {
             rows,

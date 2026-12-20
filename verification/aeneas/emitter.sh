@@ -41,7 +41,7 @@ charon rustc --preset aeneas --sysroot default --dest-file router.llbc \
 aeneas -backend lean -loops-to-rec -namespace GateStudy -use-lean-modules false \
   -split-files -no-progress-bar -dest Router router.llbc
 cp "$root/verification/aeneas/Router/"{TypesExternal,FunsExternal}.lean Router/
-extract moves lower projection old seed::prepare identity render::assignment render::finish graph::check native::write packed::cell packed::result packed::dispatch
+extract moves lower projection rename initial_layout finish_projection old seed::prepare identity render::assignment render::finish graph::check graph::check_projection native::write packed::cell packed::result packed::dispatch
 extract simulation check
 extract priority winner key
 extract closure closure targets next_epoch bit literal_edges class_mask new_node insert transitions
@@ -128,7 +128,7 @@ compile_layer \
   Tagged/WalkModel Tagged/WalkProof Tagged/WalkFan Tagged/WalkBytes Tagged/WalkLink \
   Tagged/GroupSlots Tagged/WalkProgram Tagged/WalkSets Tagged/MovesProof Tagged/SlotsProof \
   Tagged/WalkMap Tagged/SeedProof Tagged/WalkClosure Tagged/ProjectionProof \
-  Tagged/IntervalProof Tagged/DenseProof Tagged/ReuseProof Tagged/LiveOrderProof \
+  Tagged/GraphModel Tagged/IntervalProof Tagged/DenseProof Tagged/ReuseProof Tagged/LiveOrderProof \
   Tagged/LiveTrackProof Tagged/TaggedProof Tagged/ReductionProof Tagged/IdentityProof \
   Tagged/RenderProof Tagged/HandoffProof Tagged/PackedProof Tagged/ArmsProof \
   Tagged/GroupProof Tagged/CellsProof Tagged/Readback Tagged/PackedRows \
@@ -185,7 +185,7 @@ for name in lower_correct every_path; do
   grep -Fq "'GateStudy.MovesProof.$name' " audit
 done
 grep -Fq "'GateStudy.SlotsProof.old_correct' " audit
-for name in rename_correct projection_correct finish_correct; do
+for name in rename_correct initial_layout_correct finish_projection_correct projection_correct finish_correct; do
   grep -Fq "'GateStudy.ProjectionProof.$name' " audit
 done
 for name in check_sound all_paths canonical; do
@@ -426,7 +426,7 @@ done
 for name in materialized from_subset Build.select request; do
   grep -Fq "'GateStudy.TaggedProof.$name' " audit
 done
-for name in Project.preserves quotient Reduces.preserves selection request; do
+for name in Project.preserves check_projection_sound check_projection_preserves quotient row_quotient_preserves projectionPass quotientPass Reduces.preserves selection request; do
   grep -Fq "'GateStudy.ReductionProof.$name' " audit
 done
 for name in identity_correct early enter; do

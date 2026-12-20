@@ -27,23 +27,78 @@ pub fn lower(op: &[Source], assign: &mut impl FnMut(usize, Source)) {
     }
 }
 
-/// A missing entry is dead. A live cell is represented by either a
+/// Panic-free lookup of one register operand through a projection layout.
+/// A missing entry is dead (`None`). A live cell is represented by either a
 /// constant absent endpoint or a register in the smaller bank.
-pub fn rename(layout: &[Option<Source>], value: Source) -> Source {
+pub fn rename(layout: &[Option<Source>], value: Source) -> Option<Source> {
     match value {
-        Source::Old(i) => layout[i].expect("live destination reads dead source"),
-        other => other,
+        Source::Old(i) => {
+            if i < layout.len() {
+                layout[i]
+            } else {
+                None
+            }
+        }
+        other => Some(other),
     }
+}
+
+fn is_initial_slot(slot: Option<Source>) -> bool {
+    !matches!(slot, Some(Source::Boundary))
+}
+
+/// The initial bank has every cell unset (`0`), so any layout without
+/// `Boundary` entries relates the zero bank to itself.
+pub fn initial_layout(layout: &[Option<Source>]) -> bool {
+    let mut i = 0;
+    while i < layout.len() {
+        if !is_initial_slot(layout[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn check_finish_slot(layout: &[Option<Source>], old: Source, new: Source) -> bool {
+    match rename(layout, old) {
+        Some(renamed) => renamed == new,
+        None => false,
+    }
+}
+
+/// Check that every EOF capture operand in `old` renames to the matching
+/// operand in `new` under `layout`.
+pub fn finish_projection(layout: &[Option<Source>], old: &[Source], new: &[Source]) -> bool {
+    if old.len() != new.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < old.len() {
+        if !check_finish_slot(layout, old[i], new[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 fn check_cell(src: &[Option<Source>], slot: Option<Source>, value: Source, new: &[Source]) -> bool {
     let actual = match slot {
         None => return true,
         Some(Source::Unset) => Source::Unset,
-        Some(Source::Old(k)) => new[k],
+        Some(Source::Old(k)) => {
+            if k >= new.len() {
+                return false;
+            }
+            new[k]
+        }
         Some(Source::Boundary) => return false,
     };
-    rename(src, value) == actual
+    match rename(src, value) {
+        Some(renamed) => renamed == actual,
+        None => false,
+    }
 }
 
 /// Pull every retained destination through both parallel transfers. The

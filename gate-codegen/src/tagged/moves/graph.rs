@@ -24,22 +24,40 @@ pub struct Row {
     pub edges: [Edge; WIDTH],
 }
 
-fn validate(values: &[Source], count: usize, expected: usize) {
-    assert!(values.len() == expected);
+fn validate(values: &[Source], count: usize, expected: usize) -> bool {
+    if values.len() != expected {
+        return false;
+    }
     let mut i = 0;
     while i < values.len() {
         let value = values[i];
         if let Source::Old(slot) = value {
-            assert!(slot < count);
+            if slot >= count {
+                return false;
+            }
         }
         i += 1;
     }
+    true
 }
 
-/// Check simultaneous transfers against the source and destination widths.
-/// Successful validation also guarantees paired, in-range capture endpoints.
-pub fn check<'a>(rows: &[Row], op: impl Fn(usize) -> &'a [Source], groups: impl Fn(u32) -> usize) {
-    assert!(rows[0].count == 0);
+fn check_edges<'a>(rows: &[Row], row: &Row, op: &impl Fn(usize) -> &'a [Source]) -> bool {
+    let mut k = 0;
+    while k < WIDTH {
+        let e = row.edges[k];
+        if e.to >= rows.len() || !validate(op(e.op), row.count, rows[e.to].count) {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+fn check_rows<'a>(
+    rows: &[Row],
+    op: &impl Fn(usize) -> &'a [Source],
+    groups: &impl Fn(u32) -> usize,
+) -> bool {
     let mut i = 0;
     while i < rows.len() {
         let row = &rows[i];
@@ -47,13 +65,103 @@ pub fn check<'a>(rows: &[Row], op: impl Fn(usize) -> &'a [Source], groups: impl 
             Some(id) => groups(id),
             None => 0,
         };
-        validate(&row.finish.values, row.count, 2 * n);
-        let mut k = 0;
-        while k < WIDTH {
-            let e = row.edges[k];
-            validate(op(e.op), row.count, rows[e.to].count);
-            k += 1;
+        if n > usize::MAX / 2 || !validate(&row.finish.values, row.count, 2 * n) {
+            return false;
+        }
+        if !check_edges(rows, row, op) {
+            return false;
         }
         i += 1;
     }
+    true
+}
+
+/// Check simultaneous transfers against the source and destination widths.
+/// Successful validation also guarantees paired, in-range capture endpoints
+/// and in-range transition targets without panicking.
+pub fn check<'a>(
+    rows: &[Row],
+    op: impl Fn(usize) -> &'a [Source],
+    groups: impl Fn(u32) -> usize,
+) -> bool {
+    if rows.is_empty() || rows[0].count != 0 {
+        return false;
+    }
+    check_rows(rows, &op, &groups)
+}
+
+fn same_winner(a: Option<u32>, b: Option<u32>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+fn check_projected_edges<'a>(
+    row_count: usize,
+    src: &[Option<Source>],
+    a: &Row,
+    b: &Row,
+    layout: &impl Fn(usize) -> &'a [Option<Source>],
+    old_op: &impl Fn(usize) -> &'a [Source],
+    new_op: &impl Fn(usize) -> &'a [Source],
+) -> bool {
+    let mut k = 0;
+    while k < WIDTH {
+        let ea = a.edges[k];
+        let eb = b.edges[k];
+        if ea.to >= row_count || ea.to != eb.to {
+            return false;
+        }
+        if !super::projection(src, layout(ea.to), old_op(ea.op), new_op(eb.op)) {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+fn check_projected_rows<'a>(
+    old_rows: &[Row],
+    new_rows: &[Row],
+    layout: &impl Fn(usize) -> &'a [Option<Source>],
+    old_op: &impl Fn(usize) -> &'a [Source],
+    new_op: &impl Fn(usize) -> &'a [Source],
+) -> bool {
+    let mut q = 0;
+    while q < old_rows.len() {
+        let a = &old_rows[q];
+        let b = &new_rows[q];
+        if !same_winner(a.finish.winner, b.finish.winner) {
+            return false;
+        }
+        let src = layout(q);
+        if !super::finish_projection(src, &a.finish.values, &b.finish.values) {
+            return false;
+        }
+        if !check_projected_edges(old_rows.len(), src, a, b, layout, old_op, new_op) {
+            return false;
+        }
+        q += 1;
+    }
+    true
+}
+
+/// Validate a whole-graph register projection (compaction or register sharing)
+/// independently of the optimizer that produced `new_rows` and `layout`.
+pub fn check_projection<'a>(
+    old_rows: &[Row],
+    new_rows: &[Row],
+    layout: impl Fn(usize) -> &'a [Option<Source>],
+    old_op: impl Fn(usize) -> &'a [Source],
+    new_op: impl Fn(usize) -> &'a [Source],
+) -> bool {
+    if old_rows.is_empty() || old_rows.len() != new_rows.len() {
+        return false;
+    }
+    if !super::initial_layout(layout(0)) {
+        return false;
+    }
+    check_projected_rows(old_rows, new_rows, &layout, &old_op, &new_op)
 }

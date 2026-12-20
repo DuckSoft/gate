@@ -1,6 +1,6 @@
 use super::{
-    build::Raw, control, limit, sharing, Budget, Finish, Graph, Programs, Result, Row, Source,
-    MAX_REGISTERS,
+    build::CheckedRaw, control, graph, limit, sharing, Budget, CheckedGraph, Error, Finish, Graph,
+    Programs, Result, Row, Source, Template, MAX_REGISTERS,
 };
 
 // Inverse data flow. A register matters iff a finish can read it after
@@ -53,40 +53,35 @@ struct Layout {
     keep: Vec<usize>,
 }
 
-fn check_edge(src: &Layout, dst: &Layout, old: &[Source], new: &[Source]) {
-    assert_eq!(new.len(), dst.keep.len());
-    assert!(
-        super::moves::projection(&src.read, &dst.read, old, new),
-        "invalid register projection"
-    );
-}
-
-fn project(graph: &Graph, layout: &[Layout], budget: &mut Budget) -> Result<Graph> {
+fn project(graph: &Graph, layout: &[Layout], budget: &mut Budget) -> Result<Option<Graph>> {
     let mut programs = Programs::default();
     let mut rows = Vec::with_capacity(graph.rows.len());
     for (i, row) in graph.rows.iter().enumerate() {
         let src = &layout[i];
+        let mut finish_values = Vec::with_capacity(row.finish.values.len());
+        for &x in &row.finish.values {
+            let Some(renamed) = super::moves::rename(&src.read, x) else {
+                return Ok(None);
+            };
+            finish_values.push(renamed);
+        }
         let finish = Finish {
             winner: row.finish.winner,
-            values: row
-                .finish
-                .values
-                .iter()
-                .map(|&x| super::moves::rename(&src.read, x))
-                .collect(),
+            values: finish_values,
         };
         let mut edges = row.edges;
         for e in &mut edges {
             let old = &graph.ops[e.op];
             let dst = &layout[e.to];
             budget.spend(old.len() + dst.keep.len())?;
-            let values = dst
-                .keep
-                .iter()
-                .map(|&k| super::moves::rename(&src.read, old[k]))
-                .collect();
+            let mut values = Vec::with_capacity(dst.keep.len());
+            for &k in &dst.keep {
+                let Some(renamed) = super::moves::rename(&src.read, old[k]) else {
+                    return Ok(None);
+                };
+                values.push(renamed);
+            }
             e.op = programs.intern(values, budget)?;
-            check_edge(src, dst, old, &programs.data[e.op]);
         }
         rows.push(Row {
             count: src.keep.len(),
@@ -94,10 +89,21 @@ fn project(graph: &Graph, layout: &[Layout], budget: &mut Budget) -> Result<Grap
             edges,
         });
     }
-    Ok(Graph {
+    let candidate = Graph {
         rows,
         ops: programs.data,
-    })
+    };
+    // Validate the whole register projection (root layout, winners, EOF
+    // operands, targets, and every cell on every column) with the extracted
+    // panic-free validator `moves::graph::check_projection`.
+    let ok = graph::check_projection(
+        &graph.rows,
+        &candidate.rows,
+        |q| &layout[q].read,
+        |id| &graph.ops[id],
+        |id| &candidate.ops[id],
+    );
+    Ok(ok.then_some(candidate))
 }
 
 fn compact(graph: Graph, budget: &mut Budget) -> Result<Graph> {
@@ -112,7 +118,10 @@ fn compact(graph: Graph, budget: &mut Budget) -> Result<Graph> {
         }
         layouts.push(l);
     }
-    project(&graph, &layouts, budget)
+    project(&graph, &layouts, budget)?.ok_or_else(|| Error::Invalid {
+        rule: None,
+        message: "invalid register compaction projection".into(),
+    })
 }
 
 fn share(graph: &Graph, trial: &mut Budget) -> Result<Option<Graph>> {
@@ -137,11 +146,17 @@ fn share(graph: &Graph, trial: &mut Budget) -> Result<Option<Graph>> {
         }
         layouts.push(l);
     }
-    project(graph, &layouts, trial).map(Some)
+    // Optional pass (`applyOptional`): if validation fails, return `None` so
+    // `reduce` retains the already-validated `compacted` machine.
+    project(graph, &layouts, trial)
 }
 
-pub(super) fn reduce(raw: Raw, budget: &mut Budget) -> Result<Graph> {
-    let compacted = compact(raw.graph, budget)?;
+pub(super) fn reduce(
+    raw: CheckedRaw,
+    plans: &[Option<Template>],
+    budget: &mut Budget,
+) -> Result<CheckedGraph> {
+    let compacted = compact(raw.graph.into_inner(), budget)?;
     let shared = budget
         .optional(|trial| share(&compacted, trial))?
         .flatten()
@@ -149,23 +164,96 @@ pub(super) fn reduce(raw: Raw, budget: &mut Budget) -> Result<Graph> {
     if shared.rows.iter().any(|r| r.count > MAX_REGISTERS) {
         return Err(limit("live capture registers", MAX_REGISTERS));
     }
-    control::reduce(shared, raw.route, budget)
+    control::reduce(shared, raw.route, budget)?.verify(plans)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tagged::{Edge, WIDTH};
     use Source::*;
 
     #[test]
-    #[should_panic(expected = "invalid register projection")]
-    fn projection_checks_nonrepresentative_cells() {
+    fn projection_rejects_nonrepresentative_cells_and_bad_whole_graphs() {
         let src = Layout::default();
         let dst = Layout {
             read: vec![Some(Old(0)), Some(Old(0))],
             keep: vec![0],
         };
         // Reading cell zero alone would hide the stale second endpoint.
-        check_edge(&src, &dst, &[Boundary, Unset], &[Boundary]);
+        assert!(!super::super::moves::projection(
+            &src.read,
+            &dst.read,
+            &[Boundary, Unset],
+            &[Boundary],
+        ));
+
+        let row = |count, winner, values, to, op| Row {
+            count,
+            finish: Finish { winner, values },
+            edges: [Edge { to, op }; WIDTH],
+        };
+        let old_rows = vec![
+            row(0, None, vec![], 1, 0),
+            row(2, Some(0), vec![Old(0), Old(1)], 1, 1),
+        ];
+        let new_rows = vec![
+            row(0, None, vec![], 1, 0),
+            row(1, Some(0), vec![Old(0), Old(0)], 1, 1),
+        ];
+        let layouts: [Vec<Option<Source>>; 2] = [vec![], vec![Some(Old(0)), Some(Old(0))]];
+        let old_ops: [Vec<Source>; 2] = [vec![Boundary, Boundary], vec![Old(0), Old(1)]];
+        let new_ops: [Vec<Source>; 2] = [vec![Boundary], vec![Old(0)]];
+
+        // Valid whole-graph projection passes.
+        assert!(graph::check_projection(
+            &old_rows,
+            &new_rows,
+            |q| &layouts[q],
+            |id| &old_ops[id],
+            |id| &new_ops[id],
+        ));
+
+        // Bad initial layout (Boundary in row 0) is rejected.
+        let bad_init = [vec![Some(Boundary)], layouts[1].clone()];
+        assert!(!graph::check_projection(
+            &old_rows,
+            &new_rows,
+            |q| &bad_init[q],
+            |id| &old_ops[id],
+            |id| &new_ops[id],
+        ));
+
+        // Mismatched winner is rejected.
+        let mut bad_winner = new_rows.clone();
+        bad_winner[1].finish.winner = Some(1);
+        assert!(!graph::check_projection(
+            &old_rows,
+            &bad_winner,
+            |q| &layouts[q],
+            |id| &old_ops[id],
+            |id| &new_ops[id],
+        ));
+
+        // Corrupted EOF capture operand is rejected.
+        let mut bad_finish = new_rows.clone();
+        bad_finish[1].finish.values[1] = Unset;
+        assert!(!graph::check_projection(
+            &old_rows,
+            &bad_finish,
+            |q| &layouts[q],
+            |id| &old_ops[id],
+            |id| &new_ops[id],
+        ));
+
+        // Non-representative cell mismatch on an edge is rejected without panicking.
+        let bad_old_ops: [Vec<Source>; 2] = [vec![Boundary, Unset], vec![Old(0), Old(1)]];
+        assert!(!graph::check_projection(
+            &old_rows,
+            &new_rows,
+            |q| &layouts[q],
+            |id| &bad_old_ops[id],
+            |id| &new_ops[id],
+        ));
     }
 }
