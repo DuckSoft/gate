@@ -18,9 +18,9 @@ The site comparisons below are separate diagnostics.
 | Does a native policy return the right Boolean and read the right claims? | [Runtime.accepted and Runtime.claims](aeneas/IAP/Runtime.lean) |
 | What connects the generated functions to the right host? | [StreamProof](aeneas/Compose/StreamProof.lean) and [ModuleText](aeneas/Compose/ModuleText.lean) |
 | How does Lean read `site.rs` decision metadata back from UTF-8? | [Contract/SiteText.lean](Contract/SiteText.lean) and [Contract/SiteCheck.lean](Contract/SiteCheck.lean) |
-| When does the generated source preserve every decision? | [Producer.source, Producer.siteSource, and Producer.siteRequests](aeneas/Compose/Producer.lean) |
-| Which result uses the Rust snapshot methods and machine-sized capture offsets together? | [MachineRequest.requests](aeneas/Compose/MachineRequest.lean) |
-| What does the compiled-program theorem still require? | [Remaining proof work](Contract/README.md#remaining-proof-work) |
+| When does the generated source preserve every decision? | [Producer.source, Producer.siteSource, and Producer.fullSource](aeneas/Compose/Producer.lean) |
+| Which result uses the Rust path canonicalizer, runtime bounds guards, snapshot methods, and machine-sized capture offsets together? | [DaemonBoundary.request_with_extracted_path](aeneas/Compose/DaemonBoundary.lean), [PathProof](aeneas/Shared/PathProof.lean), [BoundsProof](aeneas/Shared/BoundsProof.lean), and [MachineRequest.fullRequests](aeneas/Compose/MachineRequest.lean) |
+| What is verified vs. in the irreducible TCB? | [Verified vs. TCB audit table](ARCHITECTURE.md#verified-components-vs-irreducible-trusted-computing-base-tcb-audit) and [Remaining proof work](Contract/README.md#remaining-proof-work) |
 
 Start with [`permit_iff`](Proof/Composition.lean). For an ordinary request on a
 bound host, the model permits an action exactly when the path normalizes,

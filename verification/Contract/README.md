@@ -127,6 +127,7 @@ or a filtered set of outputs cannot stand in for that instantiation.
 | [`Template.groups_nodup`, `no_dollar_groups`, `groups_eq_dedup`](Template.lean) & [`TemplateProof.parse_correct`](../aeneas/Shared/TemplateProof.lean) | Pure `$`-interpolation specification and Aeneas extraction proof for `gate-codegen/src/interpolate.rs`, proving exact agreement of merged pieces and deduplicated capture group slots and connecting directly into [`GroupSlots.from_parse`](../aeneas/Tagged/GroupSlots.lean). |
 | [`Pattern.compileProgram`, `Pattern.read`](Pattern.lean) & [`PatternPairing`, `PatternRecognize`, `LoweringProof`](../aeneas/Frontend/LoweringProof.lean) | Independent `CoreExpr` → 7-instruction bytecode compiler (1-to-1 with `Spec.Regex.Inst`) and concrete `ReadPattern` discharging the abstract pattern parameter in [`Producer.FullLocal`](../aeneas/Compose/Producer.lean); universally proves capture pairing (`compile_paired`), anchoring (`compile_anchored`), recognition equivalence (`compile_recognizes`, `HostProof.MainCall.direct`), Aeneas extraction equivalence (`LoweringProof`), and 1-to-1 [`ProgramTracker`](../aeneas/Tagged/ProgramTracker.lean). |
 | [`DriverCheckProof`](../aeneas/Frontend/DriverCheckProof.lean) & [`HostCheckProof`](../aeneas/Tagged/HostCheckProof.lean) | Compile-time pure slice validators (`check_sorted_set`, `contains_sorted`, `check_rank_order`, `check_roles`, `check_classes`, `check_live`, `is_terminal`, `max_count`, `check_partition`, `check_row`, `check_addresses`, `check_groups`) wired fail-closed across host builders (zero runtime overhead; 23 audited theorems) discharging sorting, role edges, byte classes, liveness/seek alignment, terminal shortcuts, register bank maxima, prefix partition closure, packed readback/addresses, and native byte-range grouping without modeling `HashMap`/`BTreeMap` internals. |
+| [`PathProof`](../aeneas/Shared/PathProof.lean), [`BoundsProof`](../aeneas/Shared/BoundsProof.lean) & [`DaemonBoundary`](../aeneas/Compose/DaemonBoundary.lean) | Exact soundness and completeness (`canon_bytes_eq`, `canon_bytes_canonical`) of the extracted daemon path canonicalizer (`src/routing/path.rs::canon_bytes`) against Tier-0 `Spec.Path.canon`, exact iff proofs of daemon span/route-ID/group-slot guards (`src/routing/bounds.rs`), and composition with `MachineRequest.fullRequests` and `Producer.fullUniversal` (`request_with_extracted_path`, `selector_guards`, `compiled_program`). |
 | [`selection` and `request`](../aeneas/Frontend/RouteProof.lean) | Given the NFA invariants for each rule, combine the extracted scan, implicit tagged machine and actual IAP source for the same typed input. |
 
 The [Rust policy compiler](../../gate-codegen/src/policy/mod.rs) separates
@@ -243,12 +244,17 @@ that fit a Rust slice.
    per-host `compile_host` control flow (subset interning map trace, tracker
    orchestration, and stage sequencing) into a single extracted Lean function
    producing `Producer.FullLocal.host`.
-4. **Target execution.** [FilesProof.Implements](../aeneas/Compose/FilesProof.lean)
-   requires agreement with the source readers wherever they return an
-   observation. It mentions no source configuration or expected decision.
-   The production link includes the Rust subset, address arithmetic,
-   span construction and daemon dispatch. Extraction and library models,
-   rustc and LLVM must be accounted for explicitly.
+4. **Target execution & irreducible TCB.** [`PathProof`](../aeneas/Shared/PathProof.lean),
+   [`BoundsProof`](../aeneas/Shared/BoundsProof.lean), [`ReaderProof`](../aeneas/IAP/ReaderProof.lean),
+   and [`DaemonBoundary`](../aeneas/Compose/DaemonBoundary.lean) now verify the
+   daemon's path canonicalizer, capture-span/route-ID/group-slot runtime guards,
+   and policy `Snapshot` methods directly from production `src/routing/{path,bounds}.rs`
+   and `src/policy.rs`, paired with compile-time `SITE.hosts.len() == SELECTORS.len()`
+   and `build.rs` index checks. What remains at the backend boundary is the
+   irreducible toolchain TCB abstracted by [`FilesProof.Implements`](../aeneas/Compose/FilesProof.lean):
+   `rustc`, LLVM, Charon/Aeneas + its 5 stdlib external models, Linux/hardware,
+   and Pingora/TLS/OIDC transport outside `Spec.Dispatch.decidePath`
+   (see the full audit table in [`ARCHITECTURE.md`](../ARCHITECTURE.md#verified-components-vs-irreducible-trusted-computing-base-tcb-audit)).
 
 The universal claim is conditional on these obligations. No property of
 a particular production site can discharge them for all configurations.

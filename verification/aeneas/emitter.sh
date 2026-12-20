@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Use the tool versions in README.md. Only the standard Aeneas backend
-# and production Rust from gate-codegen and src/policy.rs enter extraction.
+# and production Rust from gate-codegen, src/policy.rs, and src/routing/{path,bounds}.rs enter extraction.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 backend=${AENEAS_LEAN:?Set AENEAS_LEAN to the built Aeneas backends/lean directory}
@@ -19,6 +19,7 @@ cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson,interpolate,regex_ir}.rs .
+cp "$root/src/routing/"{path,bounds}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -52,6 +53,8 @@ extract live propagate seek index check_live
 extract interval restrict route_end dense
 extract interpolate parse
 extract regex_ir compile_program is_always_start_anchored
+extract path canon_bytes
+extract bounds check_spans check_route_id check_group_slot
 # Supply the real Claims trait to include! for type checking. Only the
 # Snapshot methods, independent of the arms, are used by ReaderProof.
 cp -r "$root/gate-codegen/src/policy" policy
@@ -92,7 +95,7 @@ done
 # Extracted crates and Shared/Writer (needed by Reader/FunsExternal).
 cp "$root/verification/aeneas/Shared/Writer.lean" Shared/Writer.lean
 for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs Shared/Writer \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate RegexIr; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate RegexIr Path Bounds; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Compile proofs strictly layer-by-layer (each file is copied only when reached,
@@ -107,7 +110,8 @@ compile_layer() {
 # Layer 0 · Shared (Writer compiled above)
 compile_layer \
   Shared/PlanProof Shared/PlanGroups Shared/PlanText Shared/TemplateProof Shared/ModuleProof \
-  Shared/WalkVec Shared/SimulationProof Shared/RangeProof Shared/ArrayProof
+  Shared/WalkVec Shared/SimulationProof Shared/RangeProof Shared/ArrayProof \
+  Shared/PathProof Shared/BoundsProof
 # Layer 1 · IAP (policy resolver, emitter, runtime reader)
 compile_layer \
   IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
@@ -154,7 +158,8 @@ compile_layer \
 compile_layer \
   Compose/LinkProof Compose/SelectorText Compose/BodyText Compose/ModuleText \
   Compose/FilesProof Compose/StreamProof Compose/StreamLink Compose/ReaderIds \
-  Compose/ReaderDecision Compose/SessionInput Compose/Producer Compose/MachineRequest
+  Compose/ReaderDecision Compose/SessionInput Compose/Producer Compose/MachineRequest \
+  Compose/DaemonBoundary
 grep -Fq "'GateStudy.PlanProof.borrowed' " audit
 grep -Fq "'GateStudy.PlanProof.emitted' " audit
 grep -Fq "'GateStudy.MachineRequest.same' " audit
@@ -541,6 +546,15 @@ for name in aligned_of_sublist checked_live_at_finish checked_live_before_step \
     checked_live_cursor is_terminal_sound max_count_sound check_partition_layout \
     check_row_sound check_addresses_sound check_groups_choose; do
   grep -Fq "'GateStudy.HostCheckProof.$name' " audit
+done
+for name in canon_bytes_eq canon_bytes_canonical; do
+  grep -Fq "'GateStudy.PathProof.$name' " audit
+done
+for name in check_spans_iff check_spans_valid check_route_id_iff check_group_slot_iff; do
+  grep -Fq "'GateStudy.BoundsProof.$name' " audit
+done
+for name in request_with_extracted_path selector_guards compiled_program; do
+  grep -Fq "'GateStudy.DaemonBoundary.$name' " audit
 done
 grep -Fq "'GateStudy.Contract.Metadata.decode_render' " audit
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then

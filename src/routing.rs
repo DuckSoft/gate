@@ -1,5 +1,6 @@
 // The generated site owns the indexes. Only parsed values such as HTTP
 // headers and IP networks need runtime storage.
+mod bounds;
 mod captures;
 mod path;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use std::net::IpAddr;
 
 use crate::site::SITE;
 include!(concat!(env!("OUT_DIR"), "/selectors.rs"));
+const _: () = assert!(SITE.hosts.len() == SELECTORS.len());
 
 /// Describe how a host's selector was compiled: `native`, or `table` with
 /// the subtrees that continue in a transition table.
@@ -153,6 +155,7 @@ fn validate_headers(r: &Route) -> Result<()> {
 
 pub struct RouteTable {
     pub login_provider: Option<&'static Provider>,
+    route_count: usize,
     selector: Selector,
 }
 
@@ -188,6 +191,7 @@ impl RouteTable {
         );
         Ok(Self {
             login_provider,
+            route_count: host.routes.len(),
             selector,
         })
     }
@@ -196,6 +200,10 @@ impl RouteTable {
         let Some((id, spans)) = (self.selector.run)(path.as_bytes()) else {
             return Ok(None);
         };
+        ensure!(
+            bounds::check_route_id(id.0, self.route_count),
+            "selected route out of range in compiled selector"
+        );
         let plan = self.selector.plans.get(id.0 as usize).copied().flatten();
         Ok(Some((id, Captures::new(path, plan, spans)?)))
     }
@@ -330,6 +338,7 @@ pub(crate) mod fixture {
     };
     include!("fixture.rs");
     include!(concat!(env!("OUT_DIR"), "/fixture_selectors.rs"));
+    const _: () = assert!(SITE.hosts.len() == SELECTORS.len());
 
     pub(super) fn check() -> Result<()> {
         check_site(&SITE, &SELECTORS)

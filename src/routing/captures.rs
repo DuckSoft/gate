@@ -1,6 +1,6 @@
 //! The only tag values that survive selection are the winning spans. They
 //! use absolute byte offsets plus one, reserving zero for nonparticipation.
-use super::{RouteId, Text};
+use super::{bounds, RouteId, Text};
 use anyhow::{ensure, Result};
 
 type Span = (usize, usize);
@@ -58,11 +58,29 @@ impl<'p> Captures<'p> {
     }
 
     pub(super) fn new(path: &'p str, plan: Option<&'static [Piece]>, spans: Spans) -> Result<Self> {
-        for &(a, b) in spans.values() {
-            ensure!(
-                (a, b) == (0, 0) || (a > 0 && a <= b && path.get(a - 1..b - 1).is_some()),
-                "invalid capture span in compiled selector"
-            );
+        let values = spans.values();
+        ensure!(
+            bounds::check_spans(path.len(), values),
+            "invalid capture span in compiled selector"
+        );
+        for &(a, b) in values {
+            if a > 0 {
+                ensure!(
+                    path.is_char_boundary(a - 1) && path.is_char_boundary(b - 1),
+                    "invalid capture span in compiled selector"
+                );
+            }
+        }
+        if let Some(pieces) = plan {
+            let count = values.len();
+            for piece in pieces {
+                if let Piece::Group(slot) = *piece {
+                    ensure!(
+                        bounds::check_group_slot(slot, count),
+                        "capture group out of range in compiled selector"
+                    );
+                }
+            }
         }
         Ok(Self { path, plan, spans })
     }
@@ -123,6 +141,8 @@ mod tests {
         for bad in [(2, 1), (0, 1), (1, 0), (1, 5)] {
             assert!(Captures::new("/pa", None, Spans::new(&[bad])).is_err());
         }
+        // Out-of-range group slot in plan fails closed instead of panicking in `get`.
+        assert!(Captures::new("/pa", Some(plan), Spans::new(&[(2, 4), (0, 0)])).is_err());
         assert_eq!(Captures::literal("/ab").expand("/$$1{path}"), "/$$1/ab");
     }
 }

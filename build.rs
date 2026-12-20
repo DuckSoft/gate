@@ -72,6 +72,15 @@ fn validate_site(site: &model::Site) {
                     std::process::exit(1);
                 }
             }
+            for &net in route.networks {
+                if net.0 >= site.networks.len() {
+                    eprintln!(
+                        "gate: host {:?} route {:?} references out-of-range network {}",
+                        host.name, route.path, net.0
+                    );
+                    std::process::exit(1);
+                }
+            }
         }
     }
     for policy in site.policies {
