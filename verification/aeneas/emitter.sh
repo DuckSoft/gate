@@ -18,7 +18,7 @@ printf '%s\n' 'pub mod input;' 'pub mod resolved;' 'pub mod resolve;' 'pub mod e
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
-cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson}.rs .
+cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson,interpolate}.rs .
 extract() {
   local name=$1 entry
   shift
@@ -50,6 +50,7 @@ extract thompson repeat sequence alternatives
 extract cells pack unpack verify
 extract live propagate seek index
 extract interval restrict route_end dense
+extract interpolate parse
 # Supply the real Claims trait to include! for type checking. Only the
 # Snapshot methods, independent of the arms, are used by ReaderProof.
 cp -r "$root/gate-codegen/src/policy" policy
@@ -83,14 +84,14 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Batch TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
-    Contract/Literal Contract/Parse Contract/SiteText Contract/Framework; do
+    Contract/Literal Contract/Parse Contract/SiteText Contract/Template Contract/Framework; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Extracted crates and Shared/Writer (needed by Reader/FunsExternal).
 cp "$root/verification/aeneas/Shared/Writer.lean" Shared/Writer.lean
 for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs Shared/Writer \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Compile proofs strictly layer-by-layer (each file is copied only when reached,
@@ -104,7 +105,7 @@ compile_layer() {
 }
 # Layer 0 · Shared (Writer compiled above)
 compile_layer \
-  Shared/PlanProof Shared/PlanGroups Shared/PlanText Shared/ModuleProof \
+  Shared/PlanProof Shared/PlanGroups Shared/PlanText Shared/TemplateProof Shared/ModuleProof \
   Shared/WalkVec Shared/SimulationProof Shared/RangeProof Shared/ArrayProof
 # Layer 1 · IAP (policy resolver, emitter, runtime reader)
 compile_layer \
@@ -162,6 +163,9 @@ for name in PlanGroups.test PlanGroups.active PlanGroups.empty LiveSetProof.Plai
 done
 grep -Fq "'GateStudy.PlanText.roundtrip' " audit
 grep -Fq "'GateStudy.PlanText.closed' " audit
+for name in parse_correct parse_groups_nodup parse_groups_lt parse_groups_dedup; do
+  grep -Fq "'GateStudy.TemplateProof.$name' " audit
+done
 for name in literal_correct find_client_correct find_claim_correct resolve_expr_correct emit_expr_correct \
     resolve_all_correct emit_module_correct module_correct policy_module \
     accepted_source accepted_bytes accepted_calls named_claims iap_correct request; do
@@ -176,6 +180,8 @@ grep -Fq "'GateStudy.WalkLink.simulate' " audit
 grep -Fq "'GateStudy.WalkBytes.lookup' " audit
 grep -Fq "'GateStudy.WalkProgram.Tracker.local_step' " audit
 grep -Fq "'GateStudy.GroupSlots.parse' " audit
+grep -Fq "'GateStudy.GroupSlots.scan_eq_dedup' " audit
+grep -Fq "'GateStudy.GroupSlots.from_parse' " audit
 grep -Fq "'GateStudy.GroupSlots.Build.exactIndex' " audit
 grep -Fq "'GateStudy.GroupSlots.Build.bound' " audit
 grep -Fq "'GateStudy.WalkMap.decode_run' " audit

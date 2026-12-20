@@ -1,44 +1,36 @@
 use super::{Error, Kind, Result, Rule};
+use crate::interpolate::{self, RawPiece};
 use crate::plans::{Piece, Template};
 use regex::Regex;
-use regex_automata::util::interpolate;
-use std::collections::HashMap;
-
-fn flush(plan: &mut Template, literal: &mut String) {
-    if !literal.is_empty() {
-        plan.pieces.push(Piece::Text(std::mem::take(literal)));
-    }
-}
 
 fn parse(re: &Regex, replacement: &str) -> Template {
-    let names: HashMap<_, _> = re
-        .capture_names()
-        .enumerate()
-        .filter_map(|(i, name)| Some((name?, i)))
-        .collect();
-    let mut slots = HashMap::new();
-    let mut plan = Template::default();
-    let mut text = String::new();
-    // Let the same parser used by Captures::expand handle greediness,
-    // malformed references, missing names, and dollar escaping.
-    interpolate::string(
-        replacement,
-        |index, literal| {
-            if index >= re.captures_len() {
-                return;
+    let mut name_bytes = Vec::new();
+    let mut name_spans = Vec::with_capacity(re.captures_len());
+    for name in re.capture_names() {
+        match name {
+            Some(s) => {
+                let start = name_bytes.len();
+                name_bytes.extend_from_slice(s.as_bytes());
+                name_spans.push(Some((start, name_bytes.len())));
             }
-            flush(&mut plan, literal);
-            let slot = *slots.entry(index).or_insert_with(|| {
-                plan.groups.push(index);
-                plan.groups.len() - 1
-            });
-            plan.pieces.push(Piece::Group(slot));
-        },
-        |name| names.get(name).copied(),
-        &mut text,
-    );
-    flush(&mut plan, &mut text);
-    plan
+            None => name_spans.push(None),
+        }
+    }
+    let raw = interpolate::parse(&name_bytes, &name_spans, replacement.as_bytes());
+    let pieces = raw
+        .pieces
+        .into_iter()
+        .map(|p| match p {
+            RawPiece::Text(bytes) => {
+                Piece::Text(String::from_utf8(bytes).expect("ASCII-delimited UTF-8 segment"))
+            }
+            RawPiece::Group(slot) => Piece::Group(slot),
+        })
+        .collect();
+    Template {
+        pieces,
+        groups: raw.groups,
+    }
 }
 
 pub(super) fn compile(rules: &[Rule<'_>]) -> Result<Vec<Option<Template>>> {
@@ -96,7 +88,19 @@ mod tests {
             "${x.y}",
             "é$$$2$3",
             "${+1}",
+            "$+1",
             "${0}$$$1",
+            "${}",
+            "${foo$1}",
+            "${missing$1",
+            "$99999999999999999999999999",
+            "${+99999999999999999999999999}",
+            "${+}",
+            "${-1}",
+            "${01}",
+            "$01",
+            "${id}$id${1}$1",
+            "prefix/$id/mid/$$/tail",
         ] {
             let plan = parse(&re, replacement);
             for input in ["", "a", "bb", "ab$1", "a{path}"] {
@@ -116,5 +120,10 @@ mod tests {
         }
         assert_eq!(parse(&re, "$id/$1").groups, [1]);
         assert!(parse(&re, "$$1").groups.is_empty());
+        // Verify O(1) stack usage on large templates.
+        let large = format!("{}$1", "a".repeat(128 * 1024));
+        let large_plan = parse(&re, &large);
+        assert_eq!(large_plan.groups, [1]);
+        assert_eq!(large_plan.pieces.len(), 2);
     }
 }

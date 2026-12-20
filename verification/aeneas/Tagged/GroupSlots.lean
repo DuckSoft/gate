@@ -1,4 +1,5 @@
 import TDFA.Selection
+import Shared.TemplateProof
 import Aeneas
 
 open Aeneas Aeneas.Std GateStudy.TDFA.Ordered
@@ -140,7 +141,36 @@ theorem Build.bound (b : Build slots) (slot : Nat) (j : Usize)
   have read := (b.read slot j.val).mp (by rw [hit]; rfl)
   simpa using (List.getElem?_eq_some_iff.mp read).choose
 
+theorem scan_eq_dedup (count : Nat) (acc rs : List Nat) (hlt : ∀ g ∈ rs, g < count) :
+    (scan count acc rs).1 = Contract.Template.dedup acc rs := by
+  induction rs generalizing acc with
+  | nil => rfl
+  | cons g more ih =>
+    have hg : g < count := hlt g List.mem_cons_self
+    have hmore : ∀ x ∈ more, x < count := fun x hx => hlt x (List.mem_cons_of_mem g hx)
+    simp only [scan, hg, ↓reduceIte, Contract.Template.dedup]
+    exact ih _ hmore
+
+/-- Connects the Aeneas-extracted `interpolate::parse` group vector directly
+    to `GroupSlots.scan`, discharging the interpolation boundary. -/
+theorem from_parse (name_bytes : Slice Std.U8)
+    (name_spans : Slice (Option (Std.Usize × Std.Usize)))
+    (bytes : Slice Std.U8)
+    (hvalid : TemplateProof.SpansValid name_bytes name_spans)
+    (out : interpolate.RawTemplate)
+    (hcall : interpolate.parse name_bytes name_spans bytes = .ok out) :
+    out.groups.val.map UScalar.val =
+      (scan name_spans.val.length []
+        (Contract.Template.refs (TemplateProof.decodeNames name_bytes name_spans)
+          (TemplateProof.sliceBytes bytes))).1 := by
+  rw [TemplateProof.parse_groups_dedup name_bytes name_spans bytes hvalid out hcall]
+  symm
+  refine scan_eq_dedup _ _ _ fun g hg => ?_
+  simpa [TemplateProof.decodeNames] using Contract.Template.refs_lt _ _ g hg
+
 #print axioms GateStudy.GroupSlots.parse
+#print axioms GateStudy.GroupSlots.scan_eq_dedup
+#print axioms GateStudy.GroupSlots.from_parse
 #print axioms GateStudy.GroupSlots.Build.exactIndex
 #print axioms GateStudy.GroupSlots.Build.bound
 end GateStudy.GroupSlots

@@ -3,12 +3,12 @@
 Start at [Producer.universal](Compose/Producer.lean) for the full statement,
 [the architecture & swarm handoff](../ARCHITECTURE.md) for the layer map, and
 [the contract](../Contract/README.md#remaining-proof-work) for its open
-premises. The 152 proof modules are organized into a strict 7-layer acyclic
+premises. The 153 proof modules are organized into a strict 7-layer acyclic
 directory DAG enforced at compile time by [`emitter.sh`](emitter.sh):
 
 | Layer | Directory | Modules | Responsibility |
 | --- | --- | ---: | --- |
-| 0 | `Shared/` | 9 | Common Aeneas helpers (`Writer`, `WalkVec`, `SimulationProof`, `Plan*`, `ModuleProof`, `ArrayProof`, `RangeProof`) |
+| 0 | `Shared/` | 10 | Common Aeneas helpers (`Writer`, `TemplateProof`, `WalkVec`, `SimulationProof`, `Plan*`, `ModuleProof`, `ArrayProof`, `RangeProof`) |
 | 1 | `IAP/` | 9 | Policy single-pass resolver (`resolve::all`), typed emitter (`emitter::module`), and runtime `Snapshot` reader |
 | 2 | `Frontend/` | 41 | Regex/Thompson NFA, closure, priority, pruning, subset DFA, host recognition, plain/liveness boundary |
 | 3 | `Tagged/` | 35 | Shared `GraphModel`, tagged walk, interval/reuse allocation, move lowering, whole-graph projection & quotient validators (`ReductionProof`), packed & native dispatch tables |
@@ -522,12 +522,13 @@ It derives the pending rows and fallback from the old bank, using
 goes below the pending threads and starts with all endpoints unset.
 An existing fallback suppresses the start.
 
-[GroupSlots](Tagged/GroupSlots.lean) starts after interpolation has resolved
-names and numbers to group IDs. It models the first-use list, proves that
-each retained reference reads its original group and derives the two
-endpoint indices from the paired insertions in the slot map. The Rust
-interpolator, metadata normalization and correspondence of the actual
-map insertions to that model remain at the boundary.
+[GroupSlots](Tagged/GroupSlots.lean) models the first-use group list, proves that
+each retained reference reads its original group, derives the two endpoint indices
+from the paired insertions in the slot map, and (`GroupSlots.from_parse`) connects
+directly to the Aeneas-extracted [`interpolate::parse`](../../gate-codegen/src/interpolate.rs)
+verified in [TemplateProof](Shared/TemplateProof.lean) against
+[Contract.Template](../Contract/Template.lean). Metadata normalization and
+correspondence of the actual map insertions remain at the boundary.
 
 [WalkProgram](Tagged/WalkProgram.lean) uses one instruction graph and one
 slot index for every byte and EOF of a lane. It proves the local actions

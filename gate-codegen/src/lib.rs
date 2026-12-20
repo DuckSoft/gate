@@ -3,6 +3,7 @@
 mod automaton;
 mod closure;
 mod emit;
+mod interpolate;
 mod plan;
 mod plans;
 pub mod policy;
