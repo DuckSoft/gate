@@ -1,6 +1,6 @@
-:::caution[Experimental feature]
-Both native OIDC and HTTP/3 are **experimental**. Test allowed, denied, and
-unauthenticated API requests against your identity provider before deploying.
+:::caution[Experimental HTTP/3]
+This guide enables `http3 = true` on the HTTPS listener; HTTP/3 support is
+experimental and opt-in.
 :::
 
 This guide extends [Protect a dashboard with OIDC](/gate/guides/dashboard/) to

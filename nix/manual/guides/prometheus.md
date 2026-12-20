@@ -1,6 +1,7 @@
-Start with [your first local site](/gate/guides/first-site/). We will
-serve the application on port 8080, let Prometheus scrape Gate on port
-9191 and query Prometheus on port 9090. All three stay on loopback.
+Starting from [your first local site](/gate/guides/first-site/), this guide
+keeps your application on port `8080`, exposes Gate's Prometheus endpoint on
+port `9191`, and scrapes it from a local Prometheus instance on port `9090`—all
+bound to loopback.
 
 ## Add a scrape target
 

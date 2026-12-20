@@ -45,5 +45,17 @@ route after a denial.
 Keep private material in runtime files. The generated source can contain
 their paths. Persistent OIDC session data lives in Gate’s redb database.
 
+## Formal verification
+
+Because Gate compiles routes and access policies into host-specific Rust at
+build time, its core decision logic is verified directly in **Lean 4** using
+**Aeneas**: the TDFA routing compiler (with compile-time translation validation
+for host builders), the algebraic OIDC policy compiler and claim reader, and
+the daemon's path canonicalizer and runtime bounds guards. You can also run
+offline per-site checks (`gateWithTdfaCheck` and `gateWithPolicyCheck`) against
+your own NixOS configuration. See
+[Formal verification](/gate/internals/verification/) for what is proved and
+where the trust boundary lies.
+
 For implementation details, see the [design notes](https://github.com/peigongdsd/gate/blob/main/DESIGN.md)
 and [routing specification](https://github.com/peigongdsd/gate/blob/main/docs/tdfa-spec.md).

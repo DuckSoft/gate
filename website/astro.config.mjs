@@ -14,6 +14,7 @@ export default defineConfig({
   },
   integrations: [starlight({
     title: 'Gate',
+    logo: { light: './src/assets/gate-light.svg', dark: './src/assets/gate-dark.svg' },
     expressiveCode: { defaultProps: { wrap: true } },
     customCss: ['katex/dist/katex.min.css', './src/theme.css'],
     social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/peigongdsd/gate' }],

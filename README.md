@@ -1,73 +1,136 @@
-# Gate
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <img src="docs/assets/banner-light.svg" alt="Gate" width="100%">
+  </picture>
+</h1>
 
-[![Gate CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpeigongdsd%2Fgate%2Fci-badge%2Fstatus.json)](https://github.com/peigongdsd/gate/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-peigongdsd.github.io%2Fgate-18867c)](https://peigongdsd.github.io/gate/)
-[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
-[![Built on Pingora](https://img.shields.io/badge/built%20on-Pingora-orange.svg)](https://github.com/cloudflare/pingora)
-[![NixOS module](https://img.shields.io/badge/NixOS-module-5277C3.svg?logo=nixos&logoColor=white)](nix/module.nix)
+<p align="center">
+  <strong>Your reverse proxy, compiled by Nix.</strong><br>
+  <em>A love letter by NixOS users, for NixOS users.</em>
+</p>
 
-Gate compiles your NixOS configuration into a host-specific reverse proxy built
-on [Cloudflare’s Pingora](https://github.com/cloudflare/pingora). With native
-OpenID Connect and per-route access policies, Gate also works as an
-**[identity-aware proxy (IAP)](https://peigongdsd.github.io/gate/concepts/iap/authentication-and-authorization/)**
-for applications without their own sign-in.
+<p align="center">
+  <a href="https://peigongdsd.github.io/gate/guides/first-site/"><strong>Get started</strong></a> ·
+  <a href="https://peigongdsd.github.io/gate/">Documentation</a> ·
+  <a href="https://peigongdsd.github.io/gate/configuration/">Configuration</a> ·
+  <a href="https://peigongdsd.github.io/gate/internals/verification/">Formal verification</a>
+</p>
 
-**[Documentation](https://peigongdsd.github.io/gate/) · [Guides](https://peigongdsd.github.io/gate/guides/first-site/) · [Configuration](https://peigongdsd.github.io/gate/configuration/) · [Internals](https://peigongdsd.github.io/gate/internals/architecture/)**
+<p align="center">
+  <a href="https://github.com/peigongdsd/gate/actions/workflows/ci.yml"><img alt="Gate CI" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpeigongdsd%2Fgate%2Fci-badge%2Fstatus.json" /></a>
+  <a href="https://peigongdsd.github.io/gate/"><img alt="Docs" src="https://img.shields.io/badge/docs-manual-a4381c" /></a>
+  <a href="https://peigongdsd.github.io/gate/internals/verification/"><img alt="Lean 4 + Aeneas proofs" src="https://img.shields.io/badge/proofs-Lean%204%20%2B%20Aeneas-f4b497" /></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-eadac0.svg" /></a>
+</p>
 
-> [!WARNING]
-> **Native OIDC (IAP) and HTTP/3 are experimental.** Options and authorization
-> behavior may change between releases. Test both allowed and denied requests
-> with your identity provider before deploying or upgrading.
+Gate is an **identity-aware reverse proxy for NixOS** built on
+[Cloudflare’s Pingora](https://github.com/cloudflare/pingora). It compiles
+your routes, rewrite captures and OIDC access policies into a host-specific
+Rust executable. We use **Lean 4 and Aeneas** to [verify the routing and
+authorization core](#formally-verified-core).
+
+## Why Gate?
+
+On NixOS, your service modules already declare their ports, your network
+config knows which interfaces take traffic, and shared policies already say
+who gets in. Once Nix merges those modules, it knows the exact proxy this
+machine needs.
+
+**Why stop at generating a config file?**
+
+Gate turns those declarations straight into native code. After compilation,
+you get **native performance with guaranteed correctness**. Routes lower into
+a single-pass automaton, OIDC policies into short-circuiting Rust dispatch,
+and Prometheus metrics into pre-allocated slots—with zero runtime config
+parsing or regex backtracking, and a Lean 4 + Aeneas verified core checking
+the decision logic before the binary ever ships.
 
 ## At a glance
 
-If you have used `services.nginx` or `services.caddy` on NixOS, `services.gate`
-will feel familiar—except Nix validates every reference and compiles your routes
-directly into the binary:
+Here is a single virtual host with three tiers of access: signed-in users
+reach the dashboard, only operators can open `/admin`, and monitoring probes
+hit `/healthz` directly without signing in.
 
 ```nix
-services.gate = {
-  enable = true;
-  listeners.https = { addresses = [ "0.0.0.0" "::" ]; port = 443; protocol = "https"; openFirewall = true; };
-  upstreams.dashboard.endpoints = [ { address = "127.0.0.1"; port = 3000; } ];
-  virtualHosts."app.example.net" = {
-    publicOrigin = "https://app.example.net";
-    listeners = [ "https" ];
-    tls.useACMEHost = "app.example.net";
-    access = "public";
-    locations."/" = { proxyTo = "dashboard"; websocket = true; };
-    locations."/healthz" = { match = "exact"; returnStatus = 204; };
+services.gate.virtualHosts."app.example.net" = {
+  publicOrigin = "https://app.example.net";
+  listeners = [ "http" "https" ];
+  forceSSL = true;
+  tls.useACMEHost = "app.example.net";
+  access = "login";
+
+  locations = {
+    "/" = {
+      proxyTo = "dashboard";
+      websocket = true;
+    };
+
+    "/admin" = {
+      proxyTo = "dashboard";
+      access = "operators";
+    };
+
+    "/healthz" = {
+      match = "exact";
+      access = "public";
+      returnStatus = 204;
+    };
   };
 };
 ```
 
-## Why Gate?
+An operator here means an employee in either `operators` or `admins`:
 
-On NixOS, the module running a service already knows its port, and a shared
-module can supply listeners and sign-in policies across apps. Once Nix merges
-those declarations, it knows the exact proxy this machine needs—so Gate compiles
-them into a Rust executable that rolls back atomically with your NixOS
-generation.
+```nix
+services.gate.accessPolicies.operators.oidc = {
+  provider = "company";
+  allow.all = [
+    "employees"
+    { any = [ "operators" "admins" ]; }
+  ];
+};
+```
 
-- **Single-pass compiled routing.** Literal paths, segment prefixes, exclusions,
-  and regex captures compile at build time into a tagged deterministic finite
-  automaton (TDFA). No runtime regex backtracking or config parsing.
-- **Modern networking & boundaries.** Serves HTTP/1.1, HTTP/2, WebSockets, and
-  experimental HTTP/3. Bind listeners strictly to Tailscale, Nebula, Yggdrasil,
-  or any Linux interface via `SO_BINDTODEVICE`.
-- **Zero-restart TLS.** Terminates TLS with `rustls` (`aws-lc-rs`) using NixOS
-  ACME (HTTP-01 or DNS-01), `tailscale cert`, or manual PEM files. Gate reloads
-  renewed certificates without dropping connections.
-- **Static files.** Point [`file.root`](https://peigongdsd.github.io/gate/reference/virtual-hosts/actions/#serving-files)
-  at a Nix-built site. Gate prepares Brotli and gzip variants and their ETags
-  at build time.
-- **Prometheus metrics.** Add [a metrics location](https://peigongdsd.github.io/gate/reference/virtual-hosts/locations/#prometheus-metrics)
-  to a loopback or protected host. Choose which sites and measurements to expose.
-- **Built-in access control.** Native OIDC with typed claims, local `redb`
-  sessions, and shared callbacks; `forwardAuth` delegation (e.g. OAuth2 Proxy);
-  and Nginx-compatible signed download links.
+Gate handles the OIDC sign-in flow and evaluates policies locally against
+typed session claims—the dashboard itself never needs to know OIDC exists.
+
+These excerpts assume shared listeners, an ACME certificate, an upstream,
+and an identity provider. See the [complete dashboard configuration](example-proxy.nix)
+or [try Gate on localhost](https://peigongdsd.github.io/gate/guides/first-site/)
+without an identity provider.
+
+## What you can build
+
+- **Private & public surfaces on the same box.** [Bind listeners](https://peigongdsd.github.io/gate/concepts/transports/)
+  directly to Tailscale, Nebula, Yggdrasil, or any Linux interface with
+  `SO_BINDTODEVICE`, serving internal and public sites side-by-side on the
+  same port.
+- **Shared identity-aware access across apps.** Reuse [OIDC policies](https://peigongdsd.github.io/gate/concepts/iap/authentication-and-authorization/)
+  with typed claims, local `redb` sessions, and shared callbacks—or delegate
+  to an existing auth service with `forwardAuth`.
+- **Static sites & private downloads.** Serve Nix-store assets precompressed
+  with Brotli and gzip, expose runtime directories contained by
+  `openat2(RESOLVE_BENEATH)`, and gate downloads with Nginx-compatible signed
+  links.
+- **Zero-restart HTTPS & bounded metrics.** Proxy HTTP and WebSockets
+  (including systemd socket-activated backends), reload [ACME or Tailscale certificates](https://peigongdsd.github.io/gate/concepts/tls/)
+  live without dropping connections, and scrape compile-time Prometheus
+  metrics with zero label lookup on the hot path.
+
+Gate serves HTTP/1.1, HTTP/2, and WebSockets over HTTP/1.1. HTTP/3 is opt-in
+and experimental.
 
 ## How it works
+
+At build time, Gate compiles each host’s routes into a deterministic finite
+automaton—no runtime regex engine and no backtracking. When a rewrite needs
+captures from the URL, a **tagged DFA (TDFA)** records the byte offsets in
+the same single pass over the canonical path.
+
+The policy compiler lowers algebraic OIDC rules into short-circuiting Rust
+dispatch functions, so a failing outer check (like missing `employees`
+above) skips the remaining claim reads completely.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
@@ -75,20 +138,42 @@ generation.
   <img alt="Gate compilation and runtime architecture" src="docs/assets/architecture-light.svg">
 </picture>
 
-See [Architecture](https://peigongdsd.github.io/gate/overview/architecture/) and
-[Internals](https://peigongdsd.github.io/gate/internals/architecture/) for the
-full compilation pipeline, concurrency model, and formal TDFA specification.
+[Explore the architecture](https://peigongdsd.github.io/gate/internals/architecture/) ·
+[Read the routing specification](https://peigongdsd.github.io/gate/internals/routing-compiler/tdfa-specification/) ·
+[Performance characteristics](https://peigongdsd.github.io/gate/internals/performance/)
+
+## Formally verified core
+
+Reverse-proxy bugs love the exact places where routing, path normalization,
+regex captures, and auth policies meet. Gate extracts its production Rust
+directly into **Lean 4** via **Aeneas** (**162 modules, 456 audited
+theorems**, standard axioms only, zero `sorry`) to prove:
+
+- **TDFA routing & captures** — single-pass route selection, capture bounds,
+  and compile-time translation validation for host builders.
+- **Algebraic IAP** — OIDC policy resolution, Rust code emission, and
+  short-circuit runtime claim evaluation (`Snapshot`).
+- **Daemon runtime guards** — RFC path canonicalization (`path::canon_bytes`)
+  and fail-closed slice-bounds checks (`bounds::*`).
+
+You can also [check the generated code for your own NixOS site offline](https://peigongdsd.github.io/gate/internals/verification/#check-a-configured-site)
+(`gateWithTdfaCheck` and `gateWithPolicyCheck`).
+
+For full transparency, the [proof map](verification/ARCHITECTURE.md) documents
+both the trusted computing base (`rustc`, Pingora, `rustls`, `redb`, your IdP)
+and the three remaining [external glue obligations](verification/Contract/README.md#remaining-proof-work)
+(imperative host-stage sequencing, the `regex-syntax` AST frontend, and Nix
+module evaluation).
 
 ## Documentation
 
-| Section | What it covers |
-| --- | --- |
-| [Guides](https://peigongdsd.github.io/gate/guides/first-site/) | Local files, socket activation, Prometheus, HTTPS, Tailscale, OIDC and `forwardAuth` |
-| [Configuration](https://peigongdsd.github.io/gate/configuration/) | Complete NixOS option reference with Nix-evaluated examples |
-| [Concepts](https://peigongdsd.github.io/gate/concepts/request-lifecycle/) | Request lifecycle, routing precedence, transports, TLS, IAP, and signed links |
-| [Operations](https://peigongdsd.github.io/gate/operations/deployment/) | Deployment, CLI, logging, timeouts, certificate renewal, secrets, and troubleshooting |
-| [Internals](https://peigongdsd.github.io/gate/internals/architecture/) | Pingora integration, Nix-to-Rust compilation, TDFA spec, HTTP/3, and `redb` storage |
-| [Contributing](https://peigongdsd.github.io/gate/contributing/development-environment/) | Dev shell, Cargo & KVM VM tests, benchmarks, and release process |
+- [Get started](https://peigongdsd.github.io/gate/guides/first-site/)
+- [Configuration reference](https://peigongdsd.github.io/gate/configuration/)
+- [Request lifecycle](https://peigongdsd.github.io/gate/concepts/request-lifecycle/)
+- [Identity-aware access](https://peigongdsd.github.io/gate/concepts/iap/authentication-and-authorization/)
+- [Deployment and operations](https://peigongdsd.github.io/gate/operations/deployment/)
+- [Formal verification](https://peigongdsd.github.io/gate/internals/verification/)
+- [Contributing and testing](https://peigongdsd.github.io/gate/contributing/development-environment/)
 
 ## License
 

@@ -18,11 +18,12 @@ review changes to the [option reference](/gate/configuration/) when updating.
 
 ## Identity providers
 
-Native OpenID Connect is **highly experimental**. Check the issuer’s signing
-algorithm, redirect URI, requested scopes and actual claim values. Providers
-can use different names and types for groups. See [Claims](/gate/reference/oidc/providers/claims/).
-An existing HTTP authentication service can stay in charge of sessions through
-[forward authentication](/gate/reference/access-policies/forward-auth/).
+Gate’s native OpenID Connect support implements standard OIDC Core 1.0 and
+OAuth 2.0. Check your issuer’s signing algorithm, redirect URI, requested
+scopes, and actual claim values, as providers vary in how they name and type
+group claims (see [Claims](/gate/reference/oidc/providers/claims/)). If you
+already run an HTTP authentication service, it can stay in charge of sessions
+through [forward authentication](/gate/reference/access-policies/forward-auth/).
 
 ## Moving a site
 

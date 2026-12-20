@@ -79,10 +79,25 @@ Gate logs a one-time warning and runtime file opens fail.
   single configured JWS algorithm (`RS256` or `ES256`), PKCE S256, browser
   cookie binding (`__Host-gate-browser`), and `sub` matching on UserInfo.
 
+## Formal verification guarantees
+
+Gate's decision core—RFC path canonicalization (`path::canon_bytes`), TDFA
+route selection and capture bounds, algebraic OIDC policy resolution/emission
+and short-circuit claim evaluation (`Snapshot`), and runtime slice-bounds
+guards (`bounds::*`)—is extracted from production Rust via Aeneas and verified
+in Lean 4. This rules out path-normalization desyncs, routing precedence
+inversions, capture out-of-bounds reads, and OIDC policy slot mix-ups by
+construction.
+
+Formal proofs do **not** replace operational hardening: `rustc`, Pingora,
+`rustls`, `redb`, your OIDC identity provider, and host/network isolation
+remain inside the Trusted Computing Base. See
+[Formal verification](/gate/internals/verification/) for the full scope, the
+remaining external glue premises, and opt-in per-site checks
+(`gateWithTdfaCheck` and `gateWithPolicyCheck`).
+
 ## Known limitations and caveats
 
-- **Experimental IAP:** native OIDC is still under design. Always verify both
-  allow and deny paths after upgrades.
 - **Local-only logout:** Gate does not perform OIDC RP-Initiated Logout or
   back-channel revocation. Revoking a user at the IdP takes effect in Gate only
   on the next session renewal or expiry.

@@ -72,7 +72,7 @@ claim schema. The subject comes directly from the verified session.
 
 The generated code dispatches on both policy and provider. An unexpected
 pair denies access, even for login-only policies. See
-[Verifying routing and access policies](/gate/internals/verification/)
+[Formal verification](/gate/internals/verification/)
 to check the generated code for your own site.
 
 ## Monotonicity and missing claims

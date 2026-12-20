@@ -1,4 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#07695e"/>
-  <path d="M7 25V14a9 9 0 0 1 18 0v11M13 25V14a3 3 0 0 1 6 0v11" stroke="#e8fff8" stroke-width="3" fill="none"/>
+  <style>
+    .paper { fill: #f8f3e9 }
+    .ink { fill: #292520 }
+    .route { color: #be4726 }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #24211e }
+      .ink { fill: #fbf1df }
+      .route { color: #ff8257 }
+    }
+  </style>
+  <rect class="paper" width="32" height="32" rx="6"/>
+  <path class="ink" d="M2 5Q16 9 30 5L28 9Q16 11 4 9ZM9 9H12L10 27H6ZM20 9H23L26 27H22ZM5 13H27V16H5Z"/>
+  <g class="route">
+    <path d="M14 27V23Q14 20 17 20H28" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="28" cy="20" r="2" fill="currentColor"/>
+  </g>
 </svg>

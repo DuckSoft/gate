@@ -56,23 +56,25 @@ built on Cloudflare Pingora `0.9.1`.
   (`assets/default.nix`, `assets/prepare.py`),
   Tailscale cert units (`tailscale-certs.nix`), Crane packaging
   (`package.nix`), and documentation generators (`options.nix`, `manual.nix`).
-- **`gate-codegen/`** holds the route compiler, the TDFA compiler and
-  verifier under `tagged/`, and the native OIDC compiler under `policy/`.
-- **`build.rs`** invokes both compilers for the configured site and the test
-  fixture. The site produces `selectors.rs` and `policies.rs`.
-- **`verification/`** contains the [Lean specification and policy
-  checks](/gate/internals/verification/).
+- **`gate-codegen/`**: the build-only route and policy compiler—unified regex
+  IR (`regex_ir.rs`, `hir.rs`) and `$`-template parser (`interpolate.rs`),
+  plain DFA and TDFA compilers with compile-time slice validators (`tagged/`),
+  and the single-pass native OIDC policy compiler (`policy/`).
+- **`build.rs`**: validates site index tables and invokes both compilers for the
+  configured site and test fixture, emitting `selectors.rs` and `policies.rs`.
+- **`verification/`**: the [Lean 4 specification, TDFA theory, compiler
+  contracts, and 7-layer Aeneas proof suite](/gate/internals/verification/).
 - **`src/`**:
-  - `policy.rs` connects generated predicates to session data. `metrics.rs`
-    and `metrics/` record and serve the configured Prometheus views.
+  - `policy.rs` connects generated predicates to session data; `metrics.rs`
+    and `metrics/` record and serve configured Prometheus views.
   - `main.rs`, `model.rs`, `site.rs`, `fixture.rs`: CLI entry, static site
     types, generated site data, and test fixture.
   - `ingress.rs`, `device.rs`, `plain.rs`, `ready.rs`, `tls.rs`: listeners,
     device supervision, TLS, control socket, and readiness.
   - `quic.rs`, `quic/session.rs`, `quic/transport.rs`: HTTP/3 frontend.
   - `proxy.rs`, `proxy/request.rs`, `routes.rs`, `routing.rs`,
-    `routing/path.rs`, `routing/captures.rs`: `ProxyHttp` implementation,
-    static files, signed links, forward auth, and routing runtime.
+    `routing/{path,bounds,captures}.rs`: `ProxyHttp` implementation, static
+    files, signed links, forward auth, path canonicalization, and routing runtime.
   - `auth.rs`, `auth/{claims,exchange,grant,refresh,session,store}.rs`: native
     OIDC client, claim extraction, encrypted refresh grants, and `redb` store.
 

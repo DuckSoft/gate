@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 100" width="104" height="100" role="img" aria-label="Gate">
+<g fill="#25211f">
+  <path d="M2 13Q50 26 98 13L93 27Q50 33 7 27Z"/>
+  <path d="M22 25H33L26 87H11ZM67 25H78L89 87H74ZM11 39H89V48H11Z"/>
+</g>
+<path d="M43 87V71Q43 60 54 60H95" fill="none" stroke="#25211f" stroke-width="5"/>
+<circle cx="95" cy="60" r="5.5" fill="#25211f"/>
+</svg>

@@ -1,9 +1,10 @@
-A browser visits `/docs/` and follows a link to `notes.txt`. Both files
-ship in the same NixOS generation as Gate. No backend process needs to run.
+This guide serves static files directly from the Nix store—no backend process
+needed. When a browser visits `/docs/` and follows a link to `notes.txt`, both
+files ship atomically inside the same NixOS generation as Gate.
 
-Start with [your first local site](/gate/guides/first-site/). Save this
-module as `docs.nix` and import it alongside `proxy.nix`. It adds a path
-to the existing `localhost` host and leaves `/` and `/healthz` alone.
+Start from [your first local site](/gate/guides/first-site/), save this module
+as `docs.nix`, and import it alongside `proxy.nix`. It adds `/docs` to the
+existing `localhost` host while leaving `/` and `/healthz` unchanged.
 
 <!-- gate:main -->
 
