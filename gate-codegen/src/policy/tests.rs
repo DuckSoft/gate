@@ -266,3 +266,71 @@ fn exhaustive_short_circuit_traces() {
     }
     assert_eq!(comparisons, 42504);
 }
+
+#[test]
+fn single_pass_resolve_returns_typed_ids_and_slots() {
+    let other = Client {
+        name: "second",
+        fields: const { &[FIELDS[1], FIELDS[0]] },
+        ..CLIENT
+    };
+    let second = NativeV1 {
+        id: 2,
+        provider: "second",
+        name: "two",
+        ..INPUT
+    };
+    let resolved = resolve(
+        &[CLIENT, other],
+        &[
+            POLICY,
+            Binding {
+                name: "forward",
+                provider: None,
+            },
+            Binding {
+                name: "two",
+                provider: Some(1),
+            },
+        ],
+        &[INPUT, second],
+    )
+    .unwrap();
+    assert_eq!(resolved.len(), 2);
+    assert_eq!(resolved[0].id, PolicyId(0));
+    assert_eq!(resolved[0].provider, ProviderId(0));
+    assert_eq!(resolved[1].id, PolicyId(2));
+    assert_eq!(resolved[1].provider, ProviderId(1));
+    assert_eq!(
+        resolved[0].condition,
+        ResolvedCondition::Require(ResolvedExpr::Both(
+            Box::new(ResolvedExpr::Either(
+                Box::new(ResolvedExpr::Atom(ResolvedAtom::Member(
+                    ClaimSlot(1),
+                    "ops"
+                ))),
+                Box::new(ResolvedExpr::Atom(ResolvedAtom::Subject("service-account"))),
+            )),
+            Box::new(ResolvedExpr::Atom(ResolvedAtom::Member(
+                ClaimSlot(0),
+                "finance"
+            ))),
+        ))
+    );
+    assert_eq!(
+        resolved[1].condition,
+        ResolvedCondition::Require(ResolvedExpr::Both(
+            Box::new(ResolvedExpr::Either(
+                Box::new(ResolvedExpr::Atom(ResolvedAtom::Member(
+                    ClaimSlot(0),
+                    "ops"
+                ))),
+                Box::new(ResolvedExpr::Atom(ResolvedAtom::Subject("service-account"))),
+            )),
+            Box::new(ResolvedExpr::Atom(ResolvedAtom::Member(
+                ClaimSlot(1),
+                "finance"
+            ))),
+        ))
+    );
+}

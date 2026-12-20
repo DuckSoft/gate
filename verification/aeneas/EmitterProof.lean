@@ -8,16 +8,21 @@ namespace GateStudy.EmitterProof
 
 variable {α Config Program : Type} {d : Input α}
 
-/-- The production emitter on arbitrary typed Rust input. Only source
-    declarations are related. Termination, the complete printed module
-    and its decisions are conclusions. -/
-theorem policy_module (wf : NixValid d) {cs : Slice emitter.Client} {rs : Slice input.NativeV1}
+/-- The single-pass production pipeline (resolve once → emit from resolved IR)
+    on arbitrary typed Rust input. Only source declarations are related;
+    termination, typed IR agreement, exact printed module, and decisions are
+    all conclusions. -/
+theorem policy_module (wf : NixValid d) {cs : Slice resolved.Client} {rs : Slice input.NativeV1}
     (abi : ABI d cs rs) :
-    ∃ text, emitter.module writer "" cs rs = .ok text ∧
+    ∃ vec text,
+      resolve.all writer cs rs = .ok (some vec) ∧
+      vec.val.map decodeArm = generate wf ∧
+      emitter.module writer "" (alloc.vec.Vec.deref vec) = .ok text ∧
       text.toUTF8 = Predicate.file (Predicate.code wf) ∧
       ∀ id client s, Predicate.run id client s (Predicate.code wf) =
         some (Native.run id client s (generate wf)) := by
-  exact ⟨_, module_correct wf abi, (Predicate.generate_total wf).1.symm,
+  obtain ⟨vec, hres, hdec, hemit⟩ := module_correct wf abi
+  exact ⟨vec, _, hres, hdec, hemit, (Predicate.generate_total wf).1.symm,
     fun id client s => Predicate.run_correct id client s (generate wf)⟩
 
 /-- The other outputs and validation can fail independently. They do not
@@ -36,9 +41,12 @@ def build (project : Config → Input α) (env : Environment Config Program) : B
       match Marshal.prepare (project config) with
       | none => .error "input exceeds Rust ABI"
       | some args =>
-        match (emitter.module writer "" args.clients args.inputs).match with
-        | .ok text => .ok ⟨site, selectors, text.toUTF8⟩
-        | _ => .error "native emission failed"
+        match (resolve.all writer args.clients args.inputs).match with
+        | .ok (some vec) =>
+          match (emitter.module writer "" (alloc.vec.Vec.deref vec)).match with
+          | .ok text => .ok ⟨site, selectors, text.toUTF8⟩
+          | _ => .error "native emission failed"
+        | _ => .error "policy resolution failed"
 
 variable {project : Config → Input α} {env : Environment Config Program}
     {config : Config} {files : Files} {program : Program}
@@ -57,8 +65,8 @@ theorem accepted_source (accepted : RustAccepted project (build project env) con
     cases args : Marshal.prepare (project config) with
     | none => simp [build, other, args] at generated
     | some raw =>
-      obtain ⟨text, done, printed, correct⟩ := policy_module accepted.nix raw.data
-      simp [build, other, args, done] at generated
+      obtain ⟨vec, text, hres, _, hemit, printed, correct⟩ := policy_module accepted.nix raw.data
+      simp [build, other, args, hres, hemit] at generated
       subst files
       exact ⟨printed, correct⟩
 
@@ -145,8 +153,12 @@ theorem request (accepted : RustAccepted project (build project env) config file
 end GateStudy.EmitterProof
 
 #print axioms GateStudy.EmitterProof.literal_correct
-#print axioms GateStudy.EmitterProof.index_correct
-#print axioms GateStudy.EmitterProof.expression_correct
+#print axioms GateStudy.EmitterProof.find_client_correct
+#print axioms GateStudy.EmitterProof.find_claim_correct
+#print axioms GateStudy.EmitterProof.resolve_expr_correct
+#print axioms GateStudy.EmitterProof.emit_expr_correct
+#print axioms GateStudy.EmitterProof.resolve_all_correct
+#print axioms GateStudy.EmitterProof.emit_module_correct
 #print axioms GateStudy.EmitterProof.module_correct
 #print axioms GateStudy.EmitterProof.policy_module
 #print axioms GateStudy.EmitterProof.accepted_source

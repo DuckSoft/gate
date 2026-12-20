@@ -125,7 +125,7 @@ private def rows (clients : List Client) (i : Nat) :
     else none
 
 structure Arguments {α : Type} (d : Input α) where
-  clients : Slice emitter.Client
+  clients : Slice resolved.Client
   inputs : Slice input.NativeV1
   data : ABI d clients inputs
 

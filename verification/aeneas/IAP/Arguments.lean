@@ -13,7 +13,7 @@ def safe : Expr → Prop
   | .atom a => valid a
   | .both x y | .either x y => safe x ∧ safe y
 
-variable {r : emitter.Client} {c : Client}
+variable {r : resolved.Client} {c : Client}
 
 private theorem field (rep : ClientData r c) (key : String) (v : Str)
     {q : Expr} (ok : member c key (decode v) = some q) : safe q := by
@@ -79,7 +79,7 @@ theorem tokens {e : Expr} (ok : safe e) (parent : Option Bool) :
 
 variable {α : Type} {d : Input α}
 
-private theorem arms (wf : NixValid d) {cs : Slice emitter.Client}
+private theorem arms (wf : NixValid d) {cs : Slice resolved.Client}
     (clients : List.Forall₂ ClientData cs.val d.clients)
     {i ps rs t} (data : Rows i ps rs) (links : List.Forall₂ (Linked wf) ps t) :
     ∀ arm ∈ Native.arms t i, typed (Predicate.emitCase arm).body := by

@@ -1,30 +1,35 @@
-//! Host-side compiler for Gate's positive OIDC predicates. Validation and
-//! the test tape can reject an input. Native generation reads the original
-//! declarations, never the resolver's intermediate representation.
+//! Host-side compiler for Gate's positive OIDC predicates.
+//! Declarations are validated and resolved once into typed `ResolvedPolicy`
+//! values, which feed both native Rust emission (`generate`) and the
+//! diagnostic short-circuit tape (`compile`).
 mod emitter;
 pub mod input;
+mod resolve;
+pub mod resolved;
 mod tape;
-use input::{Claim, ClaimSource, ClaimType, Condition, Expr, NativeV1};
-use std::collections::BTreeMap;
-pub use tape::{run, validate, Atom, Edge, Test};
 
-pub use emitter::Client;
+use input::{Claim, ClaimSource, ClaimType, Condition, Expr, NativeV1};
+use std::collections::BTreeSet;
+
+pub use resolved::{
+    ClaimSlot, Client, PolicyId, ProviderId, ResolvedAtom, ResolvedCondition, ResolvedExpr,
+    ResolvedPolicy,
+};
+pub use tape::{run, validate, Atom, Edge, Test};
 
 pub struct Binding {
     pub name: &'static str,
     pub provider: Option<usize>,
 }
 
-type Slots = BTreeMap<&'static str, usize>;
-
 fn literal(s: &str) -> bool {
     !s.is_empty() && !s.bytes().any(|b| b.is_ascii_control())
 }
 
-fn slots(client: &Client) -> Result<Slots, String> {
-    let mut slots = Slots::new();
-    for (i, field) in client.fields.iter().enumerate() {
-        if !literal(field.name) || field.name == "sub" || slots.insert(field.name, i).is_some() {
+fn check_client(client: &Client) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for field in client.fields {
+        if !literal(field.name) || field.name == "sub" || !seen.insert(field.name) {
             return Err(format!(
                 "invalid or duplicate claim {:?} on {}",
                 field.name, client.name
@@ -37,94 +42,66 @@ fn slots(client: &Client) -> Result<Slots, String> {
             ));
         }
     }
-    Ok(slots)
+    Ok(())
 }
 
-enum Resolved {
-    Atom(Atom),
-    Branch {
-        all: bool,
-        children: Vec<Resolved>,
-        leaves: usize,
-    },
-}
-
-impl Resolved {
-    fn leaves(&self) -> usize {
-        match self {
-            Self::Atom(_) => 1,
-            Self::Branch { leaves, .. } => *leaves,
-        }
-    }
-}
-
-// The standard-library boundary for the extracted native generator.
-struct Resolver<'a> {
-    slots: &'a Slots,
+fn check_expr(
+    client: &Client,
     group: Option<&'static str>,
-    remaining: usize,
-}
-impl Resolver<'_> {
-    fn resolve(&mut self, expr: &Expr, depth: usize, path: &str) -> Result<Resolved, String> {
-        if depth > 16 || self.remaining == 0 {
-            return Err(format!("{path}: exceeds policy limits"));
+    expr: &Expr,
+    depth: usize,
+    remaining: &mut usize,
+    path: &str,
+) -> Result<(), String> {
+    if depth > 16 || *remaining == 0 {
+        return Err(format!("{path}: exceeds policy limits"));
+    }
+    *remaining -= 1;
+    match expr {
+        Expr::All(xs) | Expr::Any(xs) => {
+            let op = if matches!(expr, Expr::All(_)) {
+                "all"
+            } else {
+                "any"
+            };
+            if xs.is_empty() || xs.len() > *remaining {
+                return Err(format!("{path}.{op}: invalid number of children"));
+            }
+            for (i, child) in xs.iter().enumerate() {
+                check_expr(
+                    client,
+                    group,
+                    child,
+                    depth + 1,
+                    remaining,
+                    &format!("{path}.{op}[{i}]"),
+                )?;
+            }
+            Ok(())
         }
-        self.remaining -= 1;
-        match expr {
-            Expr::All(xs) | Expr::Any(xs) => {
-                let all = matches!(expr, Expr::All(_));
-                let op = if all { "all" } else { "any" };
-                if xs.is_empty() || xs.len() > self.remaining {
-                    return Err(format!("{path}.{op}: invalid number of children"));
-                }
-                let mut children = Vec::with_capacity(xs.len());
-                for (i, child) in xs.iter().enumerate() {
-                    children.push(self.resolve(child, depth + 1, &format!("{path}.{op}[{i}]"))?);
-                }
-                if children.len() == 1 {
-                    return Ok(children.remove(0));
-                }
-                let leaves = children.iter().map(Resolved::leaves).sum();
-                Ok(Resolved::Branch {
-                    all,
-                    children,
-                    leaves,
-                })
+        Expr::Group(v) | Expr::Claim(_, v) => {
+            if !literal(v) {
+                return Err(format!("{path}: invalid literal"));
             }
-            Expr::Group(v) | Expr::Claim(_, v) => {
-                if !literal(v) {
-                    return Err(format!("{path}: invalid literal"));
-                }
-                let name = match expr {
-                    Expr::Claim("sub", _) => return Ok(Resolved::Atom(Atom::Subject(v))),
-                    Expr::Claim(key, _) => *key,
-                    _ => self
-                        .group
-                        .ok_or_else(|| format!("{path}: missing groupsClaim"))?,
-                };
-                let slot = *self
-                    .slots
-                    .get(name)
-                    .ok_or_else(|| format!("{path}.claim: undeclared field {name:?}"))?;
-                Ok(Resolved::Atom(Atom::Member(slot, v)))
+            let name = match expr {
+                Expr::Claim("sub", _) => return Ok(()),
+                Expr::Claim(key, _) => *key,
+                _ => group.ok_or_else(|| format!("{path}: missing groupsClaim"))?,
+            };
+            if !client.fields.iter().any(|f| f.name == name) {
+                return Err(format!("{path}.claim: undeclared field {name:?}"));
             }
+            Ok(())
         }
     }
 }
 
-pub struct Compiled {
-    pub id: usize,
-    pub provider: usize,
-    pub tests: Option<Vec<Test>>,
-}
-
-// Walk the entire policy table, checking completeness even for unused policies.
-pub fn compile(
+fn validate_inputs(
     clients: &[Client],
     bindings: &[Binding],
     inputs: &[NativeV1],
-) -> Result<Vec<Compiled>, String> {
-    let mut names = std::collections::BTreeSet::new();
+) -> Result<(), String> {
+    let mut names = BTreeSet::new();
     if clients.iter().any(|c| !names.insert(c.name)) {
         return Err("duplicate provider".into());
     }
@@ -132,9 +109,10 @@ pub fn compile(
     if bindings.iter().any(|p| !names.insert(p.name)) {
         return Err("duplicate policy".into());
     }
-    let schemas = clients.iter().map(slots).collect::<Result<Vec<_>, _>>()?;
-    let mut inputs = inputs.iter();
-    let mut result = Vec::new();
+    for client in clients {
+        check_client(client)?;
+    }
+    let mut iter = inputs.iter();
     for (id, binding) in bindings.iter().enumerate() {
         let Some(provider) = binding.provider else {
             continue;
@@ -143,7 +121,7 @@ pub fn compile(
         let client = clients
             .get(provider)
             .ok_or_else(|| format!("{path}: unknown provider"))?;
-        let input = inputs
+        let input = iter
             .next()
             .ok_or_else(|| format!("{path}: missing policy"))?;
         if input.id != id
@@ -153,9 +131,8 @@ pub fn compile(
         {
             return Err(format!("{path}: policy or provider binding mismatch"));
         }
-        let slots = &schemas[provider];
         if let Some(group) = input.group {
-            let field = slots.get(group).map(|&idx| &client.fields[idx]);
+            let field = client.fields.iter().find(|f| f.name == group);
             if !matches!(
                 field,
                 Some(Claim {
@@ -168,41 +145,79 @@ pub fn compile(
                 return Err(format!("{path}: invalid groupsClaim"));
             }
         }
-        let tests = match &input.condition {
-            Condition::LoginOnly => None,
-            Condition::Require(expr) => {
-                let tree = Resolver {
-                    slots,
-                    group: input.group,
-                    remaining: 256,
-                }
-                .resolve(expr, 1, &format!("{path}.allow"))?;
-                let code = tape::lower(&tree);
-                tape::validate(&code, client.fields.len()).map_err(|e| format!("{path}: {e}"))?;
-                Some(code)
-            }
-        };
-        result.push(Compiled {
-            id,
-            provider,
-            tests,
-        });
+        if let Condition::Require(expr) = &input.condition {
+            let mut remaining = 256;
+            check_expr(
+                client,
+                input.group,
+                expr,
+                1,
+                &mut remaining,
+                &format!("{path}.allow"),
+            )?;
+        }
     }
-    if inputs.next().is_some() {
+    if iter.next().is_some() {
         return Err("unexpected native policy input".into());
     }
-    Ok(result)
+    Ok(())
 }
 
-/// Validate all declarations before emitting any part of policies.rs.
+/// Validate all declarations and resolve names once into typed policy trees.
+pub fn resolve(
+    clients: &[Client],
+    bindings: &[Binding],
+    inputs: &[NativeV1],
+) -> Result<Vec<ResolvedPolicy>, String> {
+    validate_inputs(clients, bindings, inputs)?;
+    resolve::all::<String>(clients, inputs)
+        .ok_or_else(|| "internal error: policy resolution failed after validation".into())
+}
+
+pub struct Compiled {
+    pub id: usize,
+    pub provider: usize,
+    pub tests: Option<Vec<Test>>,
+}
+
+/// Diagnostic tape compiler sharing the same single-pass resolution as `generate`.
+pub fn compile(
+    clients: &[Client],
+    bindings: &[Binding],
+    inputs: &[NativeV1],
+) -> Result<Vec<Compiled>, String> {
+    let resolved = resolve(clients, bindings, inputs)?;
+    resolved
+        .into_iter()
+        .map(|row| {
+            let tests = match &row.condition {
+                ResolvedCondition::LoginOnly => None,
+                ResolvedCondition::Require(expr) => {
+                    let code = tape::lower(expr);
+                    let fields = clients[row.provider.0].fields.len();
+                    tape::validate(&code, fields)
+                        .map_err(|e| format!("policy {}: {e}", row.id.0))?;
+                    Some(code)
+                }
+            };
+            Ok(Compiled {
+                id: row.id.0,
+                provider: row.provider.0,
+                tests,
+            })
+        })
+        .collect()
+}
+
+/// Primary build-host entry point: resolve once and emit `policies.rs`.
 pub fn generate(
     clients: &[Client],
     bindings: &[Binding],
     inputs: &[NativeV1],
 ) -> Result<String, String> {
-    compile(clients, bindings, inputs)?;
+    let resolved = resolve(clients, bindings, inputs)?;
     let mut source = String::new();
-    emitter::module(&mut source, clients, inputs);
+    emitter::module(&mut source, &resolved);
     Ok(source)
 }
 

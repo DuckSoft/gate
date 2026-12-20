@@ -1,6 +1,6 @@
 //! Skip distances count instructions after the current test. Forward-only
 //! edges give a linear step bound without a runtime recursive evaluator.
-use super::Resolved;
+use super::resolved::{ResolvedAtom, ResolvedExpr};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Atom {
@@ -29,35 +29,41 @@ impl Edge {
     }
 }
 
-impl Resolved {
+impl ResolvedExpr {
+    fn leaves(&self) -> usize {
+        match self {
+            Self::Atom(_) => 1,
+            Self::Both(left, right) | Self::Either(left, right) => left.leaves() + right.leaves(),
+        }
+    }
+
     fn emit(&self, tests: &mut Vec<Test>, yes: Edge, no: Edge) {
         match self {
-            Self::Atom(atom) => tests.push(Test {
-                atom: *atom,
+            Self::Atom(ResolvedAtom::Subject(v)) => tests.push(Test {
+                atom: Atom::Subject(v),
                 yes,
                 no,
             }),
-            Self::Branch {
-                all,
-                children,
-                leaves,
-            } => {
-                let mut rest = *leaves;
-                for child in children {
-                    rest -= child.leaves();
-                    if rest == 0 {
-                        child.emit(tests, yes, no);
-                    } else if *all {
-                        child.emit(tests, Edge::Skip(0), no.shift(rest));
-                    } else {
-                        child.emit(tests, yes.shift(rest), Edge::Skip(0));
-                    }
-                }
+            Self::Atom(ResolvedAtom::Member(slot, v)) => tests.push(Test {
+                atom: Atom::Member(slot.0, v),
+                yes,
+                no,
+            }),
+            Self::Both(left, right) => {
+                let right_len = right.leaves();
+                left.emit(tests, Edge::Skip(0), no.shift(right_len));
+                right.emit(tests, yes, no);
+            }
+            Self::Either(left, right) => {
+                let right_len = right.leaves();
+                left.emit(tests, yes.shift(right_len), Edge::Skip(0));
+                right.emit(tests, yes, no);
             }
         }
     }
 }
-pub(super) fn lower(tree: &Resolved) -> Vec<Test> {
+
+pub(super) fn lower(tree: &ResolvedExpr) -> Vec<Test> {
     let mut code = Vec::with_capacity(tree.leaves());
     tree.emit(&mut code, Edge::Stop(true), Edge::Stop(false));
     code

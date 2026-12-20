@@ -1,66 +1,8 @@
-//! Native generator extracted in verification/aeneas. Inputs are immutable
-//! Nix declarations. Only standard string operations cross the Writer boundary.
-use super::input::{Claim, Condition, Expr, NativeV1};
+//! Native generator extracted in verification/aeneas.
+//! Consumes only the typed resolved IR produced once by `resolve::all`.
+//! No provider or claim name resolution happens during code emission.
+use super::resolved::{ResolvedAtom, ResolvedCondition, ResolvedExpr, ResolvedPolicy};
 use crate::source::{literal, Writer};
-
-#[derive(Clone, Copy)]
-pub struct Client {
-    pub group: Option<&'static str>,
-    pub name: &'static str,
-    pub fields: &'static [Claim],
-    pub scopes: &'static [&'static str],
-}
-
-trait Named {
-    fn name(&self) -> &'static str;
-}
-
-impl Named for Client {
-    fn name(&self) -> &'static str {
-        self.name
-    }
-}
-impl Named for Claim {
-    fn name(&self) -> &'static str {
-        self.name
-    }
-}
-
-// The earlier validation checked presence and uniqueness. A missing
-// name here is an internal error and must never fall through to a default.
-fn index<W: Writer<'static>, T: Named>(entries: &[T], key: &str) -> usize {
-    let mut i = 0;
-    while i < entries.len() && !W::same(entries[i].name(), key) {
-        i += 1;
-    }
-    assert!(i < entries.len());
-    i
-}
-
-fn member<W: Writer<'static>>(out: &mut W, fields: &[Claim], key: &str, value: &'static str) {
-    out.text("_claims.contains(");
-    out.decimal(index::<W, _>(fields, key));
-    out.text(", ");
-    literal(out, value);
-    out.character(')');
-}
-
-fn expression<W: Writer<'static>>(out: &mut W, client: Client, expr: Expr, parent: Option<bool>) {
-    match expr {
-        Expr::Claim(key, value) => {
-            if W::same(key, "sub") {
-                out.text("_claims.subject(");
-                literal(out, value);
-                out.character(')');
-            } else {
-                member(out, client.fields, key, value);
-            }
-        }
-        Expr::Group(value) => member(out, client.fields, client.group.unwrap(), value),
-        Expr::All(xs) => branch(out, client, xs, parent, true),
-        Expr::Any(xs) => branch(out, client, xs, parent, false),
-    }
-}
 
 fn wrapped(parent: Option<bool>, all: bool) -> bool {
     match parent {
@@ -75,83 +17,74 @@ fn paren<W: Writer<'static>>(out: &mut W, parent: Option<bool>, all: bool, ch: c
     }
 }
 
-fn separator<W: Writer<'static>>(out: &mut W, all: bool, i: usize) {
-    if i != 0 {
-        out.text(if all { " && " } else { " || " });
+fn atom<W: Writer<'static>>(out: &mut W, a: ResolvedAtom) {
+    match a {
+        ResolvedAtom::Subject(value) => {
+            out.text("_claims.subject(");
+            literal(out, value);
+            out.character(')');
+        }
+        ResolvedAtom::Member(slot, value) => {
+            out.text("_claims.contains(");
+            out.decimal(slot.0);
+            out.text(", ");
+            literal(out, value);
+            out.character(')');
+        }
     }
 }
 
-fn branch<W: Writer<'static>>(
-    out: &mut W,
-    client: Client,
-    xs: &[Expr],
-    parent: Option<bool>,
-    all: bool,
-) {
-    if xs.len() == 1 {
-        expression(out, client, xs[0], parent);
-    } else {
-        assert!(xs.len() > 1);
-        paren(out, parent, all, '(');
-        siblings(out, client, xs, all, 0);
-        paren(out, parent, all, ')');
+fn expression<W: Writer<'static>>(out: &mut W, expr: &ResolvedExpr, parent: Option<bool>) {
+    match expr {
+        ResolvedExpr::Atom(a) => atom(out, *a),
+        ResolvedExpr::Both(left, right) => {
+            paren(out, parent, true, '(');
+            expression(out, left, Some(true));
+            out.text(" && ");
+            expression(out, right, Some(true));
+            paren(out, parent, true, ')');
+        }
+        ResolvedExpr::Either(left, right) => {
+            paren(out, parent, false, '(');
+            expression(out, left, Some(false));
+            out.text(" || ");
+            expression(out, right, Some(false));
+            paren(out, parent, false, ')');
+        }
     }
 }
 
-// Validation bounds the whole expression to 256 nodes, including siblings.
-// Iterate over policies separately since their number has no such limit.
-fn siblings<W: Writer<'static>>(out: &mut W, client: Client, xs: &[Expr], all: bool, i: usize) {
-    if i < xs.len() {
-        separator(out, all, i);
-        expression(out, client, xs[i], Some(all));
-        siblings(out, client, xs, all, i + 1);
+fn condition<W: Writer<'static>>(out: &mut W, cond: &ResolvedCondition) {
+    match cond {
+        ResolvedCondition::LoginOnly => out.text("true"),
+        ResolvedCondition::Require(expr) => expression(out, expr, None),
     }
 }
 
-fn arm<W: Writer<'static>>(out: &mut W, clients: &[Client], row: NativeV1) {
-    let provider = index::<W, _>(clients, row.provider);
+fn arm<W: Writer<'static>>(out: &mut W, row: &ResolvedPolicy) {
     out.character('(');
-    out.decimal(row.id);
+    out.decimal(row.id.0);
     out.text(", ");
-    out.decimal(provider);
+    out.decimal(row.provider.0);
     out.text(") => ");
-    let c = clients[provider];
-    match row.condition {
-        Condition::LoginOnly => out.text("true"),
-        Condition::Require(expr) => expression(out, c, expr, None),
-    }
+    condition(out, &row.condition);
     out.text(",\n");
 }
 
-// Keep the unbounded loop generic so it never borrows the slices inside
-// a row. Charon can then translate the loop and the row independently.
-trait Row: Copy {
-    type Context;
-    fn write<W: Writer<'static>>(self, out: &mut W, context: &[Self::Context]);
-}
-
-impl Row for NativeV1 {
-    type Context = Client;
-    fn write<W: Writer<'static>>(self, out: &mut W, context: &[Client]) {
-        arm(out, context, self)
+fn rows<W: Writer<'static>>(out: &mut W, policies: &[ResolvedPolicy], i: usize) {
+    if i < policies.len() {
+        arm(out, &policies[i]);
+        rows(out, policies, i + 1);
     }
 }
 
-fn rows<W: Writer<'static>, T: Row>(out: &mut W, ctx: &[T::Context], inputs: &[T]) {
-    let mut i = 0;
-    while i < inputs.len() {
-        inputs[i].write(out, ctx);
-        i += 1;
-    }
-}
-
-pub(super) fn module<W: Writer<'static>>(out: &mut W, clients: &[Client], inputs: &[NativeV1]) {
+pub(super) fn module<W: Writer<'static>>(out: &mut W, policies: &[ResolvedPolicy]) {
     out.text("#[allow(dead_code)]\npub trait Claims {\nfn subject(&self, value: &str) -> bool;\nfn contains(&self, slot: usize, value: &str) -> bool;\n}\n");
-    if inputs.is_empty() {
+    if policies.is_empty() {
         out.text("pub fn decide<C: Claims>(_: usize, _: usize, _: &C) -> bool { false }\n");
     } else {
         out.text("#[allow(clippy::eq_op, clippy::nonminimal_bool, clippy::match_like_matches_macro)]\npub fn decide<C: Claims>(id: usize, provider: usize, _claims: &C) -> bool {\nmatch (id, provider) {\n");
-        rows(out, clients, inputs);
+        rows(out, policies, 0);
         out.text("_ => false,\n}\n}\n");
     }
 }

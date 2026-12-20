@@ -8,13 +8,13 @@ imports=$(cd "$backend" && lake env printenv LEAN_PATH)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
-cp "$root/gate-codegen/src/policy/"{input,emitter}.rs .
+cp "$root/gate-codegen/src/policy/"{input,resolved,resolve,emitter}.rs .
 mkdir selectors Router Generator
 cp "$root/gate-codegen/src/"{source,plans}.rs .
 cp "$root/gate-codegen/src/selectors.rs" .
 cp "$root/gate-codegen/src/selectors/"{ranges,native}.rs selectors/
 printf '%s\n' 'pub mod state;' 'pub mod selectors;' >router.rs
-printf '%s\n' 'pub mod input;' 'pub mod emitter;' 'pub mod source;' 'pub mod plans;' > generator.rs
+printf '%s\n' 'pub mod input;' 'pub mod resolved;' 'pub mod resolve;' 'pub mod emitter;' 'pub mod source;' 'pub mod plans;' > generator.rs
 cp "$root/gate-codegen/src/tagged/emit/table/cells.rs" .
 cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
@@ -29,7 +29,7 @@ extract() {
   aeneas -backend lean -loops-to-rec -use-lean-modules false -no-progress-bar -dest . "$name.llbc"
 }
 charon rustc --preset aeneas --sysroot default --dest-file generator.llbc \
-  --start-from crate::emitter::module --start-from crate::plans::write --start-from crate::plans::any_groups \
+  --start-from crate::resolve::all --start-from crate::emitter::module --start-from crate::plans::write --start-from crate::plans::any_groups \
   -- --edition=2021 --crate-type=lib -Adead-code generator.rs
 aeneas -backend lean -loops-to-rec -use-lean-modules false \
   -split-files -no-progress-bar -dest Generator generator.llbc
@@ -84,7 +84,7 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Batch TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
-    Contract/Literal Contract/Parse; do
+    Contract/Literal Contract/Parse Contract/Framework; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
@@ -109,7 +109,8 @@ for name in PlanGroups.test PlanGroups.active PlanGroups.empty LiveSetProof.Plai
 done
 grep -Fq "'GateStudy.PlanText.roundtrip' " audit
 grep -Fq "'GateStudy.PlanText.closed' " audit
-for name in literal_correct index_correct expression_correct module_correct policy_module \
+for name in literal_correct find_client_correct find_claim_correct resolve_expr_correct emit_expr_correct \
+    resolve_all_correct emit_module_correct module_correct policy_module \
     accepted_source accepted_bytes accepted_calls named_claims iap_correct request; do
   grep -Fq "'GateStudy.EmitterProof.$name' " audit
 done
