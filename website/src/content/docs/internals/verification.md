@@ -40,18 +40,27 @@ checked under `-DwarningAsError=true` with zero `sorry`, `axiom`, `admit`, or
 `opaque` escape hatches, using only Lean's three standard axioms (`propext`,
 `Quot.sound`, `Classical.choice`).
 
-```text
-NixOS config ──► nix/render.nix ──► site.rs ──► gate-codegen ──► selectors.rs / policies.rs ──► gate daemon
-                                       │              │                       │                      │
-                                       ▼              ▼                       ▼                      ▼
-                                 SiteText.lean   Aeneas kernels &       UTF-8 readers          Aeneas runtime
-                                 (reads tables   compile-time slice     (Parse, PlainText,     (path::canon_bytes,
-                                  back to spec)  validators             TagText, ModuleText)   bounds::*, Snapshot)
-                                       │              │                       │                      │
-                                       └──────────────┴───────────┬───────────┴──────────────────────┘
-                                                                  ▼
-                                               Tier-0 Decision Spec (Spec/*.lean)
-                                               & Algebraic / TDFA Proofs
+```text wrap=false
+NixOS config ──► nix/render.nix ──► site.rs
+                                       │
+                   ┌───────────────────┴───────────────────┐
+                   ▼                                       ▼
+             gate-codegen                            SiteText.lean
+                   │                                 (reads tables
+                   ├──► Aeneas kernels &             back to spec)
+                   │    slice validators                   │
+                   ▼                                       │
+      selectors.rs / policies.rs                           │
+                   │                                       │
+                   ├──► UTF-8 readers                      │
+                   │    (Parse, PlainText, TagText)        │
+                   ▼                                       │
+              gate daemon                                  │
+                   │                                       │
+                   ├──► Aeneas runtime                     │
+                   │    (canon_bytes, bounds::*, Snapshot) │
+                   ▼                                       ▼
+          Tier-0 Decision Spec (Spec/*.lean) & TDFA / IAP Proofs
 ```
 
 - **Tier 0 (`verification/Spec/`, `verification/Proof/`):** Frozen, human-readable
