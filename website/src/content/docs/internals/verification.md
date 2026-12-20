@@ -136,65 +136,20 @@ verify every algorithmic kernel, IR, validator, and emitter in `gate-codegen`:
   `path::canon_bytes`, `bounds::*`, `Snapshot`, `SiteText.read`, and
   `MachineRequest.fullRequests` into a single request-pipeline theorem.
 
-## Check a configured site
-
-In addition to the universal proofs checked in Gate's CI, you can verify the
-generated routing and policy code for your exact NixOS machine offline (replacing
-`web` with your host name). Neither target activates the system or adds Lean to
-your normal `system.build.gate` build closure.
-
-### Tagged routing (`gateWithTdfaCheck`)
-
-```sh
-nix build --no-link -L .#nixosConfigurations.web.config.system.build.gateWithTdfaCheck
-```
-
-For every virtual host that compiles to a tagged DFA (a host with regex capture
-templates), Gate records the automaton before optimization and reads back the
-generated Rust function body from `selectors.rs`. A Lean checker decodes that
-body and proves that the emitted selector agrees with the unoptimized machine
-on the winning route and every requested capture endpoint for normalized paths
-of any length.
-
-For instance, if a selector switches from native match branches to a packed
-transition table halfway through `/reports/42` and accidentally drops the first
-digit (`2` instead of `42`), this build fails immediately. Plain capture-free
-hosts are reported as skipped.
-
-### Native OIDC policies (`gateWithPolicyCheck`)
-
-```sh
-nix build --no-link -L .#nixosConfigurations.web.config.system.build.gateWithPolicyCheck
-```
-
-This target checks **native OIDC policy generation** completely offline—no
-identity provider connection or client secrets are needed:
-
-1. Nix exports the named providers, claim schemas, and policies (keeping
-   forward-auth slots in their original positions and preserving login-only
-   entries).
-2. Lean independently resolves claim names to numeric slots and renders the
-   expected Rust `policies.rs` dispatch function, including the default denial
-   arm.
-3. The build compares the Rust compiler's emitted `policies.rs` against the
-   Lean reference byte for byte; even a whitespace difference fails the build.
-
-This guarantees that reordering claims or editing policies cannot silently read
-the wrong slot. It cannot check whether your external identity provider actually
-emits those claims—verify that against your issuer with a
-[real login test](/gate/guides/dashboard/).
-
 ## Verification targets at a glance
+
+Gate verifies its compiler and runtime core universally in CI and opt-in proof
+targets, so ordinary NixOS builds (`system.build.gate`) carry no Lean
+dependency:
 
 | Check | Scope |
 | --- | --- |
 | Configured package tests | Run automatically during every NixOS build; compare generated selectors and capture expansion against linear and `regex` oracles. |
 | `spec` (CI) | Elaborate Tier-0 decision specs and proofs, audit axioms, and replay with `leanchecker`. |
-| `policy` & `policy-proof` (CI) | Run generated Rust policies against independent evaluators and verify byte-for-byte agreement with Lean (plus mutation rejections). |
+| `policy` & `policy-proof` (CI) | Run generated Rust policies on Nix-rendered fixtures against independent evaluators and verify byte-for-byte agreement with Lean (plus mutation rejections). |
 | `decision-contract` (opt-in) | Check Tier-1 contracts (`Compiler`, `Framework`, `SiteText`, `Template`, `Pattern`, `Predicate`) and live `SiteCheck`. |
-| `tdfa-proof` (opt-in) | Verify native, table, and mixed TDFA selectors on fixtures and the [downloads example](/gate/guides/routing-and-downloads/), including negative controls. |
-| [`emitter.sh`](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/emitter.sh) & `replay.sh` (opt-in) | Extract production Rust via Charon + Aeneas and replay all 162 proof modules and 456 audited theorems across the 7-layer DAG. |
-| `gateWithTdfaCheck` / `gateWithPolicyCheck` | Verify the tagged selectors and native OIDC policies generated for your specific NixOS configuration. |
+| `tdfa-theory` (opt-in) | Elaborate all 23 universal Tier-2 TDFA theory modules, audit axioms, and replay with `leanchecker`. |
+| [`emitter.sh`](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/emitter.sh) (opt-in) | Extract production Rust via Charon + Aeneas and replay all 162 proof modules and 456 audited theorems across the 7-layer DAG. |
 
 ## Remaining external gaps and trust boundary
 

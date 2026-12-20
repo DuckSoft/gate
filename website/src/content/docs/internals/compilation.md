@@ -118,10 +118,10 @@ verified subject and claim slots. The compiler also emits a diagnostic
 forward-only instruction tape for tests, while only the generated native Rust
 predicate executes on live traffic.
 
-To verify the generated `policies.rs` byte for byte against an independent Lean
-reference for your configuration, build
-[`gateWithPolicyCheck`](/gate/internals/verification/#native-oidc-policies-gatewithpolicycheck)
-(the regular package build has no Lean dependency).
+The policy resolver, Rust code emitter, UTF-8 reader, and runtime `Snapshot`
+adapter are universally proved equivalent to the independent Lean specification
+in [Formal verification](/gate/internals/verification/) (the regular package
+build has no Lean dependency).
 
 ## See also
 

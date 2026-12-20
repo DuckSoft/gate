@@ -1,4 +1,3 @@
-mod export;
 use super::*;
 use crate::{compile_host, machine as routes, template, tests::reference, HostInput, Kind::*};
 use regex::Regex as Re;
@@ -371,13 +370,7 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         .verify(&plans)
         .unwrap();
     sharing::compare(&raw.graph);
-    let groups: Vec<_> = plans
-        .iter()
-        .map(|t| t.as_ref().map_or(0, |p| p.groups.len()))
-        .collect();
-    export::graph("host", "raw", &raw.graph, &groups);
     let reduced = reduce::reduce(raw, &plans, &mut budget).unwrap();
-    export::graph("host", "reduced", &reduced, &groups);
     verify::check(&reduced, &rules, &plans).unwrap();
     let regexes: Vec<_> = rules
         .iter()
@@ -460,7 +453,6 @@ fn emitted_register_programs_compose_across_handoffs() {
         pieces: vec![],
     })];
     let g = g.verify(&plans).unwrap();
-    export::graph("moves", "raw", &g, &[2]);
     check_emitted("moves", &cases, |hints| emit::render(&g, hints).unwrap());
 }
 
@@ -468,7 +460,6 @@ fn emitted_register_programs_compose_across_handoffs() {
 // agree, and cell 2 is always missing. The end of group 0 uses the full
 // path length even when the emitted selector returns after its first byte.
 #[test]
-#[ignore = "manual TDFA certificate fixture"]
 fn emitted_quotient_preserves_end_and_missing() {
     use Source::*;
     let mut edges = [Edge { to: 1, op: 0 }; WIDTH];
@@ -503,7 +494,6 @@ fn emitted_quotient_preserves_end_and_missing() {
         groups: vec![1, 2, 3],
         pieces: vec![],
     })];
-    export::graph("quotient", "raw", &graph, &[3]);
     let raw = build::Raw {
         graph,
         route: vec![0, 1, 1],
@@ -513,7 +503,6 @@ fn emitted_quotient_preserves_end_and_missing() {
     let reduced = reduce::reduce(raw, &plans, &mut Budget::new()).unwrap();
     assert_eq!(reduced.rows.len(), 2);
     assert_eq!(reduced.rows[1].count, 1);
-    export::graph("quotient", "reduced", &reduced, &[3]);
     check_emitted(
         "quotient",
         "0 [1, 2, 1, 1, 0, 0]\t/\n0 [1, 8, 1, 1, 0, 0]\t/ap/abc\n",
@@ -535,7 +524,6 @@ fn check_emitted(name: &str, cases: &str, generate: impl Fn(&[&str]) -> String) 
         ("table_only", &["/"][..]),
     ] {
         let body = generate(hints);
-        export::body(name, backend, &body);
         writeln!(
             src,
             "fn {backend}(path:&[u8])->Option<(RouteId,Spans)>{{{body}}}"

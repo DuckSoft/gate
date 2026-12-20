@@ -120,10 +120,10 @@ for every three-step composition of two-cell register assignments, and
 exercise the work limit during partition refinement. A separate finite check pairs the reduced
 machine with each rule's independent search and checks precedence and
 endpoint equality for every input length on its fixtures.
-Run the optional `nix build --no-link -L .#tdfa-proof` to compare
-the pre-optimization machines with the decoded Rust bodies. If you change
-the emitted syntax, update the [decoder](verification/TDFA/tools/decode.py)
-and [mutation tests](verification/TDFA/tools/mutations.py) together.
+Run the optional `nix build --no-link -L .#tdfa-theory` and
+`nix build --no-link -L .#decision-contract` targets to check the universal
+Lean TDFA theory and compiler contracts, or `./verification/aeneas/emitter.sh`
+in an Aeneas environment to replay all extracted Rust proofs.
 Use `cargo test --locked --workspace` for both Rust crates.
 
 The VM tests use local fixtures. No production certificates, DNS credentials or

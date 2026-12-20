@@ -53,50 +53,16 @@ fixture checks. Both existing targets run under `nix flake check`.
 
 The generator studies run **manually**. `nix build --no-link -L .#decision-contract`
 checks the compiler contract and the independent policy token semantics.
-`nix build --no-link -L .#tdfa-proof` compares capture machines with
-decoded Rust selectors. [Extracting the production IAP generator and routing routines](aeneas/README.md)
-requires a separate, version-matched Aeneas environment.
+`nix build --no-link -L .#tdfa-theory` elaborates and replays all 23 universal
+TDFA theory modules with `leanchecker`.
+[Extracting the production IAP generator and routing routines](aeneas/README.md)
+via `./verification/aeneas/emitter.sh` requires a separate, version-matched
+Aeneas environment.
 
-## Check a configured site
-
-In the flake that defines your NixOS host, replace `myhost` with its name.
-
-```sh
-nix build --no-link -L .#nixosConfigurations.myhost.config.system.build.gateWithTdfaCheck
-nix build --no-link -L .#nixosConfigurations.myhost.config.system.build.gateWithPolicyCheck
-```
-
-Each target builds a separate package without switching the system. The ordinary
-`system.build.gate` and service keep their existing build dependencies.
-
-### Tagged routing
-
-`gateWithTdfaCheck` reads each tagged selector body from `selectors.rs` and
-checks the decoded machine against the host's graph before optimization.
-It reports how many hosts use a plain DFA and skips those hosts. A failed
-check, an unknown template or exhaustion of the state-pair budget fails
-this target. See [the TDFA checker](TDFA/README.md) for the invariant,
-the concrete kernel proof and the limits of this comparison.
-
-### Native OIDC
-
-`gateWithPolicyCheck` compares the **whole `policies.rs` that Rust includes**.
-It checks native OIDC dispatch only. It makes no calls to an identity
-provider and reads no client secrets.
-
-1. [The projection](source.nix) lists providers, field declarations, scope
-   requirements and policies by name, in Nix attribute order. An explicit
-   `forward` entry keeps the original policy index occupied. A missing
-   `allow` produces a separate `login` node.
-2. [The checker](Check.lean) binds these names independently of the Rust
-   compiler. It checks the schema and the selector limits, resolves claim
-   slots, and constructs a [match program](Native.lean). Its [printer](Render.lean)
-   produces the expected module, including literal escaping and the final
-   denial arm.
-3. [The build script](../build.rs) writes the Rust compiler's output, reads
-   back that file and compares it with the Lean reference. A mismatch,
-   even a whitespace change, fails the checked build. The proxy continues
-   to execute native Rust. No checker runs on a request.
+The regular NixOS package build (`system.build.gate`) carries no Lean
+dependency—the universal proofs check the compiler and daemon logic once for
+every Gate build, while `checks.policy-proof` verifies concrete Nix-rendered
+policy fixtures and mutation rejections in CI.
 
 For a printer change, update both printers, rerun `policy-proof` and
 replay [the generator proof](aeneas/README.md#replay-the-generator-proofs). The

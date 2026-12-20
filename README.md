@@ -156,9 +156,6 @@ theorems**, standard axioms only, zero `sorry`) to prove:
 - **Daemon runtime guards** — RFC path canonicalization (`path::canon_bytes`)
   and fail-closed slice-bounds checks (`bounds::*`).
 
-You can also [check the generated code for your own NixOS site offline](https://peigongdsd.github.io/gate/internals/verification/#check-a-configured-site)
-(`gateWithTdfaCheck` and `gateWithPolicyCheck`).
-
 For full transparency, the [proof map](verification/ARCHITECTURE.md) documents
 both the trusted computing base (`rustc`, Pingora, `rustls`, `redb`, your IdP)
 and the three remaining [external glue obligations](verification/Contract/README.md#remaining-proof-work)

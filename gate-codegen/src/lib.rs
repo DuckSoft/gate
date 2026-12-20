@@ -151,16 +151,9 @@ impl Compiled {
 /// Primary build-host routing entry point: compile one host's paired routes
 /// (in original declaration order) and table prefixes into a selector.
 pub fn compile_host(host: HostInput<'_>) -> Result<Compiled> {
-    compile_host_with(host, |_| {})
-}
-
-fn compile_host_with(
-    host: HostInput<'_>,
-    inspect: impl FnOnce(tagged::TaggedReference<'_>),
-) -> Result<Compiled> {
     let dfa = machine(host.routes)?;
     let plans = template::compile(host.routes)?;
-    let generated = tagged::compile(&dfa, host.routes, &plans, host.table_prefixes, inspect)?;
+    let generated = tagged::compile(&dfa, host.routes, &plans, host.table_prefixes)?;
     let tagged = generated.is_some();
     let body = match generated {
         Some(body) => body,
@@ -171,21 +164,6 @@ fn compile_host_with(
         tagged,
         plans,
     })
-}
-
-/// Diagnostic observer hooks separated from the primary `compile_host` entry point.
-pub mod observe {
-    pub use crate::tagged::TaggedReference;
-    use crate::{compile_host_with, Compiled, HostInput, Result};
-
-    /// Observe the raw graph once if this host uses a tagged selector.
-    /// The callback borrows the exact graph passed to the optimizer.
-    pub fn compile_host(
-        host: HostInput<'_>,
-        inspect: impl FnOnce(TaggedReference<'_>),
-    ) -> Result<Compiled> {
-        compile_host_with(host, inspect)
-    }
 }
 
 /// Explain a compile failure for one virtual host in terms of its NixOS options.

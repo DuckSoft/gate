@@ -7,8 +7,6 @@ mod interval;
 mod live;
 mod moves;
 mod reduce;
-mod reference;
-pub use reference::TaggedReference;
 #[cfg(test)]
 mod relations;
 mod search;
@@ -157,7 +155,6 @@ pub(super) fn compile(
     rules: &[Rule<'_>],
     plans: &[Option<Template>],
     hints: &[&str],
-    inspect: impl FnOnce(TaggedReference<'_>),
 ) -> Result<Option<String>> {
     if !crate::plans::any_groups(plans) {
         return Ok(None);
@@ -167,10 +164,6 @@ pub(super) fn compile(
         return Ok(None);
     };
     let raw = raw.verify(plans)?;
-    inspect(TaggedReference {
-        graph: &raw.graph,
-        plans,
-    });
     let graph = reduce::reduce(raw, plans, &mut budget)?;
     emit::render(&graph, hints).map(Some)
 }

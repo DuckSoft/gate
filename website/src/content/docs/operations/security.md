@@ -92,9 +92,8 @@ construction.
 Formal proofs do **not** replace operational hardening: `rustc`, Pingora,
 `rustls`, `redb`, your OIDC identity provider, and host/network isolation
 remain inside the Trusted Computing Base. See
-[Formal verification](/gate/internals/verification/) for the full scope, the
-remaining external glue premises, and opt-in per-site checks
-(`gateWithTdfaCheck` and `gateWithPolicyCheck`).
+[Formal verification](/gate/internals/verification/) for the full proof scope
+and the remaining external glue premises.
 
 ## Known limitations and caveats
 

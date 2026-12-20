@@ -18,21 +18,11 @@ fn main() {
     for file in ["src/model.rs", "src/site.rs", "src/fixture.rs"] {
         println!("cargo:rerun-if-changed={file}");
     }
-    println!("cargo:rerun-if-env-changed=GATE_TDFA_DIR");
-    let dump = env::var_os("GATE_TDFA_DIR").map(PathBuf::from);
     validate_site(&site::SITE);
     validate_site(&fixture::SITE);
-    generate(&site::SITE, "selectors.rs", dump.as_deref());
-    generate(&fixture::SITE, "fixture_selectors.rs", None);
-    let native = policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
-    println!("cargo:rerun-if-env-changed=GATE_POLICY_REFERENCE");
-    if let Some(reference) = env::var_os("GATE_POLICY_REFERENCE") {
-        let expected = PathBuf::from(reference);
-        println!("cargo:rerun-if-changed={}", expected.display());
-        if fs::read(native).unwrap() != fs::read(expected).unwrap() {
-            panic!("gate: generated policies.rs differs from the Lean reference");
-        }
-    }
+    generate(&site::SITE, "selectors.rs");
+    generate(&fixture::SITE, "fixture_selectors.rs");
+    policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
     policies(
         &fixture::SITE,
         fixture::POLICY_INPUTS,
@@ -96,7 +86,7 @@ fn validate_site(site: &model::Site) {
     }
 }
 
-fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -> PathBuf {
+fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) {
     let clients = site
         .providers
         .iter()
@@ -124,18 +114,16 @@ fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -
     });
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(file);
     fs::write(&path, source).unwrap();
-    path
 }
 
-fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) {
-    let mut ranges = Vec::new();
+fn generate(site: &model::Site, filename: &str) {
     let mut source = String::new();
     let mut selectors = String::new();
     selector_source::stream(
         site.hosts,
         &mut source,
         &mut selectors,
-        |i, host| {
+        |_i, host| {
             let routes: Vec<_> = host
                 .routes
                 .iter()
@@ -164,14 +152,7 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
             };
             // Every host gets a compiled selector. There is no runtime fallback:
             // a host that can't compile fails the build with an explanation.
-            let compiled = match dump {
-                Some(dir) => gate_codegen::observe::compile_host(input, |raw| {
-                    let out = fs::File::create(dir.join(format!("{i}.json"))).unwrap();
-                    raw.write_json(std::io::BufWriter::new(out)).unwrap();
-                }),
-                None => gate_codegen::compile_host(input),
-            };
-            match compiled {
+            match gate_codegen::compile_host(input) {
                 Ok(compiled) => {
                     let plans = compiled.render_plans();
                     (compiled.tagged, compiled.body, plans)
@@ -182,28 +163,9 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
                 }
             }
         },
-        |tagged, start, end| {
-            if dump.is_some() {
-                ranges.push((tagged, start..end));
-            }
-        },
+        |_, _, _| {},
     );
     selector_source::finish(&mut source, &selectors);
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(filename);
     fs::write(&path, source).unwrap();
-    if let Some(dir) = dump {
-        // Read back the bodies from the file included by the serving binary.
-        let artifact = fs::read(path).unwrap();
-        assert_eq!(ranges.len(), site.hosts.len());
-        let mut manifest = String::new();
-        for (i, (tagged, bytes)) in ranges.into_iter().enumerate() {
-            if tagged {
-                fs::write(dir.join(format!("{i}.rs")), &artifact[bytes]).unwrap();
-                manifest.push_str("tagged\n");
-            } else {
-                manifest.push_str("plain\n");
-            }
-        }
-        fs::write(dir.join("hosts"), manifest).unwrap();
-    }
 }

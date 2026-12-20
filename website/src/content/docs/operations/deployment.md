@@ -20,8 +20,8 @@ nix build .#nixosConfigurations.web.config.system.build.gate -o gate-bin
 
 `gate-source` is the Rust site description. Building it checks Gate's
 Nix assertions. The binary build also compiles routes and native policies
-and runs the package tests. For an independent comparison of the generated
-OIDC code, see [Check a configured site](/gate/internals/verification/#check-a-configured-site).
+and runs the package tests. For details on the universal Lean 4 + Aeneas
+compiler proofs, see [Formal verification](/gate/internals/verification/).
 
 ## Upgrading from v0.5.0
 

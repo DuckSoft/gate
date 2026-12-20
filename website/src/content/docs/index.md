@@ -23,8 +23,8 @@ The routes, backend pools and access rules travel with the system generation.
   `forwardAuth` delegation, or Nginx-compatible signed download links.
 - **Formally verified routing & policy core.** Gate's TDFA routing compiler,
   algebraic OIDC policy engine, path canonicalizer, and runtime bounds guards
-  are verified in Lean 4 and Aeneas, with opt-in per-site checks
-  (`gateWithTdfaCheck` and `gateWithPolicyCheck`) for your own NixOS builds.
+  are universally verified in Lean 4 and Aeneas directly on production Rust,
+  without adding Lean to your NixOS build closure.
 - **Hardened defaults & bounded metrics.** Enforces `openat2(RESOLVE_BENEATH)`
   file containment, SNI/`Host` alignment, automatic header/cookie sanitization,
   and pre-allocated Prometheus series with zero label lookup on the request

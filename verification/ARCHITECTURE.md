@@ -80,12 +80,11 @@ Tier 3 · CO-EVOLVING RUST COMPILER + 7-LAYER AENEAS PROOF SUITE
 
 ## 3. Merged Compiler Architecture (`gate-codegen`)
 
-Gate keeps **one build-only compiler crate** (`gate-codegen`) with **two narrow primary entry points** plus separate diagnostic/observer hooks:
+Gate keeps **one build-only compiler crate** (`gate-codegen`) with **two narrow primary entry points**:
 
 - **Policy primary entry point:** `gate_codegen::policy::generate(&[Client], &[Binding], &[NativeV1]) -> Result<String, String>`
   - Diagnostic tape (separate): `gate_codegen::policy::compile(...)` (reuses the same `ResolvedPolicy` output of `policy::resolve`)
 - **Routing primary entry point:** `gate_codegen::compile_host(HostInput<'_>) -> Result<Compiled>` where `HostInput { routes: &[Rule], table_prefixes: &[&str] }` and each `Rule` pairs its matcher, exclusions, and `template: Option<&str>`
-  - Diagnostic graph observer (separate): `gate_codegen::observe::compile_host(HostInput<'_>, &mut impl FnMut(TaggedReference))`
 
 ### A. Policy Pipeline (`gate-codegen/src/policy/`)
 | Stage | Rust File (LoC) | Input → Output | Lean Contract | Verification Status |
@@ -192,10 +191,10 @@ nix develop -c cargo test -p gate-codegen
 nix develop -c cargo check --tests --benches
 ```
 
-### Opt-In Contract & TDFA Checks (Lean 4.35.0)
+### Opt-In Contract & TDFA Theory Checks (Lean 4.35.0)
 ```sh
 nix build --no-link -L .#decision-contract
-nix build --no-link -L .#tdfa-proof
+nix build --no-link -L .#tdfa-theory
 ```
 
 ### Full 7-Layer Aeneas Extraction & Replay (Lean 4.36.0 + Charon 0.1.343)
@@ -209,10 +208,9 @@ export LD_LIBRARY_PATH="$SYSROOT/lib:${LD_LIBRARY_PATH:-}"
 export PATH="$AENEAS_DIST:/path/to/lean-4.36.0/bin:$SYSROOT/bin:$PATH"
 export CHARON_TOOLCHAIN_IS_IN_PATH=1
 
-./verification/aeneas/replay.sh    # ~6s  (site.nix fixture extraction)
 ./verification/aeneas/emitter.sh   # ~4m  (all 162 modules, 456 audited theorems)
 ```
-Both scripts exit non-zero if:
+`emitter.sh` exits non-zero if:
 - Any generated Aeneas `.lean` file contains `sorry`, `axiom`, `admit`, or `opaque`
 - Any Lean file produces a warning (`-DwarningAsError=true`)
 - Any layer imports a higher-numbered layer (compile-time DAG violation)
@@ -227,7 +225,7 @@ Both scripts exit non-zero if:
 | **Step 0 · Framework** | **Done** | `verification/Contract/Framework.lean`, `verification/ARCHITECTURE.md` | Module boundaries, `PolicyShorthand`, `HostSpec`, `CheckedPass`, `MergedCompiler` | Prerequisite (complete) |
 | **Step 1 · Policy Single-Pass** | **Done** | `gate-codegen/src/policy/*`, `verification/aeneas/IAP/*`, `Compose/Producer.lean` | Resolve once into typed `ResolvedPolicy`; extract resolver + 90-LoC emitter; verify both against named `Contract.generate` | Complete |
 | **Step 2 · Paired HostRoute** | **Done** | `build.rs`, `gate-codegen/src/{lib,template}.rs`, tests | Pair `Rule.template: Option<&str>` inside `HostInput<'a>`; remove parallel-slice mismatch | Complete |
-| **Step 3 · Narrow Compiler API** | **Done** | `gate-codegen/src/lib.rs`, `gate-codegen/src/policy/mod.rs` | Single primary entry points (`policy::generate`, `compile_host`); isolate `observe::compile_host` & `policy::compile` | Complete |
+| **Step 3 · Narrow Compiler API** | **Done** | `gate-codegen/src/lib.rs`, `gate-codegen/src/policy/mod.rs` | Single primary entry points (`policy::generate`, `compile_host`); isolate `policy::compile` | Complete |
 | **Aeneas 7-Layer DAG** | **Done** | `verification/aeneas/{Shared,IAP,Frontend,Tagged,Plain,Emit,Compose}/`, `emitter.sh`, docs | Reorganize all proof modules into strict 7-layer compile-time-enforced DAG; 0 broken doc links | Complete |
 | **Step 4 · Local Routing Invariants** | **Done** | `gate-codegen/src/{automaton,plan,emit,lib}.rs`, `gate-codegen/src/tagged/{mod,build,reference,emit*}.rs` | Private stage types (`RecognitionDfa`, `Plan`, `CheckedGraph`, `CheckedRaw`); emitters & observers can only consume `moves::graph::check`-validated graphs; fail-closed `Result` errors | Complete |
 | **Step 5 · Verified Optimization Checks** | **Done** | `gate-codegen/src/tagged/{moves.rs,moves/graph.rs,reduce.rs,control.rs}`, `verification/aeneas/Tagged/{GraphModel,ProjectionProof,ReductionProof}.lean`, `Emit/{GraphProof,GraphInput}.lean` | Panic-free extracted whole-graph validators (`moves::graph::check`, `check_projection`, `simulation::check` on `Row`); `applyOptional` fallback for `share` & `control::reduce`, `applyRequired` fail-closed for `compact`; direct `Framework.CheckedPass` instances (`projectionPass`, `quotientPass`) | Complete |
@@ -242,6 +240,6 @@ When spawning autonomous workers on this branch (`verify/compiler-framework`):
 1. Assign **disjoint file ownership** from Step 6a–6d using isolated git worktrees (`workspace: "share"`).
 2. Every worker PR/commit MUST report:
    - Exact theorem/premise discharged or Rust invariant enforced
-   - Exact commands run and pass status (`spec`, `policy-proof`, `decision-contract`, `tdfa-proof`, `cargo test -p gate-codegen`, `emitter.sh`, `replay.sh`)
+   - Exact commands run and pass status (`spec`, `policy-proof`, `decision-contract`, `tdfa-theory`, `cargo test -p gate-codegen`, `emitter.sh`)
    - Delta in Rust LoC and Lean LoC (target: shrink or hold Lean LoC steady while tightening Rust types)
 3. **Escalation rule:** If a Lean proof stalls for >4 compiler iterations on an Aeneas-extracted function, stop adding tactics and inspect the Rust helper against Section 5 — usually reshaping a loop, `Copy` atom, or helper boundary solves it in 10 lines instead of 200 lines of tactic proof.
