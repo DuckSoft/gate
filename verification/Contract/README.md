@@ -7,8 +7,11 @@ that program must agree with the source.
 
 The full production theorem is **open**. The IAP generator now has a
 [separate universal proof](../aeneas/EmitterProof.lean). [`CodegenCorrect` and `Universal`](Compiler.lean)
-state the goal. The [completed proofs](#completed-proofs) cover parts of
-the generator and the relationship between the two domains.
+state the goal, and [`Framework.lean`](Framework.lean) (summarized in
+[`verification/ARCHITECTURE.md`](../ARCHITECTURE.md)) fixes the merged compiler
+module boundaries, policy shorthand adapters, paired host route records, and
+translation-validated routing optimization stages. The [completed proofs](#completed-proofs)
+cover parts of the generator and the relationship between the two domains.
 
 ## 1. The Nix contract
 

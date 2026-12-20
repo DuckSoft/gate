@@ -32,7 +32,7 @@ def PatternDefined (read : ReadPattern) (r : RouteDecl α) : Prop :=
 def PatternsDefined (read : ReadPattern) (d : Input α) : Prop :=
   ∀ h ∈ d.hosts, ∀ r ∈ h.routes, PatternDefined read r
 
-private def matcher (read : ReadPattern) (r : RouteDecl α) (ok : PatternDefined read r) :
+def matcher (read : ReadPattern) (r : RouteDecl α) (ok : PatternDefined read r) :
     Routing.Matcher :=
   match e : r.matcher with
   | .exact key => .exact key

@@ -13,6 +13,7 @@ The site comparisons below are separate diagnostics.
 
 | Question | Where to start |
 | --- | --- |
+| How are the compiler stages, boundaries, and proof obligations structured (for humans & agent swarms)? | [Architecture & swarm handoff](ARCHITECTURE.md) and [Contract/Framework.lean](Contract/Framework.lean) |
 | Which configurations count? | [Nix validity and Rust acceptance](Contract/README.md) |
 | Does a native policy return the right Boolean and read the right claims? | [Runtime.accepted and Runtime.claims](aeneas/IAP/Runtime.lean) |
 | What connects the generated functions to the right host? | [StreamProof](aeneas/StreamProof.lean) and [ModuleText](aeneas/ModuleText.lean) |

@@ -2,6 +2,7 @@ import Contract.Parse
 import Contract.Metadata
 import Contract.Predicate
 import Contract.Budget
+import Contract.Framework
 open GateStudy.Contract
 
 #print axioms Metadata.decode_render
@@ -34,3 +35,13 @@ open GateStudy.Contract
 #print axioms GateStudy.Contract.combine
 #print axioms accepted_iff
 #print axioms codegen_iff
+#print axioms Framework.policy_pipeline_correct
+#print axioms Framework.shorthand_reuses_pipeline
+#print axioms Framework.shorthand_monotonic
+#print axioms Framework.HostSpec.ofHost_rules
+#print axioms Framework.CheckedPass.optional_ok
+#print axioms Framework.CheckedPass.required_ok
+#print axioms Framework.applyChain_preserves
+#print axioms Framework.optimizer_reuses_dispatch
+#print axioms Framework.merged_codegen_correct
+#print axioms Framework.merged_universal

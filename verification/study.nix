@@ -11,7 +11,7 @@ let
     "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing" "TDFA.Stack" "TDFA.Anchor" "TDFA.Inspect" "TDFA.Layout"
   ] else [
     "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Metadata" "Contract.Predicate"
-    "Contract.Literal" "Contract.Parse"
+    "Contract.Literal" "Contract.Parse" "Contract.Framework"
   ];
   audit = if tagged then ./TDFA/Audit.lean else ./Contract/Audit.lean;
 in
