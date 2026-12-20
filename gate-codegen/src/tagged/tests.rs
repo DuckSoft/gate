@@ -1,6 +1,6 @@
 mod export;
 use super::*;
-use crate::{compile_host, machine as routes, template, tests::reference, Kind::*};
+use crate::{compile_host, machine as routes, template, tests::reference, HostInput, Kind::*};
 use regex::Regex as Re;
 use std::{fmt::Write, fs, process::Command};
 
@@ -128,6 +128,14 @@ fn pattern(s: &str) -> Rule<'_> {
         kind: Regex,
         path: s,
         exclude: &[],
+        template: None,
+    }
+}
+
+fn pattern_with<'a>(s: &'a str, template: &'a str) -> Rule<'a> {
+    Rule {
+        template: Some(template),
+        ..pattern(s)
     }
 }
 
@@ -237,8 +245,8 @@ fn ordered_search_matches_regex_before_and_after_reduction() {
         "b(a?)|a(ab)",
     ] {
         let re = Re::new(pat).unwrap();
-        let rules = [pattern(pat)];
-        let plans = template::compile(&rules, &[Some("$0$1$2$3$4")]).unwrap();
+        let rules = [pattern_with(pat, "$0$1$2$3$4")];
+        let plans = template::compile(&rules).unwrap();
         let mut budget = Budget::new();
         let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
             .unwrap()
@@ -267,8 +275,8 @@ fn equal_route_successors_can_have_different_captures() {
     // change the winning branch, including at both ends of the alphabet.
     let pat = r"^/(?:([!a-cx-z~])|([0-9b-y])|(.))(?:(\d)|([^0-9]))$";
     let re = Re::new(pat).unwrap();
-    let rules = [pattern(pat)];
-    let plans = template::compile(&rules, &[Some("$1$2$3$4$5")]).unwrap();
+    let rules = [pattern_with(pat, "$1$2$3$4$5")];
+    let plans = template::compile(&rules).unwrap();
     let groups = &plans[0].as_ref().unwrap().groups;
     let mut budget = Budget::new();
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
@@ -289,12 +297,11 @@ fn equal_route_successors_can_have_different_captures() {
 fn skipped_plans_preserve_route_ids_and_capture_slots() {
     let rules = [
         pattern("^/n$"),
-        pattern("^/(x)$"),
-        pattern("^/(a)(?P<last>b)$"),
-        pattern("^/(ab)$"),
+        pattern_with("^/(x)$", "$$1"),
+        pattern_with("^/(a)(?P<last>b)$", "$last$1$2"),
+        pattern_with("^/(ab)$", "$1"),
     ];
-    let templates = [None, Some("$$1"), Some("$last$1$2"), Some("$1")];
-    let plans = template::compile(&rules, &templates).unwrap();
+    let plans = template::compile(&rules).unwrap();
     assert_eq!(plans[2].as_ref().unwrap().groups, [2, 1]);
     let dfa = routes(&rules).unwrap();
     let mut budget = Budget::new();
@@ -313,12 +320,15 @@ fn skipped_plans_preserve_route_ids_and_capture_slots() {
 
 #[test]
 fn replacement_only_or_unreachable_keeps_plain_body() {
-    let rules = [pattern(".*"), pattern("^/(a)$")];
-    let c = compile_host(&rules, &[Some("$$1$no"), Some("$1")], &[]).unwrap();
+    let rules = [pattern_with(".*", "$$1$no"), pattern_with("^/(a)$", "$1")];
+    let c = compile_host(HostInput {
+        routes: &rules,
+        table_prefixes: &[],
+    })
+    .unwrap();
     assert!(!c.tagged);
     assert_eq!(c.body, crate::compile(&rules, &[]).unwrap());
     assert!(c.plans[0].as_ref().unwrap().groups.is_empty());
-    assert!(compile_host(&rules, &[], &[]).is_err());
 }
 
 #[test]
@@ -328,38 +338,28 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
             kind: Prefix,
             path: "/",
             exclude: &["/xyz"],
+            template: None,
         },
         Rule {
             kind: Exact,
             path: "/ab",
             exclude: &[],
+            template: None,
         },
         Rule {
             exclude: &["/abc"],
-            ..pattern("^/(a)[b-z]*$")
+            ..pattern_with("^/(a)[b-z]*$", "$0$1")
         },
-        pattern(r"^(/ap)(/.*)$"),
-        pattern(r"^/(?:ap|api)/(?P<item>.*)$"),
-        pattern("(?i)^(/cache/files.*)(/.*)"),
-        pattern("^/v[0-9]+(/doc/.*)"),
-        pattern("b(a?)"),
-        pattern("a"),
-        pattern("^/(a)?(/?)(a*)$"),
-    ];
-    let templates = [
-        None,
-        None,
-        Some("$0$1"),
-        Some("$2$1$0"),
-        Some("$item$0"),
-        Some("$1"),
-        Some("$1"),
-        Some("$1$0"),
-        Some("$0"),
-        Some("$1$2$3"),
+        pattern_with(r"^(/ap)(/.*)$", "$2$1$0"),
+        pattern_with(r"^/(?:ap|api)/(?P<item>.*)$", "$item$0"),
+        pattern_with("(?i)^(/cache/files.*)(/.*)", "$1"),
+        pattern_with("^/v[0-9]+(/doc/.*)", "$1"),
+        pattern_with("b(a?)", "$1$0"),
+        pattern_with("a", "$0"),
+        pattern_with("^/(a)?(/?)(a*)$", "$1$2$3"),
     ];
     let select = reference(&rules);
-    let plans = template::compile(&rules, &templates).unwrap();
+    let plans = template::compile(&rules).unwrap();
     let mut budget = Budget::new();
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
@@ -389,12 +389,13 @@ fn emitted_backends_preserve_absolute_ranges_and_priority() {
         writeln!(cases, "{id} {spans:?}\t{path}").unwrap();
     }
     check_emitted("host", &cases, |hints| {
-        let c = compile_host(&rules, &templates, hints).unwrap();
+        let input = HostInput {
+            routes: &rules,
+            table_prefixes: hints,
+        };
+        let c = compile_host(input).unwrap();
         assert!(c.tagged);
-        assert_eq!(
-            c.body,
-            compile_host(&rules, &templates, hints).unwrap().body
-        );
+        assert_eq!(c.body, compile_host(input).unwrap().body);
         c.body
     });
 }
@@ -553,8 +554,8 @@ fn check_emitted(name: &str, cases: &str, generate: impl Fn(&[&str]) -> String) 
 
 #[test]
 fn checker_finds_observable_faults_and_returns_real_witnesses() {
-    let rules = [pattern("(?i)^(/cache/files.*)(/.*)")];
-    let plans = template::compile(&rules, &[Some("$1")]).unwrap();
+    let rules = [pattern_with("(?i)^(/cache/files.*)(/.*)", "$1")];
+    let plans = template::compile(&rules).unwrap();
     let mut budget = Budget::new();
     let g = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()
@@ -600,8 +601,8 @@ fn checker_finds_observable_faults_and_returns_real_witnesses() {
 
 #[test]
 fn budgets_fail_closed_before_emission() {
-    let rules = [pattern("^/(a)?b+$")];
-    let plans = template::compile(&rules, &[Some("$1")]).unwrap();
+    let rules = [pattern_with("^/(a)?b+$", "$1")];
+    let plans = template::compile(&rules).unwrap();
     let dfa = routes(&rules).unwrap();
     for mut budget in [
         Budget {
@@ -621,15 +622,15 @@ fn budgets_fail_closed_before_emission() {
     for n in [256, 257] {
         let pattern_text = "(a)".repeat(n);
         let template_text = (1..=n).map(|k| format!("${k}")).collect::<String>();
-        let result = template::compile(&[pattern(&pattern_text)], &[Some(&template_text)]);
+        let result = template::compile(&[pattern_with(&pattern_text, &template_text)]);
         assert_eq!(result.is_ok(), n == 256);
     }
 }
 
 #[test]
 fn singleton_route_projection_needs_no_refinement() {
-    let rules = [pattern("^/(a{1500})$")];
-    let plans = template::compile(&rules, &[Some("$1")]).unwrap();
+    let rules = [pattern_with("^/(a{1500})$", "$1")];
+    let plans = template::compile(&rules).unwrap();
     let mut budget = Budget::new();
     let raw = build::machine(&routes(&rules).unwrap(), &rules, &plans, &mut budget)
         .unwrap()

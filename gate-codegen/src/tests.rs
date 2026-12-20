@@ -1,4 +1,6 @@
-use super::{compile, encode, explain, machine, machine_with, Error, Kind::*, Rule, State};
+use super::{
+    compile, encode, explain, machine, machine_with, Error, HostInput, Kind::*, Rule, State,
+};
 use regex::Regex as ReferenceRegex;
 use std::{fmt::Write, fs, process::Command};
 
@@ -54,6 +56,7 @@ fn rule(kind: super::Kind, path: &str) -> Rule<'_> {
         kind,
         path,
         exclude: &[],
+        template: None,
     }
 }
 
@@ -490,17 +493,28 @@ fn explanations_name_the_fix() {
         states: 3812,
         limit: 4 << 20,
     };
-    let m = explain(host, &rules, &[], &native);
+    let input = HostInput {
+        routes: &rules,
+        table_prefixes: &[],
+    };
+    let m = explain(host, input, &native);
     assert!(m.contains("app.example.net") && m.contains("3812") && m.contains("4 MiB"));
     assert!(m.contains(
         r#"services.gate.virtualHosts."app.example.net".routing.tablePrefixes = [ "/" ];"#
     ));
     assert!(m.contains(r#"[ "/api" ]"#));
-    assert!(explain(host, &rules, &["/api"], &native).contains("add more subtrees"));
+    assert!(explain(
+        host,
+        HostInput {
+            routes: &rules,
+            table_prefixes: &["/api"],
+        },
+        &native
+    )
+    .contains("add more subtrees"));
     let m = explain(
         host,
-        &rules,
-        &[],
+        input,
         &Error::Automaton {
             budget: "DFA states",
             limit: 65536,
@@ -509,8 +523,7 @@ fn explanations_name_the_fix() {
     assert!(m.contains("tablePrefixes cannot help") && m.contains(r#""^/word\\b""#));
     let m = explain(
         host,
-        &rules,
-        &[],
+        input,
         &Error::Unsupported {
             rule: 1,
             feature: "word boundary (\\b or \\B)",
@@ -519,8 +532,7 @@ fn explanations_name_the_fix() {
     assert!(m.contains(r#"pattern "^/word\\b""#) && m.contains("(?:[^A-Za-z0-9_]|$)"));
     let m = explain(
         host,
-        &rules,
-        &[],
+        input,
         &Error::TableTooLarge {
             states: 9,
             classes: 3,
@@ -530,8 +542,7 @@ fn explanations_name_the_fix() {
     assert!(m.contains("cannot reduce this further"));
     let m = explain(
         host,
-        &rules,
-        &[],
+        input,
         &Error::TooManyRoutes {
             routes: 5000,
             limit: 4096,

@@ -17,7 +17,6 @@ mod template;
 mod thompson;
 
 pub use plans::{Piece, Template};
-pub use tagged::TaggedReference;
 
 use state::{State, ALPHABET};
 use std::borrow::Cow;
@@ -26,11 +25,21 @@ use std::fmt::Write;
 
 pub use priority::Kind;
 
+/// One route in original host declaration order, pairing its matcher,
+/// raw-prefix exclusions, and optional action template.
 #[derive(Clone, Copy, Debug)]
 pub struct Rule<'a> {
     pub kind: Kind,
     pub path: &'a str,
     pub exclude: &'a [&'a str],
+    pub template: Option<&'a str>,
+}
+
+/// Complete host-level routing input passed from `build.rs` to `gate-codegen`.
+#[derive(Clone, Copy, Debug)]
+pub struct HostInput<'a> {
+    pub routes: &'a [Rule<'a>],
+    pub table_prefixes: &'a [&'a str],
 }
 
 #[derive(Debug, PartialEq)]
@@ -131,7 +140,8 @@ fn machine(rules: &[Rule<'_>]) -> Result<Vec<State>> {
 }
 
 /// Emit the body of a safe Rust function taking ASCII bytes named path.
-pub fn compile(rules: &[Rule<'_>], prefixes: &[&str]) -> Result<String> {
+#[cfg(test)]
+fn compile(rules: &[Rule<'_>], prefixes: &[&str]) -> Result<String> {
     let states = machine(rules)?;
     let plan = plan::Plan::new(&states, prefixes)?;
     emit::render(&plan)
@@ -153,31 +163,23 @@ impl Compiled {
     }
 }
 
-/// Compile the exact action for each rule in original host order. A regex
-/// replacement can require a plan even if it only contains escaped dollars.
-pub fn compile_host(
-    rules: &[Rule<'_>],
-    templates: &[Option<&str>],
-    prefixes: &[&str],
-) -> Result<Compiled> {
-    compile_host_observed(rules, templates, prefixes, |_| {})
+/// Primary build-host routing entry point: compile one host's paired routes
+/// (in original declaration order) and table prefixes into a selector.
+pub fn compile_host(host: HostInput<'_>) -> Result<Compiled> {
+    compile_host_with(host, |_| {})
 }
 
-/// Observe the raw graph once if this host uses a tagged selector.
-/// The callback borrows the exact graph passed to the optimizer.
-pub fn compile_host_observed(
-    rules: &[Rule<'_>],
-    templates: &[Option<&str>],
-    prefixes: &[&str],
-    inspect: impl FnOnce(TaggedReference<'_>),
+fn compile_host_with(
+    host: HostInput<'_>,
+    inspect: impl FnOnce(tagged::TaggedReference<'_>),
 ) -> Result<Compiled> {
-    let states = machine(rules)?;
-    let plans = template::compile(rules, templates)?;
-    let generated = tagged::compile(&states, rules, &plans, prefixes, inspect)?;
+    let states = machine(host.routes)?;
+    let plans = template::compile(host.routes)?;
+    let generated = tagged::compile(&states, host.routes, &plans, host.table_prefixes, inspect)?;
     let tagged = generated.is_some();
     let body = match generated {
         Some(body) => body,
-        None => emit::render(&plan::Plan::new(&states, prefixes)?)?,
+        None => emit::render(&plan::Plan::new(&states, host.table_prefixes)?)?,
     };
     Ok(Compiled {
         body,
@@ -186,8 +188,25 @@ pub fn compile_host_observed(
     })
 }
 
+/// Diagnostic observer hooks separated from the primary `compile_host` entry point.
+pub mod observe {
+    pub use crate::tagged::TaggedReference;
+    use crate::{compile_host_with, Compiled, HostInput, Result};
+
+    /// Observe the raw graph once if this host uses a tagged selector.
+    /// The callback borrows the exact graph passed to the optimizer.
+    pub fn compile_host(
+        host: HostInput<'_>,
+        inspect: impl FnOnce(TaggedReference<'_>),
+    ) -> Result<Compiled> {
+        compile_host_with(host, inspect)
+    }
+}
+
 /// Explain a compile failure for one virtual host in terms of its NixOS options.
-pub fn explain(host: &str, rules: &[Rule<'_>], prefixes: &[&str], e: &Error) -> String {
+pub fn explain(host: &str, input: HostInput<'_>, e: &Error) -> String {
+    let rules = input.routes;
+    let prefixes = input.table_prefixes;
     let option = format!("services.gate.virtualHosts.{host:?}.routing.tablePrefixes");
     let describe = |i: usize| match rules.get(i) {
         Some(r) if r.kind == Kind::Regex => format!("pattern {:?}", r.path),

@@ -10,7 +10,7 @@ use gate_codegen::selectors as selector_source;
 #[path = "src/site.rs"]
 mod site;
 
-use gate_codegen::{policy, Kind, Rule};
+use gate_codegen::{policy, HostInput, Kind, Rule};
 use model::{Action, ProxyPath, RouteMatch};
 use std::{env, fs, path::PathBuf};
 
@@ -78,7 +78,7 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
         &mut source,
         &mut selectors,
         |i, host| {
-            let rules: Vec<_> = host
+            let routes: Vec<_> = host
                 .routes
                 .iter()
                 .map(|r| Rule {
@@ -89,38 +89,37 @@ fn generate(site: &model::Site, filename: &str, dump: Option<&std::path::Path>) 
                     },
                     path: r.path,
                     exclude: r.exclude,
+                    template: match &r.action {
+                        Action::File(file) => Some(file.relative),
+                        Action::Redirect { target, .. } => Some(*target),
+                        Action::Proxy {
+                            path: ProxyPath::Rewrite(t),
+                            ..
+                        } => Some(*t),
+                        _ => None,
+                    },
                 })
                 .collect();
-            let prefixes = host.table_prefixes;
-            let templates = host
-                .routes
-                .iter()
-                .map(|r| match &r.action {
-                    Action::File(file) => Some(file.relative),
-                    Action::Redirect { target, .. } => Some(*target),
-                    Action::Proxy {
-                        path: ProxyPath::Rewrite(t),
-                        ..
-                    } => Some(*t),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
+            let input = HostInput {
+                routes: &routes,
+                table_prefixes: host.table_prefixes,
+            };
             // Every host gets a compiled selector. There is no runtime fallback:
             // a host that can't compile fails the build with an explanation.
-            let compiled =
-                gate_codegen::compile_host_observed(&rules, &templates, prefixes, |raw| {
-                    if let Some(dir) = dump {
-                        let out = fs::File::create(dir.join(format!("{i}.json"))).unwrap();
-                        raw.write_json(std::io::BufWriter::new(out)).unwrap();
-                    }
-                });
+            let compiled = match dump {
+                Some(dir) => gate_codegen::observe::compile_host(input, |raw| {
+                    let out = fs::File::create(dir.join(format!("{i}.json"))).unwrap();
+                    raw.write_json(std::io::BufWriter::new(out)).unwrap();
+                }),
+                None => gate_codegen::compile_host(input),
+            };
             match compiled {
                 Ok(compiled) => {
                     let plans = compiled.render_plans();
                     (compiled.tagged, compiled.body, plans)
                 }
                 Err(e) => {
-                    eprintln!("{}", gate_codegen::explain(host.name, &rules, prefixes, &e));
+                    eprintln!("{}", gate_codegen::explain(host.name, input, &e));
                     std::process::exit(1);
                 }
             }

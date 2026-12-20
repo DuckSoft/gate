@@ -413,6 +413,7 @@ fn node_roles_agree_with_priority_rows() {
             kind,
             path,
             exclude: &["/abc", "/ab", "/abc"],
+            template: None,
         };
         nfa.add(id, &rule).unwrap();
     }

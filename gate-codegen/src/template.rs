@@ -41,22 +41,12 @@ fn parse(re: &Regex, replacement: &str) -> Template {
     plan
 }
 
-pub(super) fn compile(
-    rules: &[Rule<'_>],
-    templates: &[Option<&str>],
-) -> Result<Vec<Option<Template>>> {
-    if templates.len() != rules.len() {
-        return Err(Error::Invalid {
-            rule: None,
-            message: "route and template counts differ".into(),
-        });
-    }
+pub(super) fn compile(rules: &[Rule<'_>]) -> Result<Vec<Option<Template>>> {
     let mut bytes = 0;
     rules
         .iter()
-        .zip(templates)
         .enumerate()
-        .map(|(id, (r, t))| {
+        .map(|(id, r)| {
             if r.kind != Kind::Regex {
                 return Ok(None);
             }
@@ -66,7 +56,7 @@ pub(super) fn compile(
             };
             // Retain the old startup acceptance check even for unreachable patterns.
             let re = Regex::new(r.path).map_err(|e| invalid(e.to_string()))?;
-            let Some(t) = t.filter(|s| s.contains('$')) else {
+            let Some(t) = r.template.filter(|s| s.contains('$')) else {
                 return Ok(None);
             };
             bytes += t.len();
