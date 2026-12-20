@@ -11,7 +11,7 @@ let
     "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing" "TDFA.Stack" "TDFA.Anchor" "TDFA.Inspect" "TDFA.Layout"
   ] else [
     "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Metadata" "Contract.Predicate"
-    "Contract.Literal" "Contract.Parse" "Contract.Framework"
+    "Contract.Literal" "Contract.Parse" "Contract.SiteText" "Contract.Framework"
   ];
   audit = if tagged then ./TDFA/Audit.lean else ./Contract/Audit.lean;
 in
@@ -63,6 +63,9 @@ pkgs.runCommand "gate-${name}-study" {
     exit 1
   fi
   leanchecker -v "''${modules[@]}"
+  ${pkgs.lib.optionalString (!tagged) ''
+    lean -DwarningAsError=true --run Contract/SiteCheck.lean ${../src/site.rs} | grep -qx 'accepted hosts=0 policies=0 providers=0'
+  ''}
   mkdir -p "$out/Spec" "$out/TDFA"
   cp audit "$out/"
   cp Spec/Path.olean "$out/Spec/"

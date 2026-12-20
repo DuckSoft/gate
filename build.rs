@@ -2,7 +2,7 @@
 //! keeps the compiler on the build host even for cross-compilation.
 #[path = "src/fixture.rs"]
 mod fixture;
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 #[path = "src/model.rs"]
 mod model;
 use gate_codegen::policy::input as policy_input;
@@ -20,6 +20,8 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=GATE_TDFA_DIR");
     let dump = env::var_os("GATE_TDFA_DIR").map(PathBuf::from);
+    validate_site(&site::SITE);
+    validate_site(&fixture::SITE);
     generate(&site::SITE, "selectors.rs", dump.as_deref());
     generate(&fixture::SITE, "fixture_selectors.rs", None);
     let native = policies(&site::SITE, site::POLICY_INPUTS, "policies.rs");
@@ -36,6 +38,53 @@ fn main() {
         fixture::POLICY_INPUTS,
         "fixture_policies.rs",
     );
+}
+
+fn validate_site(site: &model::Site) {
+    for listener in site.listeners {
+        for &(_, host) in listener.names {
+            if host.0 >= site.hosts.len() {
+                eprintln!(
+                    "gate: listener {:?} references out-of-range host {}",
+                    listener.name, host.0
+                );
+                std::process::exit(1);
+            }
+        }
+    }
+    for host in site.hosts {
+        for &(_, provider) in host.callbacks {
+            if provider.0 >= site.providers.len() {
+                eprintln!(
+                    "gate: host {:?} callback references out-of-range provider {}",
+                    host.name, provider.0
+                );
+                std::process::exit(1);
+            }
+        }
+        for route in host.routes {
+            if let Some(policy) = route.policy {
+                if policy.0 >= site.policies.len() {
+                    eprintln!(
+                        "gate: host {:?} route {:?} references out-of-range policy {}",
+                        host.name, route.path, policy.0
+                    );
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+    for policy in site.policies {
+        if let model::AuthBackend::Oidc { provider } = policy.backend {
+            if provider.0 >= site.providers.len() {
+                eprintln!(
+                    "gate: policy {:?} references out-of-range provider {}",
+                    policy.name, provider.0
+                );
+                std::process::exit(1);
+            }
+        }
+    }
 }
 
 fn policies(site: &model::Site, inputs: &[policy_input::NativeV1], file: &str) -> PathBuf {

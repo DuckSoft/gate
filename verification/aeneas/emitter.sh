@@ -83,7 +83,7 @@ for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Batch TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
-    Contract/Literal Contract/Parse Contract/Framework; do
+    Contract/Literal Contract/Parse Contract/SiteText Contract/Framework; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
@@ -156,6 +156,7 @@ grep -Fq "'GateStudy.PlanProof.borrowed' " audit
 grep -Fq "'GateStudy.PlanProof.emitted' " audit
 grep -Fq "'GateStudy.MachineRequest.same' " audit
 grep -Fq "'GateStudy.MachineRequest.requests' " audit
+grep -Fq "'GateStudy.MachineRequest.siteRequests' " audit
 for name in PlanGroups.test PlanGroups.active PlanGroups.empty LiveSetProof.Plain.aligned SelectorText.plans SelectorText.generated; do
   grep -Fq "'GateStudy.$name' " audit
 done
@@ -278,6 +279,8 @@ grep -Fq "'GateStudy.TagText.roundtrip' " audit
 grep -Fq "'GateStudy.KeyProof.correct' " audit
 grep -Fq "'GateStudy.KeyProof.order' " audit
 grep -Fq "'GateStudy.Contract.host_rules' " audit
+grep -Fq "'GateStudy.Contract.SiteText.roundtrip' " audit
+grep -Fq "'GateStudy.Contract.SiteText.decode_roundtrip' " audit
 grep -Fq "'GateStudy.Producer.output' " audit
 grep -Fq "'GateStudy.Producer.trace' " audit
 grep -Fq "'GateStudy.Producer.lowering' " audit
@@ -285,6 +288,10 @@ grep -Fq "'GateStudy.Producer.source' " audit
 grep -Fq "'GateStudy.Producer.compiler' " audit
 grep -Fq "'GateStudy.Producer.requests' " audit
 grep -Fq "'GateStudy.Producer.universal' " audit
+grep -Fq "'GateStudy.Producer.SiteLocal.toLocal' " audit
+grep -Fq "'GateStudy.Producer.siteSource' " audit
+grep -Fq "'GateStudy.Producer.siteRequests' " audit
+grep -Fq "'GateStudy.Producer.siteUniversal' " audit
 grep -Fq "'GateStudy.ReaderIds.index' " audit
 grep -Fq "'GateStudy.ReaderIds.native' " audit
 grep -Fq "'GateStudy.ReaderDecision.policy' " audit

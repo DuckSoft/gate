@@ -58,6 +58,17 @@ theorem requests (api : Producer.Local driver project patterns site)
       have eq := same built (Path.canonical_of_success path).1 (room p path)
       simp only [eq]
 
+theorem siteRequests {project : Config → Input Unit} {patterns : ReadPattern}
+    (api : Producer.SiteLocal driver project patterns)
+    (c f p) (h : RustAccepted project (EmitterProof.build project (Producer.environment driver)) c f p) :
+    ∃ ok : PatternsDefined patterns (project c), ∀ j : HostId (project c),
+      ∀ (ctx : Context (routeCount (project c) j) (project c).policies.length)
+        (size : SessionInput.fits ctx) raw, fits raw →
+        run SiteText.read f j.val (SessionInput.encode ctx size) raw =
+          some (decidePath (meaning h.nix ok j) ctx raw) :=
+  requests api.toLocal c f p h
+
 #print axioms same
 #print axioms requests
+#print axioms siteRequests
 end GateStudy.MachineRequest

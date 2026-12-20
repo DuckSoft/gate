@@ -1,4 +1,5 @@
 import Compose.SessionInput
+import Contract.SiteText
 
 open Aeneas Aeneas.Std GateStudy.Loops GateStudy.Contract GateStudy.StreamProof
 open GateStudy.FilesProof
@@ -140,8 +141,59 @@ theorem universal {exports : Config → Prop} {run : Execution α Program}
     Universal exports project patterns (EmitterProof.build project (environment driver)) run :=
   combine frontend (compiler api backend)
 
+/-- Concrete `site.rs` header obligation discharging the abstract `SiteReader`
+    parameter via `Contract.SiteText.read` and `SiteText.roundtrip`. Any trailing
+    Rust body `tail` (`POLICY_INPUTS`, `SITE`, listeners, pools, TLS, etc.) after
+    the three single-source-of-truth decision tables is allowed. -/
+structure SiteLocal (driver : Driver Config Program H C R) (project : Config → Input Unit)
+    (patterns : ReadPattern) : Prop where
+  header : ∀ c b, NixValid (project c) → driver.prepare c = .ok b →
+    ∃ tail, b.site = (SiteText.renderHeader (project c) ++ tail).toUTF8
+  count : ∀ c b, NixValid (project c) → driver.prepare c = .ok b →
+    b.hosts.val.length = (project c).hosts.length
+  host : ∀ c b (wf : NixValid (project c)) (prep : driver.prepare c = .ok b)
+    (j : HostId (project c)) (i : Usize), i.val = j.val → ∀ tagged body plans,
+    driver.compile.call b.compiler (i,b.hosts.val[j.val]'(by
+      rw [count c b wf prep]; exact j.isLt)) = .ok (tagged,body,plans) →
+    Compiled patterns ((project c).hosts.get j) tagged body plans
+
+theorem SiteLocal.toLocal {project : Config → Input Unit} {patterns : ReadPattern}
+    (api : SiteLocal driver project patterns) :
+    Local driver project patterns SiteText.read where
+  metadata c b wf prep := by
+    obtain ⟨tail, hsite⟩ := api.header c b wf prep
+    rw [hsite]
+    exact SiteText.roundtrip (project c) tail
+  count := api.count
+  host := api.host
+
+theorem siteSource {project : Config → Input Unit} {patterns : ReadPattern}
+    (api : SiteLocal driver project patterns) :
+    CodegenCorrect project patterns (retain (EmitterProof.build project (environment driver)))
+      (DecisionProof.execution (decoder SiteText.read)) :=
+  source api.toLocal
+
+theorem siteRequests {project : Config → Input Unit} {patterns : ReadPattern}
+    (api : SiteLocal driver project patterns) :
+    ∀ c f p (h : RustAccepted project (EmitterProof.build project (environment driver)) c f p),
+      ∃ ok : PatternsDefined patterns (project c), ∀ j : HostId (project c),
+        ∀ (ctx : Spec.Context (routeCount (project c) j) (project c).policies.length)
+          (size : SessionInput.fits ctx) raw,
+        ReaderDecision.interpret SiteText.read f j.val (SessionInput.encode ctx size) raw =
+          some (Spec.decidePath (meaning h.nix ok j) ctx raw) :=
+  requests api.toLocal
+
+theorem siteUniversal {exports : Config → Prop} {run : Execution Unit Program}
+    {project : Config → Input Unit} {patterns : ReadPattern}
+    (frontend : ∀ c, exports c → NixValid (project c))
+    (api : SiteLocal driver project patterns) (backend : Implements SiteText.read driver.rustc run) :
+    Universal exports project patterns (EmitterProof.build project (environment driver)) run :=
+  universal frontend api.toLocal backend
+
 end GateStudy.Producer
 #print axioms GateStudy.Contract.host_rules
+#print axioms GateStudy.Contract.SiteText.roundtrip
+#print axioms GateStudy.Contract.SiteText.decode_roundtrip
 #print axioms GateStudy.Producer.output
 #print axioms GateStudy.Producer.trace
 #print axioms GateStudy.Producer.lowering
@@ -149,3 +201,7 @@ end GateStudy.Producer
 #print axioms GateStudy.Producer.compiler
 #print axioms GateStudy.Producer.requests
 #print axioms GateStudy.Producer.universal
+#print axioms GateStudy.Producer.SiteLocal.toLocal
+#print axioms GateStudy.Producer.siteSource
+#print axioms GateStudy.Producer.siteRequests
+#print axioms GateStudy.Producer.siteUniversal

@@ -184,17 +184,21 @@ for patterns on *every* route, including unreachable routes.
 | --- | --- |
 | [Producer.trace](../aeneas/Compose/Producer.lean) | A successful extracted stream and the local obligations determine all ordered host calls, the complete selector module and pattern coverage. |
 | [FilesProof.domain](../aeneas/Compose/FilesProof.lean) | Retaining the exact files for interpretation accepts exactly the original successful builds. Failure to read an emitted file cannot silently discard a configuration. |
-| [Producer.source](../aeneas/Compose/Producer.lean) | Given `Local`, interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
-| [Producer.requests](../aeneas/Compose/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
-| [Producer.universal](../aeneas/Compose/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
+| [`Producer.source`](../aeneas/Compose/Producer.lean) / [`Producer.siteSource`](../aeneas/Compose/Producer.lean) | Given `Local` (or concrete `SiteLocal` with `SiteText.read`), interpreting the emitted files preserves predicate results, route IDs, capture spans and request outcomes. |
+| [`Producer.requests`](../aeneas/Compose/Producer.lean) / [`Producer.siteRequests`](../aeneas/Compose/Producer.lean) | For every session context that fits its Rust representation, the request interpreter also uses machine IDs and the extracted snapshot methods. |
+| [`Producer.universal`](../aeneas/Compose/Producer.lean) / [`Producer.siteUniversal`](../aeneas/Compose/Producer.lean) | Adding the frontend and backend premises gives the compiled-program statement for all exports. |
 
 [Metadata.decode_render](Metadata.lean) resolves inherited access, public
-routes, interleaved external policies and provider schemas. The
-[selector reader](../aeneas/Compose/ModuleText.lean) parses the complete module,
-including the host dispatch indices and plan literals. Only the
-`site.rs` metadata reader is supplied as a parameter.
+routes, interleaved external policies and provider schemas.
+[`SiteText.roundtrip` and `SiteText.decode_roundtrip`](SiteText.lean)
+concretely instantiate `SiteReader Unit` by reusing [`Contract.Literal`](Literal.lean)
+over the single-source-of-truth `ROUTE_POLICIES` / `POLICY_PROVIDERS` /
+`PROVIDER_SCHEMAS` header emitted by [`nix/render.nix`](../../nix/render.nix)
+and referenced directly by `SITE` (independently differentially checked by
+[`SiteCheck.lean`](SiteCheck.lean)). The [selector reader](../aeneas/Compose/ModuleText.lean)
+parses the complete selector module, including host dispatch indices and plan literals.
 
-[MachineRequest.requests](../aeneas/Compose/MachineRequest.lean) specializes the
+[`MachineRequest.requests` and `MachineRequest.siteRequests`](../aeneas/Compose/MachineRequest.lean) specialize the
 request result to machine-sized capture offsets, provided a successful
 canonicalization fits a Rust slice. It uses the extracted snapshot
 methods. This is a source-level result. The compiled-program theorem
@@ -210,10 +214,12 @@ that fit a Rust slice.
 
 ## Remaining proof work
 
-1. **Nix export and site metadata.** Show that the actual module and
-   renderer produce the typed projection, ordered declarations and
-   `site.rs` tables used by the model. Establish that the build script
-   passes those inputs unchanged to the extracted functions.
+1. **Nix export and `build.rs` wiring.** [`SiteText.lean`](SiteText.lean) now
+   discharges the `SiteReader` parameter over the single-source-of-truth `site.rs`
+   decision-table header (`Producer.SiteLocal`, differentially checked by
+   [`SiteCheck.lean`](SiteCheck.lean)). What remains at this boundary is the
+   Nix module's own projection soundness (`exports → NixValid`) and confirming
+   that `build.rs` forwards `SITE.hosts` unchanged to the extracted functions.
 2. **Pattern and template lowering.** Fix the independent interpretation
    of regex and replacement text. Relate the Rust HIR, numbered search
    instructions, recognition graph and requested group indices to it.

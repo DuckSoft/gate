@@ -17,7 +17,8 @@ The site comparisons below are separate diagnostics.
 | Which configurations count? | [Nix validity and Rust acceptance](Contract/README.md) |
 | Does a native policy return the right Boolean and read the right claims? | [Runtime.accepted and Runtime.claims](aeneas/IAP/Runtime.lean) |
 | What connects the generated functions to the right host? | [StreamProof](aeneas/Compose/StreamProof.lean) and [ModuleText](aeneas/Compose/ModuleText.lean) |
-| When does the generated source preserve every decision? | [Producer.source and Producer.requests](aeneas/Compose/Producer.lean) |
+| How does Lean read `site.rs` decision metadata back from UTF-8? | [Contract/SiteText.lean](Contract/SiteText.lean) and [Contract/SiteCheck.lean](Contract/SiteCheck.lean) |
+| When does the generated source preserve every decision? | [Producer.source, Producer.siteSource, and Producer.siteRequests](aeneas/Compose/Producer.lean) |
 | Which result uses the Rust snapshot methods and machine-sized capture offsets together? | [MachineRequest.requests](aeneas/Compose/MachineRequest.lean) |
 | What does the compiled-program theorem still require? | [Remaining proof work](Contract/README.md#remaining-proof-work) |
 

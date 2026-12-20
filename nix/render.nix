@@ -167,18 +167,66 @@ let
           download_name = optionalString r.file.downloadNameParameter;
         }
       })";
+  inlineStrings = values: "&[${lib.concatMapStringsSep ", " quote values}]";
+  inlineClaim =
+    key: c:
+    "Claim { name: ${quote key}, source: ClaimSource::${if c.source == "idToken" then "IdToken" else "UserInfo"}, kind: ClaimType::${if c.type == "string" then "String" else "StringList"}, requires: ${inlineStrings c.requiresScopes} }";
+  hostRouteList =
+    h:
+    lib.mapAttrsToList (
+      p: r: {
+        path = p;
+        matcher = if r.match == "exact" then "RouteMatch::Exact" else "RouteMatch::Prefix";
+        route = r;
+      }
+    ) h.locations
+    ++ map (r: {
+      path = r.regex;
+      matcher = "RouteMatch::Regex";
+      route = r;
+    }) h.patterns;
+  routeAccessExpr =
+    host: r:
+    let
+      p = routes.access host r;
+    in
+    if p == "public" then "None" else "Some(${policyIds.${p}})";
+  routePolicies =
+    lib.concatMapStrings (
+      name:
+      let
+        h = cfg.virtualHosts.${name};
+        entries = map (entry: routeAccessExpr h entry.route) (hostRouteList h);
+      in
+      "&[${lib.concatStringsSep ", " entries}],\n"
+    ) (builtins.attrNames cfg.virtualHosts);
+  policyProviders =
+    lib.concatMapStrings (
+      name:
+      let
+        p = cfg.accessPolicies.${name};
+      in
+      "${if p.forwardAuth != null then "None" else "Some(${providerIds.${p.oidc.provider}})"},\n"
+    ) (builtins.attrNames cfg.accessPolicies);
+  providerSchemas =
+    lib.concatMapStrings (
+      name:
+      let
+        p = cfg.oidc.providers.${name};
+        plan = claimsPolicy.plan p;
+        claims = lib.concatStringsSep ", " (lib.mapAttrsToList inlineClaim plan.fields);
+      in
+      "ProviderSchema { name: ${quote name}, scopes: ${inlineStrings p.scopes}, claims: &[${claims}] },\n"
+    ) (builtins.attrNames cfg.oidc.providers);
+
   route =
-    host: path: matcher: r:
+    hostIdx: routeIdx: host: path: matcher: r:
     struct "Route" {
       inherit matcher;
       path = quote path;
       action = action path r;
       websocket = boolToString r.websocket;
-      policy =
-        let
-          p = routes.access host r;
-        in
-        if p == "public" then "None" else "Some(${policyIds.${p}})";
+      policy = "ROUTE_POLICIES[${toString hostIdx}][${toString routeIdx}]";
       signed = optionalString r.signedLink;
       nginx_key = boolToString (
         r.signedLink != null && cfg.signedLinks.${r.signedLink}.format == "nginx-set"
@@ -205,13 +253,12 @@ let
       api = boolToString (r.unauthenticated == "status401");
     };
   host =
-    name: h:
+    hostIdx: name: h:
     let
       routes = array (
-        lib.mapAttrsToList (
-          p: r: route h p (if r.match == "exact" then "RouteMatch::Exact" else "RouteMatch::Prefix") r
-        ) h.locations
-        ++ map (r: route h r.regex "RouteMatch::Regex" r) h.patterns
+        lib.imap0 (
+          routeIdx: entry: route hostIdx routeIdx h entry.path entry.matcher entry.route
+        ) (hostRouteList h)
       );
     in
     struct "Host" {
@@ -228,23 +275,19 @@ let
       inherit routes;
     };
   provider =
-    name: p:
+    provIdx: name: p:
     let
       plan = claimsPolicy.plan p;
+      schemaRef = "PROVIDER_SCHEMAS[${toString provIdx}]";
     in struct "Provider" {
       group = optionalString p.groupsClaim;
-      name = quote name;
+      name = "${schemaRef}.name";
       issuer = quote p.issuer;
       client = quote p.clientId;
       credential = quote ("oidc-" + name);
-      scopes = strings p.scopes;
+      scopes = "${schemaRef}.scopes";
       schema_hash = quote plan.hash;
-      claims = table (key: c: struct "Claim" {
-        name = quote key;
-        source = "ClaimSource::${if c.source == "idToken" then "IdToken" else "UserInfo"}";
-        kind = "ClaimType::${if c.type == "string" then "String" else "StringList"}";
-        requires = strings c.requiresScopes;
-      }) plan.fields;
+      claims = "${schemaRef}.claims";
       claims_request = if plan.requestJSON == null then "None" else
         "Some(${struct "ClaimsRequest" {
           json = quote plan.requestJSON;
@@ -276,35 +319,33 @@ let
     }
   ) (lib.filterAttrs (_: p: p.oidc != null) cfg.accessPolicies);
   policy =
-    name: p:
+    policyIdx: name: p:
     struct "Policy" {
       name = quote name;
       backend =
         if p.forwardAuth == null then
-          struct "AuthBackend::Oidc" {
-            provider = providerIds.${p.oidc.provider};
-          }
+          "AuthBackend::oidc(POLICY_PROVIDERS[${toString policyIdx}])"
         else
-          struct "AuthBackend::Forward" {
-            check = quote p.forwardAuth.checkUrl;
-            socket = optionalString p.forwardAuth.unixSocket;
-            login = quote p.forwardAuth.loginPath;
-          };
+          "AuthBackend::forward(POLICY_PROVIDERS[${toString policyIdx}], ${quote p.forwardAuth.checkUrl}, ${optionalString p.forwardAuth.unixSocket}, ${quote p.forwardAuth.loginPath})";
       identity = boolToString p.passIdentity;
     };
+  indexedTable =
+    render: attrs:
+    array (lib.imap0 (i: name: render i name attrs.${name}) (builtins.attrNames attrs));
   site = struct "Site" {
     access_log = boolToString cfg.accessLog;
     listeners = table listener cfg.listeners;
-    hosts = table host cfg.virtualHosts;
+    hosts = indexedTable host cfg.virtualHosts;
     pools = table pool cfg.upstreams;
-    providers = table provider cfg.oidc.providers;
-    policies = table policy cfg.accessPolicies;
+    providers = indexedTable provider cfg.oidc.providers;
+    policies = indexedTable policy cfg.accessPolicies;
     networks = strings (builtins.attrNames networkIds);
   };
   # Validate only the directory itself for opt-outs. Never inspect runtime paths.
   directRoots = lib.unique (lib.concatMap (h:
     map (r: r.file.root) (lib.filter routes.directStore (builtins.attrValues h.locations ++ h.patterns))
   ) (builtins.attrValues cfg.virtualHosts));
+  tableBlock = body: if body == "" then "&[];" else "&[\n${body}];";
 in
 pkgs.writeTextFile {
   name = "gate-site.rs";
@@ -312,6 +353,12 @@ pkgs.writeTextFile {
     use crate::model::*;
     #[allow(unused_imports)]
     use crate::policy_input::{Condition, Expr, NativeV1};
+    #[allow(dead_code)]
+    const ROUTE_POLICIES: &[&[Option<PolicyId>]] = ${tableBlock routePolicies}
+    #[allow(dead_code)]
+    const POLICY_PROVIDERS: &[Option<ProviderId>] = ${tableBlock policyProviders}
+    #[allow(dead_code)]
+    const PROVIDER_SCHEMAS: &[ProviderSchema] = ${tableBlock providerSchemas}
     #[allow(dead_code)]
     pub static POLICY_INPUTS: &[NativeV1] = ${policyInputs};
     pub static SITE: Site = ${site};

@@ -231,6 +231,15 @@ pub struct SessionPolicy {
     pub refresh_before: Option<i64>,
 }
 pub use crate::policy_input::{Claim, ClaimSource, ClaimType};
+/// Decision-bearing provider schema shared between `SITE` and the verified
+/// `site.rs` metadata header.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy)]
+pub struct ProviderSchema {
+    pub name: Text,
+    pub scopes: &'static [Text],
+    pub claims: &'static [Claim],
+}
 #[derive(Debug)]
 pub struct ClaimsRequest {
     pub json: Text,
@@ -261,6 +270,33 @@ pub enum AuthBackend {
         socket: Option<Text>,
         login: Text,
     },
+}
+
+#[allow(dead_code)]
+impl AuthBackend {
+    pub const fn oidc(provider: Option<ProviderId>) -> Self {
+        match provider {
+            Some(provider) => Self::Oidc { provider },
+            None => panic!("OIDC policy missing provider in POLICY_PROVIDERS"),
+        }
+    }
+
+    pub const fn forward(
+        provider: Option<ProviderId>,
+        check: Text,
+        socket: Option<Text>,
+        login: Text,
+    ) -> Self {
+        assert!(
+            provider.is_none(),
+            "forwardAuth policy unexpectedly had provider in POLICY_PROVIDERS"
+        );
+        Self::Forward {
+            check,
+            socket,
+            login,
+        }
+    }
 }
 
 #[derive(Debug)]

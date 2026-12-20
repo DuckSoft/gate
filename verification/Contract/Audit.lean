@@ -1,4 +1,5 @@
 import Contract.Parse
+import Contract.SiteText
 import Contract.Metadata
 import Contract.Predicate
 import Contract.Budget
@@ -28,6 +29,8 @@ open GateStudy.Contract
 #print axioms Literal.literal
 #print axioms Literal.decimal
 #print axioms Parse.roundtrip
+#print axioms SiteText.roundtrip
+#print axioms SiteText.decode_roundtrip
 #print axioms Predicate.trace_emit
 #print axioms Predicate.calls_correct
 #print axioms Predicate.generate_total
