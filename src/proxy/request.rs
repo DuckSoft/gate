@@ -40,6 +40,12 @@ impl RequestTarget {
             .map(RawQuery)
     }
 
+    pub(super) fn reusable_path_and_query(&self) -> Option<&http::uri::PathAndQuery> {
+        self.path_and_query
+            .as_ref()
+            .filter(|pq| pq.path() == &*self.path)
+    }
+
     pub(super) fn original_target(&self) -> String {
         match self.query() {
             Some(q) => format!("{}?{}", &*self.path, q.as_str()),
@@ -150,6 +156,20 @@ fn upstream_path(transform: ProxyPath, caps: &Captures<'_>) -> Option<String> {
         }
         ProxyPath::Rewrite(template) => Some(canon(&caps.expand(template))?.into_string()),
     }
+}
+
+fn plan_target(
+    rewrite: &Rewrite,
+    target: &RequestTarget,
+    caps: &Captures<'_>,
+    suffix_len: usize,
+) -> std::result::Result<TargetBase, u16> {
+    if matches!(rewrite.path, ProxyPath::Preserve) && matches!(rewrite.query, QueryPlan::Preserve) {
+        if let Some(pq) = target.reusable_path_and_query() {
+            return Ok(TargetBase::Reuse(pq.clone()));
+        }
+    }
+    plan_target_base(rewrite, target.query(), caps, suffix_len)
 }
 
 fn plan_target_base(
@@ -610,7 +630,7 @@ impl Gateway {
             .route
             .and_then(|rid| self.rules.rewrites.route(host_id, rid))
             .map_or(0, |p| p.query_suffix.len());
-        let base = match plan_target_base(rewrite, target.query(), &caps, suffix_len) {
+        let base = match plan_target(rewrite, target, &caps, suffix_len) {
             Ok(base) => base,
             Err(status) => return reply(s, status, &[], "").await,
         };
@@ -704,6 +724,38 @@ mod tests {
         assert_eq!(
             t_none.with_origin("https://a.test"),
             "https://a.test/search"
+        );
+    }
+
+    #[test]
+    fn transparent_identity_reuses_canonical_path_and_query_without_reassembly() {
+        for raw in ["/items?id=7&id=8", "/search?", "/plain"] {
+            let uri: Uri = raw.parse().unwrap();
+            let target = RequestTarget::from_uri(&uri).unwrap();
+            let base = plan_target(
+                &Rewrite::IDENTITY,
+                &target,
+                &Captures::literal(target.path()),
+                0,
+            )
+            .unwrap();
+            assert!(matches!(base, TargetBase::Reuse(_)), "{raw}");
+            assert_eq!(assemble_upstream_uri(&base, b"").unwrap().to_string(), raw);
+        }
+        // Lowercase percent-encoding differs from canonical path -> falls back to canonical Transparent.
+        let non_canon: Uri = "/caf%c3%a9?a=1".parse().unwrap();
+        let target = RequestTarget::from_uri(&non_canon).unwrap();
+        let base = plan_target(
+            &Rewrite::IDENTITY,
+            &target,
+            &Captures::literal(target.path()),
+            0,
+        )
+        .unwrap();
+        assert!(matches!(base, TargetBase::Transparent { .. }));
+        assert_eq!(
+            assemble_upstream_uri(&base, b"").unwrap().to_string(),
+            "/caf%C3%A9?a=1"
         );
     }
 

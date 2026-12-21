@@ -72,7 +72,9 @@ struct ForwardedIdentity {
 /// Secret query assignments live exclusively in `PreparedRoute.query_suffix`
 /// and are combined in `upstream_request_filter` on every attempt.
 enum TargetBase {
-    /// Mode 1 (`QueryPlan::Preserve`): transformed or original path plus untouched raw query.
+    /// Mode 1 fast path: unchanged path already equal to canonical path; O(1) refcounted reuse.
+    Reuse(http::uri::PathAndQuery),
+    /// Mode 1 (`QueryPlan::Preserve`): transformed or canonicalized path plus untouched raw query.
     Transparent { path: String, query: Option<String> },
     /// Mode 2 or 3 (`QueryPlan::Edit`): transformed path plus retained incoming query bytes.
     Edited { path: String, retained: Vec<u8> },
@@ -133,6 +135,7 @@ fn redirect_location(origin: &str, path: &str, query: Option<&str>) -> Option<St
 
 fn assemble_upstream_uri(base: &TargetBase, query_suffix: &[u8]) -> std::result::Result<Uri, u16> {
     match base {
+        TargetBase::Reuse(pq) => Ok(Uri::from(pq.clone())),
         TargetBase::Transparent { path, query } => match query {
             None => Uri::try_from(path.as_bytes()).map_err(|_| 400),
             Some(q) => {
