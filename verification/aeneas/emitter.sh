@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Use the tool versions in README.md. Only the standard Aeneas backend
-# and production Rust from gate-codegen, src/policy.rs, and src/routing/{path,bounds}.rs enter extraction.
+# and production Rust from gate-codegen, src/policy.rs, src/routing/{path,bounds}.rs, and src/proxy/transform.rs enter extraction.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 backend=${AENEAS_LEAN:?Set AENEAS_LEAN to the built Aeneas backends/lean directory}
@@ -20,6 +20,7 @@ cp "$root/gate-codegen/src/tagged/"{moves,live,interval,walk}.rs .
 cp "$root/gate-codegen/src/tagged/moves/"{render,seed,graph,native,packed}.rs .
 cp "$root/gate-codegen/src/"{simulation,priority,pruning,closure,state,thompson,interpolate,regex_ir}.rs .
 cp "$root/src/routing/"{path,bounds}.rs .
+cp "$root/src/proxy/transform.rs" .
 extract() {
   local name=$1 entry
   shift
@@ -55,6 +56,7 @@ extract interpolate parse
 extract regex_ir compile_program is_always_start_anchored
 extract path canon_bytes
 extract bounds check_spans check_route_id check_group_slot
+extract transform classify_header valid_header_value valid_header_prefix validate_credential_len percent_encode_component retain_query checked_target_len assemble_target
 # Supply the real Claims trait to include! for type checking. Only the
 # Snapshot methods, independent of the arms, are used by ReaderProof.
 cp -r "$root/gate-codegen/src/policy" policy
@@ -84,18 +86,18 @@ export LEAN_PATH="$scratch:$imports"
 mkdir Spec Proof Contract TDFA Shared IAP Frontend Tagged Plain Emit Compose
 cp "$root/verification/aeneas/Loops.lean" .
 for module in Policy Refinement Spec/Path Spec/Claims Spec/Captures Spec/Routing \
-    Spec/IAP Spec/Dispatch Native Render Proof/Composition Proof/Native TDFA/Machine \
+    Spec/IAP Spec/Dispatch Spec/Transform Native Render Proof/Composition Proof/Native Proof/Transform TDFA/Machine \
     TDFA/Ordered TDFA/Language TDFA/Recognize TDFA/Search TDFA/Symbolic TDFA/Bank TDFA/Selection \
     TDFA/Certificate TDFA/Dispatch TDFA/Tracking TDFA/Materialize TDFA/Pairing TDFA/Fragment TDFA/Thompson TDFA/Predicate TDFA/Wiring TDFA/Batch TDFA/Repeat TDFA/Stack TDFA/Anchor TDFA/Inspect TDFA/Layout \
     Contract/Input Contract/Rust Contract/Link Contract/Compiler Contract/Metadata Contract/Predicate \
-    Contract/Literal Contract/Parse Contract/SiteText Contract/Template Contract/Pattern Contract/Framework; do
+    Contract/Literal Contract/Parse Contract/SiteText Contract/TransformText Contract/Template Contract/Pattern Contract/Framework; do
   cp "$root/verification/$module.lean" "$module.lean"
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Extracted crates and Shared/Writer (needed by Reader/FunsExternal).
 cp "$root/verification/aeneas/Shared/Writer.lean" Shared/Writer.lean
 for module in Loops Generator/Types Generator/FunsExternal Generator/Funs Router/TypesExternal Router/Types Router/FunsExternal Router/Funs Shared/Writer \
-    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate RegexIr Path Bounds; do
+    Reader/Types Reader/FunsExternal Reader/Funs Walk/Types Walk/FunsExternal Walk/Funs Moves Simulation Priority Pruning Closure Thompson Cells Live Interval Interpolate RegexIr Path Bounds Transform; do
   lean -DwarningAsError=true -o "$module.olean" "$module.lean"
 done
 # Compile proofs strictly layer-by-layer (each file is copied only when reached,
@@ -111,7 +113,7 @@ compile_layer() {
 compile_layer \
   Shared/PlanProof Shared/PlanGroups Shared/PlanText Shared/TemplateProof Shared/ModuleProof \
   Shared/WalkVec Shared/SimulationProof Shared/RangeProof Shared/ArrayProof \
-  Shared/PathProof Shared/BoundsProof
+  Shared/PathProof Shared/BoundsProof Shared/TransformProof
 # Layer 1 · IAP (policy resolver, emitter, runtime reader)
 compile_layer \
   IAP/Lookup IAP/Expression IAP/Dispatch IAP/Marshal \
@@ -159,7 +161,7 @@ compile_layer \
   Compose/LinkProof Compose/SelectorText Compose/BodyText Compose/ModuleText \
   Compose/FilesProof Compose/StreamProof Compose/StreamLink Compose/ReaderIds \
   Compose/ReaderDecision Compose/SessionInput Compose/Producer Compose/MachineRequest \
-  Compose/DaemonBoundary
+  Compose/DaemonBoundary Compose/TransformBoundary
 grep -Fq "'GateStudy.PlanProof.borrowed' " audit
 grep -Fq "'GateStudy.PlanProof.emitted' " audit
 grep -Fq "'GateStudy.MachineRequest.same' " audit
@@ -553,8 +555,16 @@ done
 for name in check_spans_iff check_spans_valid check_route_id_iff check_group_slot_iff; do
   grep -Fq "'GateStudy.BoundsProof.$name' " audit
 done
+for name in classify_header_eq valid_header_value_eq valid_header_prefix_eq validate_credential_len_eq \
+    percent_encode_component_eq retain_query_eq checked_target_len_iff assemble_target_eq; do
+  grep -Fq "'GateStudy.TransformProof.$name' " audit
+done
 for name in request_with_extracted_path selector_guards compiled_program; do
   grep -Fq "'GateStudy.DaemonBoundary.$name' " audit
+done
+for name in toSelection_of_spec edited_mode2_target_eq edited_mode3_target_eq \
+    denied_never_transforms routing_auth_non_interference daemon_transform_sound; do
+  grep -Fq "'GateStudy.TransformBoundary.$name' " audit
 done
 grep -Fq "'GateStudy.Contract.Metadata.decode_render' " audit
 if grep -Ev 'depends on axioms: \[(propext|Quot.sound|Classical.choice)(, (propext|Quot.sound|Classical.choice))*\]$|does not depend on any axioms$' audit; then

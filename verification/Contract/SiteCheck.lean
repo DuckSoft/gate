@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Contract.SiteText
+import Contract.TransformText
 
 /-!
 # Live Differential Checker for `Contract.SiteText.read`
@@ -77,7 +78,14 @@ def main (args : List String) : IO Unit := do
     let bytes ← IO.FS.readBinFile sitePath
     let some tables := SiteText.read bytes
       | throw (IO.userError s!"SiteText.read failed on {sitePath}")
+    let some rewrites := TransformText.read bytes
+      | throw (IO.userError s!"TransformText.read failed on {sitePath}")
     IO.ofExcept (checkBounds tables)
+    unless rewrites.length == tables.hosts.length do
+      throw (IO.userError s!"ROUTE_REWRITES host count mismatch on {sitePath}")
+    for (rwRow, polRow) in rewrites.zip tables.hosts do
+      unless rwRow.length == polRow.length do
+        throw (IO.userError s!"ROUTE_REWRITES route count mismatch on {sitePath}")
     match rest with
     | [] => pure ()
     | sourcePath :: more =>
@@ -95,5 +103,5 @@ def main (args : List String) : IO Unit := do
         unless tables.hosts == expHosts do
           throw (IO.userError s!"ROUTE_POLICIES mismatch on {sitePath}")
       | _ => throw (IO.userError "usage: SiteCheck <site.rs> [<source.json> [<hosts.json>]]")
-    IO.println s!"accepted hosts={tables.hosts.length} policies={tables.policies.length} providers={tables.providers.length}"
+    IO.println s!"accepted hosts={tables.hosts.length} policies={tables.policies.length} providers={tables.providers.length} rewrites={rewrites.length}"
   | [] => throw (IO.userError "usage: SiteCheck <site.rs> [<source.json> [<hosts.json>]]")

@@ -11,7 +11,7 @@ let
     "TDFA.Tracking" "TDFA.Materialize" "TDFA.Pairing" "TDFA.Stack" "TDFA.Anchor" "TDFA.Inspect" "TDFA.Layout"
   ] else [
     "Contract.Input" "Contract.Rust" "Contract.Link" "Contract.Budget" "Contract.Compiler" "Contract.Metadata" "Contract.Predicate"
-    "Contract.Literal" "Contract.Parse" "Contract.SiteText" "Contract.Template" "Contract.Pattern" "Contract.Framework"
+    "Contract.Literal" "Contract.Parse" "Contract.SiteText" "Contract.TransformText" "Contract.Template" "Contract.Pattern" "Contract.Framework"
   ];
   audit = if tagged then ./TDFA/Audit.lean else ./Contract/Audit.lean;
 in
@@ -50,7 +50,7 @@ pkgs.runCommand "gate-${name}-study" {
   '' else ''
     cp ${./Contract}/*.lean Contract/
   ''}
-  modules=(Spec.Path Spec.Captures Spec.Routing Spec.Dispatch
+  modules=(Spec.Path Spec.Captures Spec.Routing Spec.Dispatch Spec.Transform
            Proof.Composition Proof.Native ${builtins.concatStringsSep " " modules})
   for name in "''${modules[@]}"; do
     path=$(echo "$name" | tr . /)
@@ -64,7 +64,7 @@ pkgs.runCommand "gate-${name}-study" {
   fi
   leanchecker -v "''${modules[@]}"
   ${pkgs.lib.optionalString (!tagged) ''
-    lean -DwarningAsError=true --run Contract/SiteCheck.lean ${../src/site.rs} | grep -qx 'accepted hosts=0 policies=0 providers=0'
+    lean -DwarningAsError=true --run Contract/SiteCheck.lean ${../src/site.rs} | grep -qx 'accepted hosts=0 policies=0 providers=0 rewrites=0'
   ''}
   mkdir -p "$out/Spec" "$out/TDFA"
   cp audit "$out/"

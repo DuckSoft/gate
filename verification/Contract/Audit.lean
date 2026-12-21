@@ -1,5 +1,6 @@
 import Contract.Parse
 import Contract.SiteText
+import Contract.TransformText
 import Contract.Template
 import Contract.Pattern
 import Contract.Metadata
@@ -33,6 +34,9 @@ open GateStudy.Contract
 #print axioms Parse.roundtrip
 #print axioms SiteText.roundtrip
 #print axioms SiteText.decode_roundtrip
+#print axioms TransformText.readBoth_roundtrip
+#print axioms TransformText.roundtrip
+#print axioms TransformText.siteText_preserved
 #print axioms Template.groups_nodup
 #print axioms Template.groups_lt
 #print axioms Template.piece_slots_lt
