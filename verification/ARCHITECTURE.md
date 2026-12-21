@@ -26,7 +26,7 @@ Every verification artifact targets the universal build-correctness contract in 
 | Decision kernel (`Path.canon`, `Regex.search`, `Routing.select`, `Claims`, `IAP`, `Dispatch`, `Transform`) | **Verified (Tier 0)** | `Spec/*.lean`, `Proof/{Composition,Native,Transform}.lean` (`leanchecker`-replayed) |
 | Policy single-pass resolver & native emitter (`gate-codegen/src/policy/{resolve,emitter}.rs`) | **Verified (Aeneas)** | `IAP/EmitterProof.lean` (`resolve_all_correct`, `emit_module_correct`, `accepted_source`, `iap_correct`) |
 | `site.rs` decision & rewrite headers (`ROUTE_POLICIES`, `POLICY_PROVIDERS`, `PROVIDER_SCHEMAS`, `ROUTE_REWRITES`) | **Verified (Tier 1 + diff)** | `Contract/SiteText.lean` (`roundtrip`, `decode_roundtrip`), `Contract/TransformText.lean` (`readBoth_roundtrip`, `roundtrip`, `siteText_preserved`), live `Contract/SiteCheck.lean` |
-| Upstream request transformation kernels (`src/proxy/transform.rs`) | **Verified (Aeneas)** | `Shared/TransformProof.lean` (8 kernel equivalence theorems), `Compose/TransformBoundary.lean` (6 end-to-end & non-interference theorems) |
+| Upstream request transformation kernels (`src/proxy/transform.rs`) | **Verified (Aeneas)** | `Shared/TransformProof.lean` (8 kernel equivalence theorems), `Compose/TransformBoundary.lean` (9 end-to-end, pool-isolation, startup-encoding & non-interference theorems) |
 | `$`-template interpolation (`gate-codegen/src/interpolate.rs`) | **Verified (Aeneas)** | `Contract/Template.lean`, `Shared/TemplateProof.lean`, `Tagged/GroupSlots.lean` |
 | Core regex IR & 7-inst bytecode (`gate-codegen/src/regex_ir.rs`) | **Verified (Aeneas)** | `Contract/Pattern.lean`, `Frontend/{PatternPairing,PatternRecognize,LoweringProof}.lean`, `Tagged/ProgramTracker.lean` |
 | NFA/Thompson, ε-closure, priority, pruning, TDFA walk, intervals, moves, reduction, packed & native emitters | **Verified (Aeneas)** | `Frontend/*`, `Tagged/*`, `Plain/*`, `Emit/*` + compile-time validators (`Frontend/DriverCheckProof.lean`, `Tagged/HostCheckProof.lean`) |
@@ -108,7 +108,7 @@ Gate keeps **one build-only compiler crate** (`gate-codegen`) with **two narrow 
 
 ## 4. Strict 7-Layer Proof DAG (`verification/aeneas/`)
 
-All 164 Aeneas proof modules (~31,242 LoC; 470 audited theorems) are organized into 7 strictly acyclic directories. Each layer may import ONLY lower-numbered layers (plus `Loops`, Tier 0–2 specs, and extracted Rust crates). `emitter.sh` copies each layer's files into `$scratch` only when that layer is compiled, so **Lean rejects any upward or cyclic import at compile time**.
+All 164 Aeneas proof modules (~31,617 LoC; 473 audited theorems) are organized into 7 strictly acyclic directories. Each layer may import ONLY lower-numbered layers (plus `Loops`, Tier 0–2 specs, and extracted Rust crates). `emitter.sh` copies each layer's files into `$scratch` only when that layer is compiled, so **Lean rejects any upward or cyclic import at compile time**.
 
 ```text
 Layer 0 · Shared/    (13 files,  5,933 LoC)  deps: []
@@ -117,7 +117,7 @@ Layer 2 · Frontend/  (45 files, 10,519 LoC)  deps: [Shared, IAP*]
 Layer 3 · Tagged/    (37 files,  5,924 LoC)  deps: [Shared, Frontend]
 Layer 4 · Plain/     (11 files,  1,198 LoC)  deps: [Shared, Frontend, Tagged*]
 Layer 5 · Emit/      (35 files,  4,618 LoC)  deps: [Shared, Tagged, Plain]
-Layer 6 · Compose/   (14 files,  1,796 LoC)  deps: [Shared, IAP, Emit]
+Layer 6 · Compose/   (14 files,  2,171 LoC)  deps: [Shared, IAP, Emit]
 ```
 *(Narrow cross-layer bridges marked `*`: `Frontend/RouteProof → IAP/EmitterProof`; `Plain/PlainEmitProof → Tagged/NativeProof`; `Plain/PlacementProof → Tagged/DispatchProof`.)*
 

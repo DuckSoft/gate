@@ -562,7 +562,8 @@ done
 for name in request_with_extracted_path selector_guards compiled_program; do
   grep -Fq "'GateStudy.DaemonBoundary.$name' " audit
 done
-for name in toSelection_of_spec edited_mode2_target_eq edited_mode3_target_eq \
+for name in toSelection_of_spec pool_creds_isolated suffix_prepared_eq \
+    edited_mode2_target_eq edited_mode3_target_eq proxy_step_eq \
     denied_never_transforms routing_auth_non_interference daemon_transform_sound; do
   grep -Fq "'GateStudy.TransformBoundary.$name' " audit
 done

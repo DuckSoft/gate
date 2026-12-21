@@ -726,14 +726,87 @@ theorem header_idempotent {p : HeaderPlan} (_hwf : p.wellFormed)
   change replOrigin p.origin ((withOrigin ++ p.set).filter keepPred) ++ p.set = withOrigin ++ p.set
   rw [List.filter_append, hkeep_wo, hdrop_set, List.append_nil, hwo_origin]
 
-/-! ## 6. Retry Equivalence & Non-Interference with Routing / Authorization -/
+/-! ## 6. Two-Stage Retry Equivalence & Non-Interference with Routing / Authorization -/
 
-/-- Retry equivalence: rebuilding an upstream attempt from the immutable
-    `(newPath, rawQuery, sanitized)` input always produces the exact same target and headers. -/
-theorem retry_equivalence (plan : RewritePlan) (newPath : Bytes)
-    (rawQuery : Option Bytes) (sanitized : List (Bytes × Bytes)) :
-    transformProxy plan newPath rawQuery sanitized =
-      transformProxy plan newPath rawQuery sanitized := rfl
+/-- Immutable, credential-free base prepared once during authorized dispatch
+    (`src/proxy/request.rs::dispatch`) from the original canonical request and
+    capture spans. Never mutated across upstream failover attempts. -/
+structure PreparedRequest where
+  newPath : Bytes
+  rawQuery : Option Bytes
+  sanitizedOrig : List (Bytes × Bytes)
+  deriving DecidableEq, Repr
+
+/-- Stage 1 (once per authorized request): expand the upstream path against the
+    original canonical path and capture spans, pairing it with the immutable raw
+    query and sanitized original headers. -/
+def prepareRequest (expandPath : Bytes → Spec.Spans → Option Bytes)
+    (canonPath : Bytes) (spans : Spec.Spans) (rawQuery : Option Bytes)
+    (sanitizedOrig : List (Bytes × Bytes)) : Option PreparedRequest := do
+  let newPath ← expandPath canonPath spans
+  return ⟨newPath, rawQuery, sanitizedOrig⟩
+
+/-- Observable wire output of one upstream attempt: `(target, headers)`. -/
+abbrev AttemptWire := Bytes × List (Bytes × Bytes)
+
+/-- Stage 2 (one upstream attempt inside `upstream_request_filter`): starts from
+    `base.sanitizedOrig` and rebuilds the upstream target and managed headers
+    strictly from `(plan, base)`. -/
+def runAttempt (plan : RewritePlan) (base : PreparedRequest) : Option AttemptWire :=
+  transformProxy plan base.newPath base.rawQuery base.sanitizedOrig
+
+/-- Sequence of `k + 1` upstream connection attempts (e.g. `k` refused endpoints
+    followed by attempt `k`), carrying forward any failed attempt's emitted wire
+    state while each attempt rebuilds strictly from the immutable `(plan, base)`. -/
+def retryTrace (plan : RewritePlan) (base : PreparedRequest) :
+    Nat → Option AttemptWire → Option AttemptWire
+  | 0, _ => runAttempt plan base
+  | k + 1, _ =>
+    match runAttempt plan base with
+    | none => none
+    | some emitted => retryTrace plan base k (some emitted)
+
+/-- Two-stage retry equivalence: for any path expander (including non-idempotent
+    rewrites), fixed plan, and prepared request, every failover attempt `k`
+    emits the exact same target and managed headers as a fresh attempt `0`,
+    independent of any stale wire state from earlier failed attempts. -/
+theorem retry_equivalence (expandPath : Bytes → Spec.Spans → Option Bytes)
+    (plan : RewritePlan) (canonPath : Bytes) (spans : Spec.Spans)
+    (rawQuery : Option Bytes) (sanitizedOrig : List (Bytes × Bytes))
+    (base : PreparedRequest) (newPath : Bytes)
+    (hprep : prepareRequest expandPath canonPath spans rawQuery sanitizedOrig = some base)
+    (hexp : expandPath canonPath spans = some newPath)
+    (k : Nat) (prior : Option AttemptWire) :
+    retryTrace plan base k prior = transformProxy plan newPath rawQuery sanitizedOrig := by
+  have hbase : base = ⟨newPath, rawQuery, sanitizedOrig⟩ := by
+    unfold prepareRequest at hprep
+    simp only [hexp, Option.bind_eq_bind, Option.bind_some, pure, Option.some.injEq] at hprep
+    exact hprep.symm
+  subst hbase
+  induction k generalizing prior with
+  | zero => rfl
+  | succ n ih =>
+    unfold retryTrace
+    cases hrun : runAttempt plan ⟨newPath, rawQuery, sanitizedOrig⟩ with
+    | none => exact hrun.symm
+    | some emitted => exact ih (some emitted)
+
+/-- Regression witness on a non-idempotent path rewrite (`p ↦ "/v2" ++ p`):
+    re-applying the path rewrite to attempt 0's output would produce
+    `"/v2/v2/items"`, whereas two-stage `prepareRequest` + `retryTrace` emits
+    `"/v2/items"` identically on every failover attempt `k`. -/
+theorem retry_non_idempotent (k : Nat) :
+    let expand : Bytes → Spec.Spans → Option Bytes := fun p _ => some (Path.bytes "/v2" ++ p)
+    let plan : RewritePlan := ⟨true, .preserve, ⟨[], [], none⟩⟩
+    ∃ base,
+      prepareRequest expand (Path.bytes "/items") [] none [] = some base ∧
+      retryTrace plan base k none = some (Path.bytes "/v2/items", []) ∧
+      expand base.newPath [] ≠ some base.newPath := by
+  refine ⟨⟨Path.bytes "/v2/items", none, []⟩, rfl, ?_, by decide⟩
+  rw [retry_equivalence (fun p _ => some (Path.bytes "/v2" ++ p))
+        ⟨true, .preserve, ⟨[], [], none⟩⟩ (Path.bytes "/items") [] none []
+        ⟨Path.bytes "/v2/items", none, []⟩ (Path.bytes "/v2/items") rfl rfl k none]
+  decide
 
 /-- Map an action payload over `Spec.Outcome` without touching `Spec/Dispatch.lean`. -/
 def mapOutcome {n : Nat} {α β : Type} (f : α → β) : Spec.Outcome n α → Spec.Outcome n β

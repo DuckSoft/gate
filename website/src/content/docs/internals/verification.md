@@ -35,7 +35,7 @@ check both cases directly against the decision specification.
 Gate's proof suite under
 [`verification/`](https://github.com/peigongdsd/gate/tree/main/verification)
 follows a 4-tier architecture culminating in a strictly acyclic **7-layer Aeneas
-proof suite** (**164 Lean modules**, **470 audited theorems**). Every theorem is
+proof suite** (**164 Lean modules**, **473 audited theorems**). Every theorem is
 checked under `-DwarningAsError=true` with zero `sorry`, `axiom`, `admit`, or
 `opaque` escape hatches, using only Lean's three standard axioms (`propext`,
 `Quot.sound`, `Classical.choice`).
@@ -141,9 +141,10 @@ verify every algorithmic kernel, IR, validator, and emitter in `gate-codegen`:
   assembly) is extracted via Aeneas and proved equivalent to Tier-0
   `Spec/Transform.lean` (`Shared/TransformProof.lean`). `Proof/Transform.lean`,
   `Contract/TransformText.lean`, and `Compose/TransformBoundary.lean` prove
-  query/header confinement, unique assignment, idempotence, retry equivalence,
-  `ROUTE_REWRITES` round-tripping, and non-interference with routing and
-  authorization.
+  query/header confinement, unique assignment, idempotence, two-stage failover
+  retry equivalence (including non-idempotent path rewrites), pool-scoped
+  credential isolation, `ROUTE_REWRITES` round-tripping, and non-interference
+  with routing and authorization.
 
 ## Verification targets at a glance
 
@@ -158,7 +159,7 @@ dependency:
 | `policy` & `policy-proof` (CI) | Run generated Rust policies on Nix-rendered fixtures against independent evaluators and verify byte-for-byte agreement with Lean (plus mutation rejections). |
 | `decision-contract` (opt-in) | Check Tier-1 contracts (`Compiler`, `Framework`, `SiteText`, `Template`, `Pattern`, `Predicate`) and live `SiteCheck`. |
 | `tdfa-theory` (opt-in) | Elaborate all 23 universal Tier-2 TDFA theory modules, audit axioms, and replay with `leanchecker`. |
-| [`emitter.sh`](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/emitter.sh) (opt-in) | Extract production Rust via Charon + Aeneas and replay all 164 proof modules and 470 audited theorems across the 7-layer DAG. |
+| [`emitter.sh`](https://github.com/peigongdsd/gate/blob/main/verification/aeneas/emitter.sh) (opt-in) | Extract production Rust via Charon + Aeneas and replay all 164 proof modules and 473 audited theorems across the 7-layer DAG. |
 
 ## Remaining external gaps and trust boundary
 

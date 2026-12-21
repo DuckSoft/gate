@@ -58,5 +58,6 @@ open GateStudy.Proof.Transform
 #print axioms header_origin_no_fabricate
 #print axioms header_idempotent
 #print axioms retry_equivalence
+#print axioms retry_non_idempotent
 #print axioms denied_never_transforms
 #print axioms non_interference_action

@@ -1178,5 +1178,5 @@ CHARON_TOOLCHAIN_IS_IN_PATH=1 ./verification/aeneas/emitter.sh
 
 The script extracts every production Rust module in a temporary directory,
 compiles the 7-layer DAG strictly in order with `-DwarningAsError=true`,
-and audits all 456 theorems for unexpected axioms (permitting only `propext`,
+and audits all 473 theorems for unexpected axioms (permitting only `propext`,
 `Quot.sound` and `Classical.choice`).
