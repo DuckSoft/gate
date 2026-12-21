@@ -3,9 +3,9 @@ title: Secrets and persistent state
 description: Runtime credentials, filesystem paths, permissions, session database lifecycle, and secret rotation behavior in Gate.
 ---
 
-Gate reads OIDC client secrets, signed link secrets and TLS private keys
-at runtime. Pass file paths to the module and keep the contents outside
-the Nix store. A file created with `pkgs.writeText` is a store artifact,
+Gate reads OIDC client secrets, signed link secrets, upstream credentials, and
+TLS private keys at runtime. Pass file paths to the module and keep the contents
+outside the Nix store. A file created with `pkgs.writeText` is a store artifact,
 even if you only reference it from a protected route.
 
 ## Runtime directories and files
@@ -17,11 +17,13 @@ even if you only reference it from a protected route.
 | `/var/lib/gate-tailscale/<host>/` | `0700`, `gate:gate` | `tls.tailscale = true` | `fullchain.pem` and `key.pem` fetched by `gate-tailscale-certs@<host>.service`. |
 | `$CREDENTIALS_DIRECTORY/oidc-<name>` | Managed by systemd | Every `oidc.providers.<name>` | OIDC client secret loaded via `LoadCredential`. |
 | `$CREDENTIALS_DIRECTORY/signed-<name>` | Managed by systemd | Every `signedLinks.<name>` | Signed link secret loaded via `LoadCredential`. |
+| `$CREDENTIALS_DIRECTORY/upcred-<pool>-<cred>` | Managed by systemd | Referenced `upstreams.<name>.credentials.<cred>` | Upstream API key or bearer token loaded via `LoadCredential` (unreferenced credentials are not mounted). |
 
 ## Secret path requirements (`privatePath`)
 
-Options such as `oidc.providers.<name>.clientSecretFile` and
-`signedLinks.<name>.secretFile` enforce Nix's `privatePath` type:
+Options such as `oidc.providers.<name>.clientSecretFile`,
+`signedLinks.<name>.secretFile`, and `upstreams.<name>.credentials.<cred>.file`
+enforce Nix's `privatePath` type:
 
 - Must be an absolute path string.
 - Must **not** point into the Nix store and must not carry Nix string context
@@ -53,6 +55,12 @@ sign in again.
 2. Restart Gate: `sudo systemctl restart gate.service`.
 
 All links minted with the previous secret immediately fail with `403 Forbidden`.
+
+### Upstream credentials (`upstreams.<name>.credentials.<cred>.file`)
+
+1. Update the secret file on disk (up to 4 KiB; Gate strips at most one trailing
+   `\n` or `\r\n` and validates UTF-8 and header/query byte rules at startup).
+2. Restart Gate: `sudo systemctl restart gate.service`.
 
 ## Persistent session database (`sessions.redb`)
 

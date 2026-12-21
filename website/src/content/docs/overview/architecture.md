@@ -47,12 +47,13 @@ their paths. Persistent OIDC session data lives in Gate’s redb database.
 
 ## Formal verification
 
-Because Gate compiles routes and access policies into host-specific Rust at
-build time, its core decision logic is universally verified in **Lean 4** using
-**Aeneas**: the TDFA routing compiler (with compile-time translation validation
-for host builders), the algebraic OIDC policy compiler and claim reader, and
-the daemon's path canonicalizer and runtime bounds guards—with zero Lean
-dependency in your NixOS build closure. See
+Because Gate compiles routes, access policies, and upstream request
+transformations into host-specific Rust at build time, its core decision logic
+is universally verified in **Lean 4** using **Aeneas**: the TDFA routing
+compiler (with compile-time translation validation for host builders), the
+algebraic OIDC policy compiler and claim reader, and the daemon's path
+canonicalizer, runtime bounds guards, and upstream request transformation
+kernels—with zero Lean dependency in your NixOS build closure. See
 [Formal verification](/gate/internals/verification/) for what is proved and
 where the trust boundary lies.
 

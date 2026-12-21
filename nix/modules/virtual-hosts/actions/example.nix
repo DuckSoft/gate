@@ -5,6 +5,20 @@ in
 {
   services.gate.virtualHosts.localhost.locations = {
     "/docs" = { proxyTo = "dashboard"; };
+    "/api" = {
+      proxyTo = "dashboard";
+      rewrite = {
+        stripPrefix = true;
+        query = {
+          remove = [ "utm_source" ];
+          set.format = "json";
+        };
+        headers = {
+          remove = [ "Cookie" ];
+          set."X-Tenant" = "docs";
+        };
+      };
+    };
     "/ready" = { match = "exact"; returnStatus = 204; };
     "/legacy" = { redirect.target = "/docs"; };
     "/app".file = { root = site; fallback = "index.html"; };

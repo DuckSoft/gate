@@ -41,7 +41,10 @@ field is logged as `-`.
 :::note[Privacy by design]
 Access logs intentionally omit raw request paths, query strings, OIDC
 authorization codes, tickets, and signed link parameters so sensitive URL
-material does not leak into logs.
+material does not leak into logs. Gate also clamps third-party HTTP/QUIC crate
+targets (`pingora*`, `h3*`, `quinn*`, and `reqwest*`) to `warn` even when
+`RUST_LOG=trace` or a submodule filter is configured, preventing upstream URIs
+or injected query credentials from being logged.
 :::
 
 ## Inspecting logs with `journalctl`

@@ -800,6 +800,26 @@ string matching the pattern (\[1-9]\[0-9]{0,7})(\[smhd])
 config.services.gate.defaults.upstream.connectTimeout
 ```
 
+## services\.gate\.upstreams\.\<name>\.credentials
+
+Named secret credentials scoped to this upstream pool\. Only credentials referenced by a proxy route are mounted into the service\.
+
+*Type:*
+attribute set of (submodule)
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.upstreams\.\<name>\.credentials\.\<name>\.file
+
+Absolute path to a credential file outside the Nix store\. Loaded at startup via systemd LoadCredential when referenced by a route\.
+
+*Type:*
+string
+
 ## services\.gate\.upstreams\.\<name>\.endpoints
 
 Backend addresses in round-robin order\. Specify address and port, unix, or systemdSocket\.
@@ -1413,6 +1433,149 @@ null or signed integer
 null
 ```
 
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite
+
+Compiled upstream request transformation (path, query, and headers) for ` proxyTo ` routes\.
+
+*Type:*
+submodule
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.headers
+
+Upstream request header removals and assignments\.
+
+*Type:*
+submodule
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.headers\.remove
+
+Header names to remove before forwarding (case-insensitive)\. Reserved headers cannot be removed\.
+
+*Type:*
+list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.headers\.set
+
+Headers to set on the upstream request\. Values may be non-empty strings or ` { credential = "name"; prefix = "..."; } `\. ` Authorization ` requires a credential; ` Cookie ` is remove-only\.
+
+*Type:*
+attribute set of (string or (submodule))
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.origin
+
+Replace an existing ` Origin ` header when forwarding to the backend\. Never fabricates ` Origin ` when absent\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.path
+
+Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.query
+
+Query transformation rules\. Leaving pass null, remove empty, and set empty preserves the original query byte-for-byte\.
+
+*Type:*
+submodule
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.query\.pass
+
+Incoming query parameter names to keep (case-sensitive after one percent-decode)\. Null keeps all parameters except those in remove or set\. An empty list discards the incoming query without parsing\.
+
+*Type:*
+null or (list of string)
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.query\.remove
+
+Incoming query parameter names to drop\. Cannot be combined with pass\.
+
+*Type:*
+list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.query\.set
+
+Query parameters to assign in sorted key order with RFC 3986 percent-encoding\. Values may be strings or ` { credential = "name"; } ` on protected routes with explicit ` pass `\.
+
+*Type:*
+attribute set of (string or (submodule))
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewrite\.stripPrefix
+
+Remove the matched literal prefix before proxying\. The upstream path always starts with a slash\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
+```
+
 ## services\.gate\.virtualHosts\.\<name>\.locations\.\<name>\.rewritePath
 
 Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\. Gate preserves the original query verbatim\.
@@ -1809,6 +1972,149 @@ null or signed integer
 
 ```nix
 null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite
+
+Compiled upstream request transformation (path, query, and headers) for ` proxyTo ` routes\.
+
+*Type:*
+submodule
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.headers
+
+Upstream request header removals and assignments\.
+
+*Type:*
+submodule
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.headers\.remove
+
+Header names to remove before forwarding (case-insensitive)\. Reserved headers cannot be removed\.
+
+*Type:*
+list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.headers\.set
+
+Headers to set on the upstream request\. Values may be non-empty strings or ` { credential = "name"; prefix = "..."; } `\. ` Authorization ` requires a credential; ` Cookie ` is remove-only\.
+
+*Type:*
+attribute set of (string or (submodule))
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.origin
+
+Replace an existing ` Origin ` header when forwarding to the backend\. Never fabricates ` Origin ` when absent\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.path
+
+Replace the upstream path\. Cannot be combined with stripPrefix\. Use ` {path} ` or a regex capture such as ` $1 `\. Omit the query and fragment\.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.query
+
+Query transformation rules\. Leaving pass null, remove empty, and set empty preserves the original query byte-for-byte\.
+
+*Type:*
+submodule
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.query\.pass
+
+Incoming query parameter names to keep (case-sensitive after one percent-decode)\. Null keeps all parameters except those in remove or set\. An empty list discards the incoming query without parsing\.
+
+*Type:*
+null or (list of string)
+
+*Default:*
+
+```nix
+null
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.query\.remove
+
+Incoming query parameter names to drop\. Cannot be combined with pass\.
+
+*Type:*
+list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.query\.set
+
+Query parameters to assign in sorted key order with RFC 3986 percent-encoding\. Values may be strings or ` { credential = "name"; } ` on protected routes with explicit ` pass `\.
+
+*Type:*
+attribute set of (string or (submodule))
+
+*Default:*
+
+```nix
+{ }
+```
+
+## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewrite\.stripPrefix
+
+Remove the matched literal prefix before proxying\. The upstream path always starts with a slash\.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
 ```
 
 ## services\.gate\.virtualHosts\.\<name>\.patterns\.\*\.rewritePath

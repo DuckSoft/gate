@@ -101,10 +101,17 @@ export function reference({ schemaVersion, prefix, sections, options }: Manual) 
   function anchor(name: string) {
     return name.toLowerCase().replaceAll('.', '');
   }
-  function record(field: Field, p: Page, name: string) {
+  function makeAnchor(counts: Map<string, number>, name: string) {
+    if (!name) return '';
+    const base = anchor(name);
+    const n = counts.get(base) ?? 0;
+    counts.set(base, n + 1);
+    return n === 0 ? base : `${base}-${n}`;
+  }
+  function record(field: Field, p: Page, id: string) {
     const path = field.loc.join('.');
     assert(!destinations.has(path), 'Duplicate destination ' + path);
-    destinations.set(path, p.slug + '/' + (name ? '#' + anchor(name) : ''));
+    destinations.set(path, p.slug + '/' + (id ? '#' + id : ''));
   }
   // A shared page owns the intersection of its collections' relative fields.
   for (const p of ordered.filter(p => p.shared.length)) {
@@ -115,12 +122,14 @@ export function reference({ schemaVersion, prefix, sections, options }: Manual) 
       assert(child && source.fields.has(''), 'Expected collection ' + source.key);
       p.paths.push(child.loc.slice(0, source.fields.get('')!.loc.length + 1).join('.'));
     }
+    const counts = new Map<string, number>();
     for (const [name, field] of sources[0].fields) {
       if (!name || !sources.every(s => s.fields.has(name))) continue;
+      const id = makeAnchor(counts, name);
       for (const s of sources) {
         const other = s.fields.get(name)!;
         assert.deepEqual({ ...field, loc: other.loc }, other, 'Divergent shared field ' + name);
-        record(other, p, name);
+        record(other, p, id);
         s.fields.delete(name);
       }
       p.fields.set(name, field);
@@ -129,12 +138,10 @@ export function reference({ schemaVersion, prefix, sections, options }: Manual) 
   }
   for (const p of ordered) {
     assert(p.paths.length, 'Empty section ' + p.key);
-    const anchors = new Set<string>();
+    const counts = new Map<string, number>();
     for (const [name, field] of p.fields) {
-      const id = anchor(name);
-      assert(!anchors.has(id), 'Duplicate anchor in ' + p.key + ': ' + name);
-      anchors.add(id);
-      if (!p.shared.length) record(field, p, name);
+      const id = makeAnchor(counts, name);
+      if (!p.shared.length) record(field, p, id);
     }
   }
   assert.equal(destinations.size, fields.size);

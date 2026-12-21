@@ -13,15 +13,51 @@ or [pattern](/gate/reference/virtual-hosts/patterns/).
 
 ## Path and access rules
 
-Only proxy routes can rewrite paths. Choose either `rewritePath` or
-`stripPrefix`. **Only literal locations can enable `stripPrefix`.**
-Rewrites and redirects preserve the incoming query. Leave `?` and `#` out
-of targets. `{path}` includes the leading slash.
+Only proxy routes can rewrite requests. Use `rewrite` (or the legacy top-level
+`stripPrefix`, `rewritePath`, `requestHeaders`, `dropRequestHeaders`, and
+`upstreamOrigin` options, without mixing both forms on the same route).
+**Only literal locations can enable `stripPrefix` / `rewrite.stripPrefix`.**
+Redirects always preserve the incoming query. Leave `?` and `#` out of path
+targets. `{path}` includes the leading slash.
 
 A route’s `access` replaces the entire host [policy](/gate/reference/access-policies/).
 For API requests, `unauthenticated = "status401";` avoids sending the client
 to a login page. A [signed link](/gate/reference/signed-links/) adds a
 separate check.
+
+## Request transformations (`rewrite`)
+
+Transformations run only on permitted `proxyTo` requests, after routing, signed
+link checks, origin checks, and authorization complete. Captures (`$1`, `{path}`)
+always refer to the original canonical request path, and transformed requests
+never re-enter routing.
+
+- **Path (`rewrite.path`, `rewrite.stripPrefix`):** Strip a literal location
+  prefix or expand a capture template before forwarding.
+- **Query (`rewrite.query.{pass,remove,set}`):**
+  - *Preserve (default):* leave `pass = null`, `remove = []`, and `set = {}` to
+    forward the raw query byte-for-byte, including a bare `?`.
+  - *Discard and assign:* set `pass = []` to drop any incoming query without
+    parsing it and emit only `set` assignments.
+  - *Select and assign:* use `pass` (allow-list), `remove` (deny-list), or
+    `set` alone to retain matching incoming fields verbatim in original order,
+    reject malformed names (`=foo`, bad `%XX`) with `400`, and append
+    percent-encoded `set` assignments.
+  - Whenever either the path or query is edited, Gate caps the final upstream
+    request target at 16 KiB (`414 URI Too Long`).
+- **Headers (`rewrite.headers.{remove,set}`, `rewrite.origin`):** Gate enforces
+  a strict header ownership table. Transport, framing, and identity headers
+  (`Host`, `Origin`, `X-Forwarded-*`, `X-Gate-*`, etc.) cannot be edited via
+  `headers.{remove,set}`; `Cookie` is remove-only; `Authorization` can be
+  removed or set only from an upstream credential (and conflicts with
+  `passAuthorization = true`). `rewrite.origin` replaces an existing `Origin`
+  header in place without fabricating one when absent.
+- **Upstream credentials:** Reference `{ credential = "<name>"; }` in
+  `rewrite.query.set` or `{ credential = "<name>"; prefix = "Bearer "; }` in
+  `rewrite.headers.set` to inject secrets declared on the target
+  [upstream](/gate/reference/upstreams/#upstream-credentials). Credential
+  injection requires a non-public access policy, and query credentials also
+  require an explicit `rewrite.query.pass` list.
 
 ## Serving files
 

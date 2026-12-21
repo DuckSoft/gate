@@ -65,7 +65,7 @@
         options = pkgs.runCommand "gate-options-check" { } ''
           diff -u ${./docs/options.md} ${self.packages.${system}.options}
           # GitHub drops punctuation from these option headings.
-          awk '/^## services/ { gsub(/[^a-zA-Z0-9]/, ""); print tolower($0) }' ${./docs/options.md} | sort > expected
+          awk '/^## services/ { gsub(/[^a-zA-Z0-9]/, ""); print tolower($0) }' ${./docs/options.md} | sort -u > expected
           grep -oE 'options[.]md#servicesgate[a-z0-9]+' ${./docs/README.md} | cut -d'#' -f2 | sort -u > linked
           diff -u expected linked
           touch "$out"

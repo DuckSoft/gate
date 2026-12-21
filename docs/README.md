@@ -173,6 +173,17 @@ attribute key. An asterisk denotes a list element.
 [`requestHeaders`](options.md#servicesgatevirtualhostsnamelocationsnamerequestheaders) ·
 [`responseHeaders`](options.md#servicesgatevirtualhostsnamelocationsnameresponseheaders) ·
 [`returnStatus`](options.md#servicesgatevirtualhostsnamelocationsnamereturnstatus) ·
+[`rewrite`](options.md#servicesgatevirtualhostsnamelocationsnamerewrite) ·
+[`rewrite.headers`](options.md#servicesgatevirtualhostsnamelocationsnamerewriteheaders) ·
+[`rewrite.headers.remove`](options.md#servicesgatevirtualhostsnamelocationsnamerewriteheadersremove) ·
+[`rewrite.headers.set`](options.md#servicesgatevirtualhostsnamelocationsnamerewriteheadersset) ·
+[`rewrite.origin`](options.md#servicesgatevirtualhostsnamelocationsnamerewriteorigin) ·
+[`rewrite.path`](options.md#servicesgatevirtualhostsnamelocationsnamerewritepath) ·
+[`rewrite.query`](options.md#servicesgatevirtualhostsnamelocationsnamerewritequery) ·
+[`rewrite.query.pass`](options.md#servicesgatevirtualhostsnamelocationsnamerewritequerypass) ·
+[`rewrite.query.remove`](options.md#servicesgatevirtualhostsnamelocationsnamerewritequeryremove) ·
+[`rewrite.query.set`](options.md#servicesgatevirtualhostsnamelocationsnamerewritequeryset) ·
+[`rewrite.stripPrefix`](options.md#servicesgatevirtualhostsnamelocationsnamerewritestripprefix) ·
 [`rewritePath`](options.md#servicesgatevirtualhostsnamelocationsnamerewritepath) ·
 [`signedLink`](options.md#servicesgatevirtualhostsnamelocationsnamesignedlink) ·
 [`strictCookies`](options.md#servicesgatevirtualhostsnamelocationsnamestrictcookies) ·
@@ -209,6 +220,17 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 [`requestHeaders`](options.md#servicesgatevirtualhostsnamepatternsrequestheaders) ·
 [`responseHeaders`](options.md#servicesgatevirtualhostsnamepatternsresponseheaders) ·
 [`returnStatus`](options.md#servicesgatevirtualhostsnamepatternsreturnstatus) ·
+[`rewrite`](options.md#servicesgatevirtualhostsnamepatternsrewrite) ·
+[`rewrite.headers`](options.md#servicesgatevirtualhostsnamepatternsrewriteheaders) ·
+[`rewrite.headers.remove`](options.md#servicesgatevirtualhostsnamepatternsrewriteheadersremove) ·
+[`rewrite.headers.set`](options.md#servicesgatevirtualhostsnamepatternsrewriteheadersset) ·
+[`rewrite.origin`](options.md#servicesgatevirtualhostsnamepatternsrewriteorigin) ·
+[`rewrite.path`](options.md#servicesgatevirtualhostsnamepatternsrewritepath) ·
+[`rewrite.query`](options.md#servicesgatevirtualhostsnamepatternsrewritequery) ·
+[`rewrite.query.pass`](options.md#servicesgatevirtualhostsnamepatternsrewritequerypass) ·
+[`rewrite.query.remove`](options.md#servicesgatevirtualhostsnamepatternsrewritequeryremove) ·
+[`rewrite.query.set`](options.md#servicesgatevirtualhostsnamepatternsrewritequeryset) ·
+[`rewrite.stripPrefix`](options.md#servicesgatevirtualhostsnamepatternsrewritestripprefix) ·
 [`rewritePath`](options.md#servicesgatevirtualhostsnamepatternsrewritepath) ·
 [`signedLink`](options.md#servicesgatevirtualhostsnamepatternssignedlink) ·
 [`strictCookies`](options.md#servicesgatevirtualhostsnamepatternsstrictcookies) ·
@@ -255,6 +277,8 @@ Use `rewritePath` with captures for a regex proxy. Only literal locations can en
 **`upstreams.<name>`**
 
 [`connectTimeout`](options.md#servicesgateupstreamsnameconnecttimeout) ·
+[`credentials`](options.md#servicesgateupstreamsnamecredentials) ·
+[`credentials.<name>.file`](options.md#servicesgateupstreamsnamecredentialsnamefile) ·
 [`endpoints`](options.md#servicesgateupstreamsnameendpoints) ·
 [`hostHeader`](options.md#servicesgateupstreamsnamehostheader) ·
 [`ioTimeout`](options.md#servicesgateupstreamsnameiotimeout) ·

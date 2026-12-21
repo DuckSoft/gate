@@ -3,18 +3,18 @@
 Start at [Producer.universal](Compose/Producer.lean) for the full statement,
 [the architecture & swarm handoff](../ARCHITECTURE.md) for the layer map, and
 [the contract](../Contract/README.md#remaining-proof-work) for its open
-premises. The 162 proof modules are organized into a strict 7-layer acyclic
+premises. The 164 proof modules are organized into a strict 7-layer acyclic
 directory DAG enforced at compile time by [`emitter.sh`](emitter.sh):
 
 | Layer | Directory | Modules | Responsibility |
 | --- | --- | ---: | --- |
-| 0 | `Shared/` | 12 | Common Aeneas helpers (`Writer`, `TemplateProof`, `PathProof`, `BoundsProof`, `WalkVec`, `SimulationProof`, `Plan*`, `ModuleProof`, `ArrayProof`, `RangeProof`) |
+| 0 | `Shared/` | 13 | Common Aeneas helpers (`Writer`, `TemplateProof`, `PathProof`, `BoundsProof`, `TransformProof`, `WalkVec`, `SimulationProof`, `Plan*`, `ModuleProof`, `ArrayProof`, `RangeProof`) |
 | 1 | `IAP/` | 9 | Policy single-pass resolver (`resolve::all`), typed emitter (`emitter::module`), and runtime `Snapshot` reader |
 | 2 | `Frontend/` | 45 | Unified `CoreExpr` → bytecode (`PatternPairing`, `PatternRecognize`, `LoweringProof`), Thompson NFA, closure, priority, pruning, subset DFA, host recognition, plain/liveness boundary, compile-time driver validators (`DriverCheckProof`) |
 | 3 | `Tagged/` | 37 | 1-to-1 `ProgramTracker`, `GroupSlots`, shared `GraphModel`, tagged walk, interval/reuse allocation, move lowering, whole-graph projection & quotient validators (`ReductionProof`), packed & native dispatch tables, host emission validators (`HostCheckProof`) |
 | 4 | `Plain/` | 11 | Capture-free (plain) DFA layout, column scanning, row cells, and placement |
 | 5 | `Emit/` | 35 | Rust source printers, lex/parse roundtrips, finite register-machine execution, and graph validation |
-| 6 | `Compose/` | 13 | End-to-end host/module/stream/file composition, runtime reader bridge, universal `Producer` (`FullLocal`) / `MachineRequest` theorems, and daemon call-site / TCB boundary (`DaemonBoundary`) |
+| 6 | `Compose/` | 14 | End-to-end host/module/stream/file composition, runtime reader bridge, universal `Producer` (`FullLocal`) / `MachineRequest` theorems, daemon call-site / TCB boundary (`DaemonBoundary`), and request transformation composition (`TransformBoundary`) |
 
 The following sections explain the individual proof layers.
 Several intermediate lemmas take evidence that a later layer derives.
