@@ -8,8 +8,10 @@ pub type Text = &'static str;
 pub struct RouteId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostId(pub usize);
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoolId(pub usize);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CredentialId(pub usize);
 #[derive(Debug, Clone, Copy)]
 pub struct ProviderId(pub usize);
 #[derive(Debug, Clone, Copy)]
@@ -108,7 +110,7 @@ pub struct SharedCallback {
     pub path: Text,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProxyPath {
     Preserve,
     Strip(usize),
@@ -120,6 +122,88 @@ impl ProxyPath {
     pub const fn strip(prefix: Text) -> Self {
         Self::Strip(encoded_len(prefix))
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Value {
+    Literal(Text),
+    Credential(CredentialId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderValueSpec {
+    Literal(Text),
+    Credential { id: CredentialId, prefix: Text },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selection {
+    All,
+    /// Pre-packed `&`-delimited sorted unique query parameter names.
+    /// An empty slice denotes Mode 2 (discard all incoming query fields).
+    Only(Text),
+    /// Pre-packed `&`-delimited sorted unique query parameter names to exclude.
+    Except(Text),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QueryAssignment {
+    pub key: Text,
+    pub value: Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueryPlan {
+    Preserve,
+    Edit {
+        selection: Selection,
+        set: &'static [QueryAssignment],
+        /// Pre-packed `&`-delimited sorted unique keys assigned in `set`.
+        assigned_packed: Text,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeaderAssignment {
+    pub name: Text,
+    pub value: HeaderValueSpec,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeaderPlan {
+    pub remove: &'static [Text],
+    pub set: &'static [HeaderAssignment],
+    pub origin: Option<Text>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rewrite {
+    pub path: ProxyPath,
+    pub query: QueryPlan,
+    pub headers: HeaderPlan,
+}
+
+#[allow(dead_code)]
+impl Rewrite {
+    pub const IDENTITY: Self = Self {
+        path: ProxyPath::Preserve,
+        query: QueryPlan::Preserve,
+        headers: HeaderPlan {
+            remove: &[],
+            set: &[],
+            origin: None,
+        },
+    };
+
+    pub const fn is_edited(&self) -> bool {
+        !matches!(self.path, ProxyPath::Preserve) || matches!(self.query, QueryPlan::Edit { .. })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProxyRoutePlan {
+    pub pool: PoolId,
+    pub rewrite: Rewrite,
 }
 pub const fn encoded_len(prefix: Text) -> usize {
     let bytes = prefix.as_bytes();
@@ -161,7 +245,7 @@ pub enum Action {
     Metrics(View),
     Proxy {
         pool: PoolId,
-        path: ProxyPath,
+        rewrite: Rewrite,
     },
     Return(u16),
     Redirect {
@@ -172,6 +256,16 @@ pub enum Action {
     File(FileAction),
 }
 
+#[allow(dead_code)]
+impl Action {
+    pub const fn proxy(plan: Option<ProxyRoutePlan>) -> Self {
+        match plan {
+            Some(ProxyRoutePlan { pool, rewrite }) => Self::Proxy { pool, rewrite },
+            None => panic!("Proxy action missing entry in ROUTE_REWRITES"),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Route {
     pub matcher: RouteMatch,
@@ -179,11 +273,8 @@ pub struct Route {
     pub signed: Option<Text>,
     pub nginx_key: bool,
     pub pass_authorization: bool,
-    pub drop_headers: &'static [Text],
-    pub origin_up: Option<Text>,
     pub networks: &'static [NetworkId],
     pub exclude: &'static [Text],
-    pub req_headers: &'static [(Text, Text)],
     pub res_headers: &'static [(Text, Text)],
     pub cross: bool,
     pub origin_policy: OriginPolicy,
@@ -212,10 +303,16 @@ pub enum Endpoint {
     Tcp(Text, u16),
     Unix(Text),
 }
+#[derive(Debug, Clone, Copy)]
+pub struct PoolCredential {
+    pub name: Text,
+    pub credential: Text,
+}
 #[derive(Debug)]
 pub struct Pool {
     pub name: Text,
     pub endpoints: &'static [Endpoint],
+    pub credentials: &'static [PoolCredential],
     pub sni: Option<Text>,
     pub ca: Option<Text>,
     pub authority: Option<Text>,

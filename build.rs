@@ -71,6 +71,61 @@ fn validate_site(site: &model::Site) {
                     std::process::exit(1);
                 }
             }
+            if let Action::Proxy { pool, rewrite } = &route.action {
+                if pool.0 >= site.pools.len() {
+                    eprintln!(
+                        "gate: host {:?} route {:?} references out-of-range upstream pool {}",
+                        host.name, route.path, pool.0
+                    );
+                    std::process::exit(1);
+                }
+                let creds = site.pools[pool.0].credentials;
+                if let model::QueryPlan::Edit { selection, set, .. } = rewrite.query {
+                    for assign in set {
+                        if let model::Value::Credential(cid) = assign.value {
+                            if cid.0 >= creds.len() {
+                                eprintln!(
+                                    "gate: host {:?} route {:?} query {:?} references out-of-range credential {}",
+                                    host.name, route.path, assign.key, cid.0
+                                );
+                                std::process::exit(1);
+                            }
+                            if route.policy.is_none() {
+                                eprintln!(
+                                    "gate: host {:?} route {:?} query credential {:?} requires non-public access policy",
+                                    host.name, route.path, assign.key
+                                );
+                                std::process::exit(1);
+                            }
+                            if !matches!(selection, model::Selection::Only(_)) {
+                                eprintln!(
+                                    "gate: host {:?} route {:?} query credential {:?} requires explicit query.pass",
+                                    host.name, route.path, assign.key
+                                );
+                                std::process::exit(1);
+                            }
+                        }
+                    }
+                }
+                for assign in rewrite.headers.set {
+                    if let model::HeaderValueSpec::Credential { id, .. } = assign.value {
+                        if id.0 >= creds.len() {
+                            eprintln!(
+                                "gate: host {:?} route {:?} header {:?} references out-of-range credential {}",
+                                host.name, route.path, assign.name, id.0
+                            );
+                            std::process::exit(1);
+                        }
+                        if route.policy.is_none() {
+                            eprintln!(
+                                "gate: host {:?} route {:?} header credential {:?} requires non-public access policy",
+                                host.name, route.path, assign.name
+                            );
+                            std::process::exit(1);
+                        }
+                    }
+                }
+            }
         }
     }
     for policy in site.policies {
@@ -139,7 +194,11 @@ fn generate(site: &model::Site, filename: &str) {
                         Action::File(file) => Some(file.relative),
                         Action::Redirect { target, .. } => Some(*target),
                         Action::Proxy {
-                            path: ProxyPath::Rewrite(t),
+                            rewrite:
+                                model::Rewrite {
+                                    path: ProxyPath::Rewrite(t),
+                                    ..
+                                },
                             ..
                         } => Some(*t),
                         _ => None,

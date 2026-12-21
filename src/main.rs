@@ -25,9 +25,61 @@ use pingora::server::{configuration::ServerConf, Server};
 use site::SITE;
 
 const MAX_HEADER_BYTES: usize = 32 * 1024;
+const CLAMPED_LOG_PREFIXES: &[&str] = &["pingora", "h3", "quinn", "reqwest"];
+
+fn is_clamped_log_target(target: &str) -> bool {
+    CLAMPED_LOG_PREFIXES.iter().any(|prefix| {
+        target == *prefix
+            || target
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with("::") || rest.starts_with('_'))
+    })
+}
+
+/// Wraps `env_logger::Logger` so third-party HTTP/QUIC crates cannot emit
+/// `info`/`debug`/`trace` logs containing raw upstream URIs or query
+/// credentials even when `RUST_LOG=trace` or a submodule directive is set.
+struct ClampedLogger(env_logger::Logger);
+
+impl log::Log for ClampedLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        if is_clamped_log_target(metadata.target()) && metadata.level() > log::Level::Warn {
+            return false;
+        }
+        self.0.enabled(metadata)
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            self.0.log(record);
+        }
+    }
+
+    fn flush(&self) {
+        self.0.flush();
+    }
+}
+
+fn build_logger(spec: Option<&str>) -> ClampedLogger {
+    let mut builder = env_logger::Builder::new();
+    builder.filter_level(log::LevelFilter::Info);
+    if let Some(spec) = spec {
+        builder.parse_filters(spec);
+    }
+    ClampedLogger(builder.build())
+}
+
+fn init_logging() {
+    let spec = std::env::var("RUST_LOG").ok();
+    let logger = build_logger(spec.as_deref());
+    let max_level = logger.0.filter();
+    if log::set_boxed_logger(Box::new(logger)).is_ok() {
+        log::set_max_level(max_level);
+    }
+}
 
 fn main() -> Result<()> {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    init_logging();
     match std::env::args().nth(1).as_deref().unwrap_or("serve") {
         "describe" => {
             use sha2::{Digest, Sha256};
@@ -89,4 +141,48 @@ fn main() -> Result<()> {
     srv.add_service(ingress::Ingress::new(&srv.configuration)?);
     ready::notify()?;
     srv.run_forever()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use log::{Level, Log, Metadata};
+
+    #[test]
+    fn clamped_logger_caps_third_party_http_and_quic_crates_to_warn() {
+        let logger = build_logger(Some(
+            "trace,pingora_proxy::proxy_h1=trace,h3::server=debug,quinn_proto::connection=trace,reqwest::connect=info",
+        ));
+        for target in [
+            "pingora",
+            "pingora_proxy::proxy_h1",
+            "h3",
+            "h3::server",
+            "quinn",
+            "quinn_proto::connection",
+            "reqwest",
+            "reqwest::connect",
+        ] {
+            for blocked in [Level::Info, Level::Debug, Level::Trace] {
+                let meta = Metadata::builder().level(blocked).target(target).build();
+                assert!(
+                    !logger.enabled(&meta),
+                    "expected {target} at {blocked} to be clamped"
+                );
+            }
+            for allowed in [Level::Warn, Level::Error] {
+                let meta = Metadata::builder().level(allowed).target(target).build();
+                assert!(
+                    logger.enabled(&meta),
+                    "expected {target} at {allowed} to remain enabled"
+                );
+            }
+        }
+        // Gate's own targets remain unaffected by the third-party clamp.
+        let gate_trace = Metadata::builder()
+            .level(Level::Trace)
+            .target("gate::proxy")
+            .build();
+        assert!(logger.enabled(&gate_trace));
+    }
 }

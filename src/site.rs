@@ -8,6 +8,8 @@ const POLICY_PROVIDERS: &[Option<ProviderId>] = &[];
 #[allow(dead_code)]
 const PROVIDER_SCHEMAS: &[ProviderSchema] = &[];
 #[allow(dead_code)]
+const ROUTE_REWRITES: &[&[Option<ProxyRoutePlan>]] = &[];
+#[allow(dead_code)]
 pub static POLICY_INPUTS: &[NativeV1] = &[];
 pub static SITE: Site = Site {
     access_log: true,

@@ -1,13 +1,66 @@
 //! Ingress decisions before Pingora selects an upstream.
 use super::*;
+use crate::proxy::transform::{self, SelectionMode, TargetError, MAX_TARGET_BYTES};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RawQuery<'a>(&'a str);
+
+impl<'a> RawQuery<'a> {
+    pub(super) fn as_str(self) -> &'a str {
+        self.0
+    }
+
+    pub(super) fn as_bytes(self) -> &'a [u8] {
+        self.0.as_bytes()
+    }
+}
+
+pub(super) struct RequestTarget {
+    path: CanonicalPath,
+    path_and_query: Option<http::uri::PathAndQuery>,
+}
+
+impl RequestTarget {
+    fn from_uri(uri: &Uri) -> Option<Self> {
+        let path = canon(uri.path())?;
+        Some(Self {
+            path,
+            path_and_query: uri.path_and_query().cloned(),
+        })
+    }
+
+    pub(super) fn path(&self) -> &CanonicalPath {
+        &self.path
+    }
+
+    pub(super) fn query(&self) -> Option<RawQuery<'_>> {
+        self.path_and_query
+            .as_ref()
+            .and_then(|pq| pq.query())
+            .map(RawQuery)
+    }
+
+    pub(super) fn original_target(&self) -> String {
+        match self.query() {
+            Some(q) => format!("{}?{}", &*self.path, q.as_str()),
+            None => (*self.path).to_owned(),
+        }
+    }
+
+    pub(super) fn with_origin(&self, origin: &str) -> String {
+        match self.query() {
+            Some(q) => format!("{origin}{}?{}", &*self.path, q.as_str()),
+            None => format!("{origin}{}", &*self.path),
+        }
+    }
+}
 
 struct BoundRequest {
     host: &'static Host,
     id: HostId,
     authority: Authority,
     port: u16,
-    path: CanonicalPath,
-    suffix: String,
+    target: RequestTarget,
     safe: bool,
     redirect: bool,
 }
@@ -83,22 +136,97 @@ fn check_headers(r: &Route, expected: &str, headers: &HeaderMap) -> std::result:
 
 // The selected literal has already matched the canonical path. Only a
 // user-supplied rewrite can introduce new path syntax to canonicalize.
-fn upstream_target(transform: ProxyPath, suffix: &str, caps: &Captures<'_>) -> Option<String> {
+fn upstream_path(transform: ProxyPath, caps: &Captures<'_>) -> Option<String> {
     let path = caps.path();
-    let mut target = match transform {
-        ProxyPath::Preserve => path.to_owned(),
+    match transform {
+        ProxyPath::Preserve => Some(path.to_owned()),
         ProxyPath::Strip(len) => {
             let rest = path.get(len..)?;
             if rest.starts_with('/') {
-                rest.to_owned()
+                Some(rest.to_owned())
             } else {
-                format!("/{rest}")
+                Some(format!("/{rest}"))
             }
         }
-        ProxyPath::Rewrite(template) => canon(&caps.expand(template))?.into_string(),
-    };
-    target.push_str(suffix);
-    Some(target)
+        ProxyPath::Rewrite(template) => Some(canon(&caps.expand(template))?.into_string()),
+    }
+}
+
+fn plan_target_base(
+    rewrite: &Rewrite,
+    raw_query: Option<RawQuery<'_>>,
+    caps: &Captures<'_>,
+    suffix_len: usize,
+) -> std::result::Result<TargetBase, u16> {
+    let path = upstream_path(rewrite.path, caps).ok_or(400u16)?;
+    match rewrite.query {
+        QueryPlan::Preserve => {
+            if rewrite.is_edited() {
+                let query_extra = match raw_query {
+                    None => 0usize,
+                    Some(q) => q.as_bytes().len().checked_add(1).ok_or(414u16)?,
+                };
+                let total = path.len().checked_add(query_extra).ok_or(414u16)?;
+                if total > MAX_TARGET_BYTES {
+                    return Err(414);
+                }
+            }
+            Ok(TargetBase::Transparent {
+                path,
+                query: raw_query.map(|q| q.as_str().to_owned()),
+            })
+        }
+        QueryPlan::Edit {
+            selection,
+            assigned_packed,
+            ..
+        } => {
+            let retained = match selection {
+                Selection::Only("") => Vec::new(),
+                Selection::All => transform::retain_query(
+                    raw_query.map_or(b"", RawQuery::as_bytes),
+                    SelectionMode::All,
+                    b"",
+                    assigned_packed.as_bytes(),
+                )
+                .map_err(|e| match e {
+                    TargetError::InvalidInput => 400u16,
+                    TargetError::TooLong => 414u16,
+                })?,
+                Selection::Only(sel) => transform::retain_query(
+                    raw_query.map_or(b"", RawQuery::as_bytes),
+                    SelectionMode::Only,
+                    sel.as_bytes(),
+                    assigned_packed.as_bytes(),
+                )
+                .map_err(|e| match e {
+                    TargetError::InvalidInput => 400u16,
+                    TargetError::TooLong => 414u16,
+                })?,
+                Selection::Except(sel) => transform::retain_query(
+                    raw_query.map_or(b"", RawQuery::as_bytes),
+                    SelectionMode::Except,
+                    sel.as_bytes(),
+                    assigned_packed.as_bytes(),
+                )
+                .map_err(|e| match e {
+                    TargetError::InvalidInput => 400u16,
+                    TargetError::TooLong => 414u16,
+                })?,
+            };
+            if transform::checked_target_len(
+                path.len(),
+                retained.len(),
+                suffix_len,
+                MAX_TARGET_BYTES,
+            )
+            .is_none()
+            {
+                return Err(414);
+            }
+            Ok(TargetBase::Edited { path, retained })
+        }
+    }
 }
 
 impl Gateway {
@@ -109,7 +237,7 @@ impl Gateway {
         };
         ctx.host = Some(bound.id);
         let h = bound.host;
-        let path: &str = &bound.path;
+        let path: &str = bound.target.path();
         // HTTP-01 must work before the first certificate exists. Host/alias
         // and the actual redirect port have already been checked by bind_host.
         if !self.listener.https && bound.port == 80 && bound.safe {
@@ -124,7 +252,7 @@ impl Gateway {
             if !bound.safe && !h.redirect_unsafe {
                 return reply(s, 403, &[], "").await;
             }
-            let url = format!("{}{path}{}", h.origin, bound.suffix);
+            let url = bound.target.with_origin(h.origin);
             return reply(s, h.redirect_status, &[("location", &url)], "").await;
         }
         let req = s.req_header();
@@ -152,7 +280,7 @@ impl Gateway {
                 None => reply(s, 404, &[], "").await,
             };
         }
-        let Some((route, caps)) = routes.select(&bound.path).map_err(|e| {
+        let Some((route, caps)) = routes.select(bound.target.path()).map_err(|e| {
             log::error!("route selection for {}: {e}", h.name);
             pingora::Error::new(ErrorType::InternalError)
         })?
@@ -191,7 +319,7 @@ impl Gateway {
             Err(Denial::Status(status)) => reply(s, status, &[], "").await,
             Err(Denial::Redirect(url)) => reply(s, 302, &[("location", &url)], "").await,
             Err(Denial::Login(provider)) => {
-                self.login(s, h, provider, format!("{path}{}", bound.suffix))
+                self.login(s, h, provider, bound.target.original_target())
                     .await
             }
             Err(Denial::Unavailable(stage)) => unavailable(s, h, stage).await,
@@ -233,18 +361,16 @@ impl Gateway {
         } else if port != bound.public_port {
             return Err(421);
         }
-        let Some(path) = canon(req.uri.path()) else {
+        let Some(target) = RequestTarget::from_uri(&req.uri) else {
             return Err(400);
         };
-        let suffix = req.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
         let safe = matches!(req.method.as_str(), "GET" | "HEAD");
         Ok(BoundRequest {
             host: h,
             id: bound.id,
             authority,
             port,
-            path,
-            suffix,
+            target,
             safe,
             redirect: redirect_http || h.name != bound.name,
         })
@@ -258,13 +384,14 @@ impl Gateway {
         let headers = &req.headers;
         let r = routed.route;
         let h = routed.request.host;
-        let path = &routed.request.path;
+        let path = routed.request.target.path();
         let peer = routed.peer;
         if !self.rules.routing.allowed(r, peer) {
             return Err(403);
         }
         check_headers(r, h.origin, headers)?;
-        let signed = self.rules.signed(r, path, req.uri.query().unwrap_or(""));
+        let raw_query = routed.request.target.query().map_or("", RawQuery::as_str);
+        let signed = self.rules.signed(r, path, raw_query);
         if let Err(reason) = signed {
             let status = match reason {
                 crate::routes::SignedLinkError::Invalid => 403,
@@ -320,17 +447,17 @@ impl Gateway {
         let BoundRequest {
             host: h,
             ref authority,
-            ref path,
-            ref suffix,
+            ref target,
             safe,
             ..
         } = *routed.request;
-        let url = format!("{}{path}{suffix}", h.origin);
+        let url = target.with_origin(h.origin);
+        let original = target.original_target();
         let (client, endpoint) = &self.rules.external[policy.name];
         let mut check = client
             .get(endpoint.clone())
             .header("x-original-url", &url)
-            .header("x-forwarded-uri", format!("{path}{suffix}"))
+            .header("x-forwarded-uri", &original)
             .header("x-forwarded-host", authority.as_str())
             .header("x-forwarded-proto", "https")
             .header("x-auth-request-redirect", &url);
@@ -452,34 +579,42 @@ impl Gateway {
             ..
         } = routed;
         let BoundRequest {
-            ref suffix,
+            id: host_id,
+            ref target,
             ref authority,
             port,
             ..
         } = *request;
-        let (pool, transform) = match &r.action {
+        let (pool, rewrite) = match &r.action {
             Action::Metrics(view) => return crate::metrics::serve(s, view, r.res_headers).await,
             Action::File(file) => {
                 return self.rules.file(s, file, r, &caps).await;
             }
             Action::Redirect {
                 origin,
-                target,
+                target: redirect_target,
                 status,
             } => {
-                let expanded = caps.expand(target);
-                let Some(url) = redirect_location(origin, &expanded, suffix) else {
+                let expanded = caps.expand(redirect_target);
+                let Some(url) =
+                    redirect_location(origin, &expanded, target.query().map(RawQuery::as_str))
+                else {
                     return reply(s, 400, &[], "").await;
                 };
                 return reply(s, *status, &[("location", &url)], "").await;
             }
             Action::Return(status) => return reply(s, *status, r.res_headers, "").await,
-            Action::Proxy { pool, path } => (*pool, *path),
+            Action::Proxy { pool, rewrite } => (*pool, rewrite),
         };
-        let Some(target) = upstream_target(transform, suffix, &caps) else {
-            return reply(s, 400, &[], "").await;
+        let suffix_len = ctx
+            .route
+            .and_then(|rid| self.rules.rewrites.route(host_id, rid))
+            .map_or(0, |p| p.query_suffix.len());
+        let base = match plan_target_base(rewrite, target.query(), &caps, suffix_len) {
+            Ok(base) => base,
+            Err(status) => return reply(s, status, &[], "").await,
         };
-        ctx.target = target;
+        ctx.target = Some(base);
         ctx.authority = authority.to_string();
         ctx.port = port;
         ctx.pool = Some(pool);
@@ -529,20 +664,157 @@ mod tests {
 
     #[test]
     fn upstream_paths_preserve_the_original_query_once() {
-        let suffix = "?a=1&a=2&empty=&b=%26";
-        for (transform, path, expected) in [
+        let raw = RawQuery("a=1&a=2&empty=&b=%26");
+        for (path_op, path, expected) in [
             (ProxyPath::Preserve, "/a", "/a"),
             (ProxyPath::strip("/café"), "/caf%C3%A9", "/"),
             (ProxyPath::strip("/café"), "/caf%C3%A9/x", "/x"),
             (ProxyPath::strip("/api/"), "/api/sub", "/sub"),
             (ProxyPath::Rewrite("/item/{path}"), "/a", ""),
         ] {
-            let target = upstream_target(transform, suffix, &Captures::literal(path));
+            let rewrite = Rewrite {
+                path: path_op,
+                ..Rewrite::IDENTITY
+            };
+            let planned = plan_target_base(&rewrite, Some(raw), &Captures::literal(path), 0);
             if expected.is_empty() {
-                assert!(target.is_none());
+                assert_eq!(planned.err(), Some(400));
             } else {
-                assert_eq!(target.unwrap(), format!("{expected}{suffix}"));
+                let uri = assemble_upstream_uri(&planned.unwrap(), b"").unwrap();
+                assert_eq!(uri.to_string(), format!("{expected}?{}", raw.as_str()));
             }
         }
+    }
+
+    #[test]
+    fn request_target_distinguishes_bare_question_mark_from_absent_query() {
+        let bare: Uri = "/search?".parse().unwrap();
+        let t_bare = RequestTarget::from_uri(&bare).unwrap();
+        assert_eq!(t_bare.query().map(RawQuery::as_str), Some(""));
+        assert_eq!(t_bare.original_target(), "/search?");
+        assert_eq!(
+            t_bare.with_origin("https://a.test"),
+            "https://a.test/search?"
+        );
+
+        let none: Uri = "/search".parse().unwrap();
+        let t_none = RequestTarget::from_uri(&none).unwrap();
+        assert_eq!(t_none.query(), None);
+        assert_eq!(t_none.original_target(), "/search");
+        assert_eq!(
+            t_none.with_origin("https://a.test"),
+            "https://a.test/search"
+        );
+    }
+
+    #[test]
+    fn query_modes_and_target_budget_semantics() {
+        // Mode 1 (Preserve + Preserve): untouched byte-for-byte even when > 16 KiB or bare '?'.
+        let huge_q = format!("q={}", "a".repeat(MAX_TARGET_BYTES));
+        let base = plan_target_base(
+            &Rewrite::IDENTITY,
+            Some(RawQuery(&huge_q)),
+            &Captures::literal("/p"),
+            0,
+        )
+        .unwrap();
+        let uri = assemble_upstream_uri(&base, b"").unwrap();
+        assert_eq!(uri.to_string(), format!("/p?{huge_q}"));
+
+        let bare = plan_target_base(
+            &Rewrite::IDENTITY,
+            Some(RawQuery("")),
+            &Captures::literal("/p"),
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            assemble_upstream_uri(&bare, b"").unwrap().to_string(),
+            "/p?"
+        );
+
+        // Path edited + Query Preserve enforces 16 KiB ceiling (414).
+        let path_edited = Rewrite {
+            path: ProxyPath::Strip(4),
+            ..Rewrite::IDENTITY
+        };
+        assert_eq!(
+            plan_target_base(
+                &path_edited,
+                Some(RawQuery(&huge_q)),
+                &Captures::literal("/api/p"),
+                0,
+            )
+            .err(),
+            Some(414)
+        );
+
+        // Mode 2 (Discard & assign): ignores malformed incoming query completely.
+        let mode2 = Rewrite {
+            query: QueryPlan::Edit {
+                selection: Selection::Only(""),
+                set: &[],
+                assigned_packed: "key",
+            },
+            ..Rewrite::IDENTITY
+        };
+        let planned = plan_target_base(
+            &mode2,
+            Some(RawQuery("=bad&%ZZ&a=1")),
+            &Captures::literal("/p"),
+            7,
+        )
+        .unwrap();
+        assert_eq!(
+            assemble_upstream_uri(&planned, b"key=val")
+                .unwrap()
+                .to_string(),
+            "/p?key=val"
+        );
+        // Empty suffix omits '?'.
+        let planned_empty = plan_target_base(
+            &mode2,
+            Some(RawQuery("=bad&%ZZ")),
+            &Captures::literal("/p"),
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            assemble_upstream_uri(&planned_empty, b"")
+                .unwrap()
+                .to_string(),
+            "/p"
+        );
+
+        // Mode 3 (Select & assign): rejects malformed incoming names with 400,
+        // retains matching fields verbatim, and appends suffix.
+        let mode3 = Rewrite {
+            query: QueryPlan::Edit {
+                selection: Selection::Only("q"),
+                set: &[],
+                assigned_packed: "key",
+            },
+            ..Rewrite::IDENTITY
+        };
+        assert_eq!(
+            plan_target_base(&mode3, Some(RawQuery("=bad")), &Captures::literal("/p"), 7,).err(),
+            Some(400)
+        );
+        let ok3 = plan_target_base(
+            &mode3,
+            Some(RawQuery("q=a+b%26c&drop=1&key=client")),
+            &Captures::literal("/p"),
+            7,
+        )
+        .unwrap();
+        assert_eq!(
+            assemble_upstream_uri(&ok3, b"key=val").unwrap().to_string(),
+            "/p?q=a+b%26c&key=val"
+        );
+        // Exceeding 16 KiB in Mode 3 fails with 414.
+        assert_eq!(
+            plan_target_base(&mode3, Some(RawQuery(&huge_q)), &Captures::literal("/p"), 7,).err(),
+            Some(414)
+        );
     }
 }

@@ -1,4 +1,6 @@
+pub(crate) mod prepared;
 mod request;
+pub(crate) mod transform;
 use crate::{
     auth::{self, Auth},
     model::*,
@@ -66,6 +68,16 @@ struct ForwardedIdentity {
     subject: String,
 }
 
+/// Credential-free upstream target state stored on `Context` across retries.
+/// Secret query assignments live exclusively in `PreparedRoute.query_suffix`
+/// and are combined in `upstream_request_filter` on every attempt.
+enum TargetBase {
+    /// Mode 1 (`QueryPlan::Preserve`): transformed or original path plus untouched raw query.
+    Transparent { path: String, query: Option<String> },
+    /// Mode 2 or 3 (`QueryPlan::Edit`): transformed path plus retained incoming query bytes.
+    Edited { path: String, retained: Vec<u8> },
+}
+
 #[derive(Default)]
 pub struct Context {
     metrics: crate::metrics::Observation,
@@ -76,7 +88,7 @@ pub struct Context {
     addresses: Option<VecDeque<SocketAddr>>,
     authority: String,
     port: u16,
-    target: String,
+    target: Option<TargetBase>,
     user: Option<ForwardedIdentity>,
     auth_cookies: Vec<http::HeaderValue>,
     body: u64,
@@ -103,17 +115,67 @@ fn invalid() -> Box<pingora::Error> {
 
 // Check the expanded path before appending the untouched request query.
 // Absolute destinations have a separately validated, constant origin.
-fn redirect_location(origin: &str, path: &str, suffix: &str) -> Option<String> {
+fn redirect_location(origin: &str, path: &str, query: Option<&str>) -> Option<String> {
     let bare_origin = !origin.is_empty() && path.is_empty();
     if (!bare_origin && !path.starts_with('/'))
         || path.starts_with("//")
         || path.contains(['?', '#', '\\'])
         || path.bytes().any(|b| b <= 32 || b == 127)
-        || suffix.contains(['\\', '#'])
+        || query.is_some_and(|q| q.contains(['\\', '#']))
     {
         return None;
     }
-    Some(format!("{origin}{path}{suffix}"))
+    match query {
+        Some(q) => Some(format!("{origin}{path}?{q}")),
+        None => Some(format!("{origin}{path}")),
+    }
+}
+
+fn assemble_upstream_uri(base: &TargetBase, query_suffix: &[u8]) -> std::result::Result<Uri, u16> {
+    match base {
+        TargetBase::Transparent { path, query } => match query {
+            None => Uri::try_from(path.as_bytes()).map_err(|_| 400),
+            Some(q) => {
+                let mut buf = Vec::with_capacity(path.len() + 1 + q.len());
+                buf.extend_from_slice(path.as_bytes());
+                buf.push(b'?');
+                buf.extend_from_slice(q.as_bytes());
+                Uri::try_from(buf).map_err(|_| 400)
+            }
+        },
+        TargetBase::Edited { path, retained } => {
+            let bytes = transform::assemble_target(
+                path.as_bytes(),
+                retained,
+                query_suffix,
+                transform::MAX_TARGET_BYTES,
+            )
+            .map_err(|e| match e {
+                transform::TargetError::InvalidInput => 400u16,
+                transform::TargetError::TooLong => 414u16,
+            })?;
+            // Never echo target bytes (which may contain query credentials) in errors.
+            Uri::try_from(bytes).map_err(|_| 400)
+        }
+    }
+}
+
+fn apply_prepared_headers(
+    req: &mut RequestHeader,
+    prepared: &prepared::PreparedRoute,
+) -> Result<()> {
+    for name in &prepared.remove {
+        req.remove_header(name);
+    }
+    if let Some(origin) = &prepared.origin {
+        if req.headers.contains_key(header::ORIGIN) {
+            req.insert_header(header::ORIGIN, origin.clone())?;
+        }
+    }
+    for (name, val) in &prepared.set {
+        req.insert_header(name.clone(), val.clone())?;
+    }
+    Ok(())
 }
 
 fn cookies(h: &HeaderMap) -> impl Iterator<Item = (&str, &str)> {
@@ -556,22 +618,18 @@ impl ProxyHttp for Gateway {
         req.insert_header("x-forwarded-server", self.rules.hostname.clone())?;
         let authority = SITE.pools[ctx.pool.ok_or_else(invalid)?.0].authority;
         req.insert_header("host", authority.unwrap_or(&ctx.authority))?;
-        if let Some(r) = ctx.route() {
-            for &k in r.drop_headers {
-                req.remove_header(k);
-            }
-            if let Some(origin) = r.origin_up.filter(|_| req.headers.contains_key("origin")) {
-                req.insert_header("origin", origin)?;
-            }
-            for &(k, v) in r.req_headers {
-                if v.is_empty() {
-                    req.remove_header(k);
-                } else {
-                    req.insert_header(k, v)?;
-                }
-            }
+        let prepared = ctx
+            .host
+            .zip(ctx.route)
+            .and_then(|(h, r)| self.rules.rewrites.route(h, r));
+        if let Some(prepared) = prepared {
+            apply_prepared_headers(req, prepared)?;
         }
-        req.set_uri(ctx.target.parse::<Uri>().map_err(|_| invalid())?);
+        let base = ctx.target.as_ref().ok_or_else(invalid)?;
+        let suffix = prepared.map_or(&[][..], |p| p.query_suffix.as_slice());
+        let uri = assemble_upstream_uri(base, suffix)
+            .map_err(|status| pingora::Error::new(ErrorType::HTTPStatus(status)))?;
+        req.set_uri(uri);
         Ok(())
     }
     async fn upstream_response_filter(
@@ -642,15 +700,17 @@ mod tests {
 
     #[test]
     fn targets_keep_query_and_path_separate() {
-        let query = "?tag=one&tag=two&empty=&q=a%26b?x";
+        let query = "tag=one&tag=two&empty=&q=a%26b?x";
         assert_eq!(
-            redirect_location("", "/docs", query).unwrap(),
-            format!("/docs{query}")
+            redirect_location("", "/docs", Some(query)).unwrap(),
+            format!("/docs?{query}")
         );
         assert_eq!(
-            redirect_location("https://docs.test", "", query).unwrap(),
-            format!("https://docs.test{query}")
+            redirect_location("https://docs.test", "", Some(query)).unwrap(),
+            format!("https://docs.test?{query}")
         );
+        assert_eq!(redirect_location("", "/docs", Some("")).unwrap(), "/docs?");
+        assert_eq!(redirect_location("", "/docs", None).unwrap(), "/docs");
         assert_eq!(canon("/file%3F%23").as_deref(), Some("/file%3F%23"));
         // Routing only ever sees ASCII. Raw and encoded spellings agree.
         assert_eq!(canon("/café").as_deref(), Some("/caf%C3%A9"));
@@ -664,7 +724,7 @@ mod tests {
             "", "relative", "//other", "/a?b", "/a#b", "/a\\b", "/a b", "/a\nb",
         ] {
             assert!(canon(invalid).is_none());
-            assert!(redirect_location("", invalid, query).is_none());
+            assert!(redirect_location("", invalid, Some(query)).is_none());
         }
     }
 
@@ -696,5 +756,62 @@ mod tests {
                 .sum::<usize>()
         });
         assert_eq!(first, 202);
+    }
+
+    #[test]
+    fn prepared_headers_remove_replace_origin_and_are_retry_idempotent() {
+        let mut sensitive = http::HeaderValue::from_static("Bearer topsecret");
+        sensitive.set_sensitive(true);
+        let prepared = prepared::PreparedRoute {
+            query_suffix: b"key=secret".to_vec(),
+            remove: vec![header::COOKIE, header::HeaderName::from_static("x-strip")],
+            set: vec![
+                (header::AUTHORIZATION, sensitive),
+                (
+                    header::HeaderName::from_static("x-tenant"),
+                    http::HeaderValue::from_static("acme"),
+                ),
+            ],
+            origin: Some(http::HeaderValue::from_static("https://upstream.internal")),
+        };
+
+        // Case 1: Origin absent -> must NOT fabricate Origin.
+        let mut req1 = RequestHeader::build("GET", b"/api", None).unwrap();
+        req1.insert_header("cookie", "sid=1").unwrap();
+        req1.insert_header("x-strip", "bye").unwrap();
+        req1.insert_header("x-tenant", "client-spoof").unwrap();
+        req1.insert_header("authorization", "Basic spoof").unwrap();
+        apply_prepared_headers(&mut req1, &prepared).unwrap();
+        assert!(req1.headers.get(header::COOKIE).is_none());
+        assert!(req1.headers.get("x-strip").is_none());
+        assert!(req1.headers.get(header::ORIGIN).is_none());
+        assert_eq!(req1.headers.get("x-tenant").unwrap(), "acme");
+        let auth = req1.headers.get(header::AUTHORIZATION).unwrap();
+        assert_eq!(auth, "Bearer topsecret");
+        assert!(auth.is_sensitive());
+
+        // Case 2: Origin present -> replaced in place; repeated application is idempotent.
+        let mut req2 = RequestHeader::build("POST", b"/api", None).unwrap();
+        req2.insert_header("origin", "https://public.example")
+            .unwrap();
+        req2.insert_header("x-keep", "1").unwrap();
+        apply_prepared_headers(&mut req2, &prepared).unwrap();
+        let snapshot: Vec<_> = req2
+            .headers
+            .iter()
+            .map(|(k, v)| (k.as_str().to_owned(), v.as_bytes().to_vec()))
+            .collect();
+        apply_prepared_headers(&mut req2, &prepared).unwrap();
+        let after_retry: Vec<_> = req2
+            .headers
+            .iter()
+            .map(|(k, v)| (k.as_str().to_owned(), v.as_bytes().to_vec()))
+            .collect();
+        assert_eq!(
+            req2.headers.get(header::ORIGIN).unwrap(),
+            "https://upstream.internal"
+        );
+        assert_eq!(req2.headers.get("x-keep").unwrap(), "1");
+        assert_eq!(snapshot, after_retry);
     }
 }

@@ -133,8 +133,8 @@ impl Routing {
     }
 }
 
-fn validate_headers(r: &Route) -> Result<()> {
-    for &(key, val) in r.req_headers.iter().chain(r.res_headers) {
+fn validate_headers(site: &Site, host: &str, r: &Route) -> Result<()> {
+    for &(key, val) in r.res_headers {
         let k = http::HeaderName::from_bytes(key.as_bytes())?;
         http::HeaderValue::from_str(val)?;
         ensure!(
@@ -150,6 +150,9 @@ fn validate_headers(r: &Route) -> Result<()> {
             "reserved header {key}"
         );
     }
+    if let Action::Proxy { pool, rewrite } = &r.action {
+        crate::proxy::prepared::validate_static_rewrite(site, host, r, *pool, rewrite)?;
+    }
     Ok(())
 }
 
@@ -163,7 +166,8 @@ impl RouteTable {
     fn new(site: &'static Site, host: &'static Host, selector: Selector) -> Result<Self> {
         let mut login_provider = None;
         for route in host.routes {
-            validate_headers(route).with_context(|| format!("headers for {}", route.path))?;
+            validate_headers(site, host.name, route)
+                .with_context(|| format!("headers for {}", route.path))?;
             if let Action::Redirect { origin, .. } = route.action {
                 if !origin.is_empty() {
                     let url = url::Url::parse(origin).context("invalid redirect origin")?;
@@ -297,7 +301,11 @@ fn check_site(site: &'static Site, selectors: &[Selector]) -> Result<()> {
                         Action::File(f) => f.relative,
                         Action::Redirect { target, .. } => target,
                         Action::Proxy {
-                            path: crate::model::ProxyPath::Rewrite(t),
+                            rewrite:
+                                crate::model::Rewrite {
+                                    path: crate::model::ProxyPath::Rewrite(t),
+                                    ..
+                                },
                             ..
                         } => t,
                         _ => continue,
