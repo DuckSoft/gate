@@ -1,4 +1,5 @@
 import Proof.Native
+import Proof.Transform
 import Render
 open GateStudy.Policy
 
@@ -42,3 +43,20 @@ open GateStudy.Spec
 #print axioms GateStudy.Native.accepted_program
 #print axioms GateStudy.Native.decision_correct
 #print axioms GateStudy.Native.dispatch_agrees
+
+open GateStudy.Proof.Transform
+
+#print axioms transparent_identity
+#print axioms discard_ignores_input
+#print axioms ordered_byte_preservation
+#print axioms query_confinement
+#print axioms query_unique_assignment
+#print axioms edited_query_idempotent
+#print axioms header_confinement
+#print axioms header_removed_absent
+#print axioms header_unique_assignment
+#print axioms header_origin_no_fabricate
+#print axioms header_idempotent
+#print axioms retry_equivalence
+#print axioms denied_never_transforms
+#print axioms non_interference_action

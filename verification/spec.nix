@@ -17,8 +17,8 @@ pkgs.runCommand "gate-decision-spec" {
   modules=(
     Policy Refinement
     Spec.Path Spec.Captures Spec.Routing
-    Spec.Claims Spec.IAP Spec.Dispatch
-    Native Render Proof.Composition Proof.Native Examples
+    Spec.Claims Spec.IAP Spec.Dispatch Spec.Transform
+    Native Render Proof.Composition Proof.Native Proof.Transform Examples
   )
   for name in "''${modules[@]}"; do
     path=$(echo "$name" | tr . /)
