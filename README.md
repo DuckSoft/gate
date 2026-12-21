@@ -43,8 +43,8 @@ Gate turns those declarations straight into native code. After compilation,
 you get **native performance with guaranteed correctness**. Routes lower into
 a single-pass automaton, OIDC policies into short-circuiting Rust dispatch,
 and Prometheus metrics into pre-allocated slots—with zero runtime config
-parsing or regex backtracking, and a Lean 4 + Aeneas verified core checking
-the decision logic before the binary ever ships.
+parsing or regex backtracking, backed by a decision core proved universally in
+Lean 4 + Aeneas (no Lean required in your build).
 
 ## At a glance
 
