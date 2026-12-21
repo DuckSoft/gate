@@ -198,6 +198,51 @@ let
     && r.rewrite.headers.remove == [ ]
     && r.rewrite.headers.set == { }
     && r.rewrite.origin == null;
+  hasLegacyTransform =
+    r:
+    r.stripPrefix
+    || r.rewritePath != null
+    || r.dropRequestHeaders != [ ]
+    || r.requestHeaders != { }
+    || (r.upstreamOrigin != null && r.upstreamOrigin != "");
+  dedupLower =
+    names:
+    (builtins.foldl' (acc: k:
+      let lo = lib.toLower k; in
+      if builtins.elem lo acc.seen then acc
+      else { seen = acc.seen ++ [ lo ]; list = acc.list ++ [ k ]; }
+    ) { seen = [ ]; list = [ ]; } names).list;
+  # Normalize each route's effective rewrite plan once after Nix module merging.
+  # Both validation (here) and Rust code generation (nix/render.nix) consume this record.
+  effectiveRewrite =
+    r:
+    let
+      rw = r.rewrite;
+      legacySetAttrs = lib.filterAttrs (_: v: v != "") r.requestHeaders;
+      legacySetLower = map lib.toLower (builtins.attrNames legacySetAttrs);
+      legacyDropRaw =
+        r.dropRequestHeaders
+        ++ builtins.attrNames (lib.filterAttrs (_: v: v == "") r.requestHeaders);
+    in
+    if !rewriteIsDefault r then {
+      stripPrefix = rw.stripPrefix;
+      path = rw.path;
+      query = rw.query;
+      headers = {
+        remove = rw.headers.remove;
+        set = rw.headers.set;
+      };
+      origin = rw.origin;
+    } else {
+      stripPrefix = r.stripPrefix;
+      path = r.rewritePath;
+      query = { pass = null; remove = [ ]; set = { }; };
+      headers = {
+        remove = lib.filter (k: !(builtins.elem (lib.toLower k) legacySetLower)) (dedupLower legacyDropRaw);
+        set = legacySetAttrs;
+      };
+      origin = if r.upstreamOrigin != null && r.upstreamOrigin != "" then r.upstreamOrigin else null;
+    };
   hasCredential =
     poolName: credName:
     poolName != null
@@ -225,18 +270,16 @@ let
     let
       f = r.file;
       mount = f.preprocess && f.relative == null && !pattern;
-      rw = r.rewrite;
-      q = rw.query;
-      h = rw.headers;
-      effStrip = r.stripPrefix || rw.stripPrefix;
-      effPath = if rw.path != null then rw.path else r.rewritePath;
+      eff = effectiveRewrite r;
+      q = eff.query;
+      h = eff.headers;
+      effStrip = eff.stripPrefix;
+      effPath = eff.path;
       qSetNames = builtins.attrNames q.set;
       hSetNames = builtins.attrNames h.set;
       hRemoveLower = map lib.toLower h.remove;
       hSetLower = map lib.toLower hSetNames;
       legacyDropKeys = r.dropRequestHeaders ++ builtins.attrNames (lib.filterAttrs (_: v: v == "") r.requestHeaders);
-      legacySetAttrs = lib.filterAttrs (_: v: v != "") r.requestHeaders;
-      legacySetKeys = builtins.attrNames legacySetAttrs;
       effAccess = access host r;
     in lib.optionals (f != null) [
       (rule (lib.hasPrefix "/" f.root && !(builtins.elem ".." (lib.splitString "/" f.root)))
@@ -273,16 +316,8 @@ let
       ) "${path} route needs one valid action")
       (rule (r.proxyTo != null || rewriteIsDefault r)
         "${path} rewrite requires proxyTo")
-      (rule (!(r.stripPrefix && (rw.stripPrefix || rw.path != null)))
-        "${path} cannot combine stripPrefix with rewrite.stripPrefix or rewrite.path")
-      (rule (!(r.rewritePath != null && (rw.path != null || rw.stripPrefix)))
-        "${path} cannot combine rewritePath with rewrite.path or rewrite.stripPrefix")
-      (rule (!(legacyDropKeys != [ ] && h.remove != [ ]))
-        "${path} cannot combine dropRequestHeaders or empty requestHeaders with rewrite.headers.remove")
-      (rule (!(r.requestHeaders != { } && h.set != { }))
-        "${path} cannot combine requestHeaders with rewrite.headers.set")
-      (rule (!((r.upstreamOrigin != null && r.upstreamOrigin != "") && rw.origin != null))
-        "${path} cannot combine upstreamOrigin with rewrite.origin")
+      (rule (!(hasLegacyTransform r && !rewriteIsDefault r))
+        "${path} cannot mix legacy rewrite options (stripPrefix, rewritePath, requestHeaders, dropRequestHeaders, upstreamOrigin) with rewrite.*")
       (rule (!pattern || !effStrip)
         "${path} stripPrefix requires a literal location")
       (rule (r.proxyTo != null || (!r.stripPrefix && r.rewritePath == null))
@@ -296,16 +331,10 @@ let
       (rule (
         r.redirect == null || validRedirect r.redirect.target
       ) "${path} redirect.target requires a local path or fixed HTTP(S) origin without query or fragment")
-      # Legacy request header checks (consistent with unified ownership table)
+      # Raw legacy header removal check (rejects reserved names even if also in requestHeaders)
       (rule (builtins.all (k: classifyHeader k != "reserved") legacyDropKeys)
         "${path} invalid request header removal")
-      (rule (distinctLower legacySetKeys)
-        "${path} requestHeaders has case-insensitive duplicate keys")
-      (rule (builtins.all (k: classifyHeader k == "application" && validHeaderValue legacySetAttrs.${k}) legacySetKeys)
-        "${path} requestHeaders requires valid application header names and values (use rewrite.headers.set for Authorization credentials)")
-      (rule (r.upstreamOrigin == null || r.upstreamOrigin == "" || validHeaderValue r.upstreamOrigin)
-        "${path} upstreamOrigin requires a valid header value without leading/trailing whitespace or control bytes")
-      # New rewrite.query checks
+      # Unified effective query checks
       (rule (!(q.pass != null && q.remove != [ ]))
         "${path}.rewrite.query cannot combine pass and remove")
       (rule (q.pass == null || builtins.all validQueryName q.pass)
@@ -334,7 +363,7 @@ let
         !(builtins.isAttrs v) || q.pass != null
       ) qSetNames)
         "${path}.rewrite.query.set credential requires explicit rewrite.query.pass")
-      # New rewrite.headers checks
+      # Unified effective header checks (shared by both legacy options and rewrite.headers)
       (rule (builtins.all (k: classifyHeader k != "reserved") h.remove)
         "${path}.rewrite.headers.remove cannot remove reserved or invalid headers")
       (rule (distinctLower h.remove)
@@ -358,7 +387,7 @@ let
           && validHeaderPrefix v.prefix
       ) hSetNames)
         "${path}.rewrite.headers.set has invalid header ownership, empty/invalid value, literal Authorization, passAuthorization conflict, public credential, invalid prefix, or unknown credential")
-      (rule (rw.origin == null || validHeaderValue rw.origin)
+      (rule (eff.origin == null || validHeaderValue eff.origin)
         "${path}.rewrite.origin requires a valid non-empty header value without leading/trailing whitespace or control bytes")
       (rule (
         allowedPolicy effAccess && (r.signedLink == null || builtins.hasAttr r.signedLink cfg.signedLinks)
@@ -366,7 +395,7 @@ let
     ];
 in
 {
-  inherit stored access validPath redirectOrigin routeCredentials;
+  inherit stored access validPath redirectOrigin routeCredentials effectiveRewrite;
   directStore = r: r.file != null && !r.file.preprocess && stored r.file.root;
   inherit restricted;
   renderMetrics = metrics.render;

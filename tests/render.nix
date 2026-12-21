@@ -411,6 +411,28 @@ let
         rewrite.origin = "https://b.test";
       };
     }
+    # Audit Case A & Case B: mixed legacy + rewrite.headers (same or distinct names).
+    {
+      services.gate.virtualHosts."render.test".locations."/mix-a" = {
+        proxyTo = "first";
+        dropRequestHeaders = [ "X-Test" ];
+        rewrite.headers.set."x-test" = "a";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/mix-b" = {
+        proxyTo = "first";
+        requestHeaders."X-Test" = "a";
+        rewrite.headers.remove = [ "x-test" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/mix-c" = {
+        proxyTo = "first";
+        stripPrefix = true;
+        rewrite.query.set.v = "1";
+      };
+    }
     {
       services.gate.virtualHosts."render.test".locations."/c5" = {
         proxyTo = "first";
@@ -671,7 +693,13 @@ let
           "/rw-mode3-all" = {
             proxyTo = "first";
             access = "public";
-            rewrite.query.set.v = "1";
+            rewrite = {
+              query.set.v = "1";
+              headers = {
+                remove = [ "X-Old" ];
+                set."X-New" = "ok";
+              };
+            };
           };
         };
         patterns = [
@@ -714,7 +742,7 @@ let
   };
   rewriteCfg = rewriteMerged.config;
   rewriteSource = rewriteCfg.system.build.gateSource;
-  rewriteConflictMerged = import (pkgs.path + "/nixos/lib/eval-config.nix") {
+  mkConflictEval = m1: m2: import (pkgs.path + "/nixos/lib/eval-config.nix") {
     system = pkgs.stdenv.hostPlatform.system;
     modules = [
       module
@@ -735,10 +763,19 @@ let
           accessPolicies.other.forwardAuth.checkUrl = "http://127.0.0.1:8080/check";
         };
       }
-      { services.gate.virtualHosts."render.test".locations."/merge-bad" = { proxyTo = "first"; stripPrefix = true; }; }
-      { services.gate.virtualHosts."render.test".locations."/merge-bad".rewrite.stripPrefix = true; }
+      m1
+      m2
     ];
   };
+  rewriteConflictMerged = mkConflictEval
+    { services.gate.virtualHosts."render.test".locations."/merge-bad" = { proxyTo = "first"; stripPrefix = true; }; }
+    { services.gate.virtualHosts."render.test".locations."/merge-bad".rewrite.stripPrefix = true; };
+  rewriteMixAMerged = mkConflictEval
+    { services.gate.virtualHosts."render.test".locations."/merge-mix-a" = { proxyTo = "first"; dropRequestHeaders = [ "X-Test" ]; }; }
+    { services.gate.virtualHosts."render.test".locations."/merge-mix-a".rewrite.headers.set."x-test" = "a"; };
+  rewriteMixBMerged = mkConflictEval
+    { services.gate.virtualHosts."render.test".locations."/merge-mix-b" = { proxyTo = "first"; requestHeaders."X-Test" = "a"; }; }
+    { services.gate.virtualHosts."render.test".locations."/merge-mix-b".rewrite.headers.remove = [ "x-test" ]; };
   fixture = (evaluate { }).config;
   generated = fixture.system.build.gateSource;
   service = fixture.systemd.services.gate.serviceConfig;
@@ -868,6 +905,10 @@ let
         let mode3_all = rw_routes.iter().find(|r| r.path == "/rw-mode3-all").unwrap();
         let Action::Proxy { rewrite: rw3a, .. } = &mode3_all.action else { panic!("mode3 all") };
         assert!(matches!(rw3a.query, model::QueryPlan::Edit { selection: model::Selection::All, assigned_packed: "v", .. }));
+        assert_eq!(rw3a.headers.remove, ["X-Old"]);
+        assert_eq!(rw3a.headers.set.len(), 1);
+        assert_eq!(rw3a.headers.set[0].name, "X-New");
+        assert!(matches!(rw3a.headers.set[0].value, model::HeaderValueSpec::Literal("ok")));
 
         let pat_rw = rw_routes.iter().find(|r| r.path == r"^/v1/([a-z]+)$").unwrap();
         assert!(matches!(pat_rw.action, Action::Proxy { rewrite: model::Rewrite { path: model::ProxyPath::Rewrite("/v2/$1"), .. }, .. }));
@@ -1090,8 +1131,10 @@ assert (
     "upcred-${toString abIdx}-${toString (idxOf abCreds "c")}:/run/example/ab-c"
   ]
 );
-# Multi-module merge conflict between legacy stripPrefix and rewrite.stripPrefix fails validation.
+# Multi-module merge conflicts between legacy options and rewrite.* fail validation in both directions.
 assert !(builtins.tryEval rewriteConflictMerged.config.system.build.gateSource.drvPath).success;
+assert !(builtins.tryEval rewriteMixAMerged.config.system.build.gateSource.drvPath).success;
+assert !(builtins.tryEval rewriteMixBMerged.config.system.build.gateSource.drvPath).success;
 assert lib.assertMsg (
   undocumented == [ ]
 ) "Missing Gate option descriptions for ${lib.concatStringsSep ", " undocumented}";

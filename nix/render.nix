@@ -142,24 +142,15 @@ let
       };
     in
     if source == null then "None" else "Some(${struct "Certificate" fields})";
-  dedupLower =
-    names:
-    (builtins.foldl' (acc: k:
-      let lo = lib.toLower k; in
-      if builtins.elem lo acc.seen then acc
-      else { seen = acc.seen ++ [ lo ]; list = acc.list ++ [ k ]; }
-    ) { seen = [ ]; list = [ ]; } names).list;
   inlineRewrite =
     path: r:
     let
-      rw = r.rewrite;
-      q = rw.query;
-      h = rw.headers;
-      effStrip = r.stripPrefix || rw.stripPrefix;
-      effPath = if rw.path != null then rw.path else r.rewritePath;
+      eff = routes.effectiveRewrite r;
+      q = eff.query;
+      h = eff.headers;
       pathExpr =
-        if effPath != null then "ProxyPath::Rewrite(${quote effPath})"
-        else if effStrip && path != "/" then "ProxyPath::strip(${quote path})"
+        if eff.path != null then "ProxyPath::Rewrite(${quote eff.path})"
+        else if eff.stripPrefix && path != "/" then "ProxyPath::strip(${quote path})"
         else "ProxyPath::Preserve";
       credIdOf = credName: "CredentialId(${toString credIndexMap.${r.proxyTo}.${credName}})";
       queryExpr =
@@ -189,37 +180,21 @@ let
             ) setKeys;
           in
           "QueryPlan::Edit { selection: ${selExpr}, set: &[${lib.concatStringsSep ", " setItems}], assigned_packed: ${quote assignedPacked} }";
-      # Lower legacy dropRequestHeaders / requestHeaders / upstreamOrigin alongside rewrite.headers.
-      # Conflict checks in routes.nix guarantee at most one side is non-empty for each field.
-      legacySetAttrs = lib.filterAttrs (_: v: v != "") r.requestHeaders;
-      legacySetLower = map lib.toLower (builtins.attrNames legacySetAttrs);
-      legacyDropRaw =
-        r.dropRequestHeaders
-        ++ builtins.attrNames (lib.filterAttrs (_: v: v == "") r.requestHeaders);
-      effRemove =
-        if h.remove != [ ] then h.remove
-        else lib.filter (k: !(builtins.elem (lib.toLower k) legacySetLower)) (dedupLower legacyDropRaw);
       effSetItems =
-        if h.set != { } then
-          map (k:
-            let
-              v = h.set.${k};
-              valExpr =
-                if builtins.isString v then "HeaderValueSpec::Literal(${quote v})"
-                else "HeaderValueSpec::Credential { id: ${credIdOf v.credential}, prefix: ${quote v.prefix} }";
-            in
-            "HeaderAssignment { name: ${quote k}, value: ${valExpr} }"
-          ) (builtins.attrNames h.set)
-        else
-          map (k:
-            "HeaderAssignment { name: ${quote k}, value: HeaderValueSpec::Literal(${quote legacySetAttrs.${k}}) }"
-          ) (builtins.attrNames legacySetAttrs);
+        map (k:
+          let
+            v = h.set.${k};
+            valExpr =
+              if builtins.isString v then "HeaderValueSpec::Literal(${quote v})"
+              else "HeaderValueSpec::Credential { id: ${credIdOf v.credential}, prefix: ${quote v.prefix} }";
+          in
+          "HeaderAssignment { name: ${quote k}, value: ${valExpr} }"
+        ) (builtins.attrNames h.set);
       effOrigin =
-        if rw.origin != null then "Some(${quote rw.origin})"
-        else if r.upstreamOrigin != null && r.upstreamOrigin != "" then "Some(${quote r.upstreamOrigin})"
+        if eff.origin != null then "Some(${quote eff.origin})"
         else "None";
       headersExpr =
-        "HeaderPlan { remove: ${inlineStrings effRemove}, set: &[${lib.concatStringsSep ", " effSetItems}], origin: ${effOrigin} }";
+        "HeaderPlan { remove: ${inlineStrings h.remove}, set: &[${lib.concatStringsSep ", " effSetItems}], origin: ${effOrigin} }";
     in
     "Some(ProxyRoutePlan { pool: ${poolIds.${r.proxyTo}}, rewrite: Rewrite { path: ${pathExpr}, query: ${queryExpr}, headers: ${headersExpr} } })";
   action =
