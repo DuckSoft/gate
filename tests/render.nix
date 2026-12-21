@@ -370,6 +370,204 @@ let
       };
     }
     { services.gate.accessPolicies.empty.forwardAuth.checkUrl = ""; }
+    # Request transformation & upstream credential rejections (Issue #42).
+    { services.gate.upstreams.first.credentials.bad.file = "/nix/store/example/secret"; }
+    { services.gate.virtualHosts."render.test".locations."/status".rewrite.headers.set."X-A" = "1"; }
+    { services.gate.virtualHosts."render.test".locations."/file".rewrite.query.set.v = "1"; }
+    { services.gate.virtualHosts."render.test".locations."/proxy".rewrite.stripPrefix = true; }
+    { services.gate.virtualHosts."render.test".locations."/proxy".rewrite.path = "/other"; }
+    {
+      services.gate.virtualHosts."render.test".locations."/c1" = {
+        proxyTo = "first";
+        rewritePath = "/a";
+        rewrite.path = "/b";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/c2" = {
+        proxyTo = "first";
+        dropRequestHeaders = [ "X-A" ];
+        rewrite.headers.remove = [ "X-B" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/c2b" = {
+        proxyTo = "first";
+        requestHeaders."X-A" = "";
+        rewrite.headers.remove = [ "X-B" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/c3" = {
+        proxyTo = "first";
+        requestHeaders."X-A" = "1";
+        rewrite.headers.set."X-B" = "2";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/c4" = {
+        proxyTo = "first";
+        upstreamOrigin = "https://a.test";
+        rewrite.origin = "https://b.test";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/c5" = {
+        proxyTo = "first";
+        rewrite = { stripPrefix = true; path = "/other"; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".patterns = lib.mkForce [
+        { regex = "^/p"; proxyTo = "first"; rewrite.stripPrefix = true; }
+      ];
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/q1" = {
+        proxyTo = "first";
+        rewrite.query = { pass = [ "a" ]; remove = [ "b" ]; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/q2" = {
+        proxyTo = "first";
+        rewrite.query = { pass = [ "a" ]; set.a = "1"; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/q3" = {
+        proxyTo = "first";
+        rewrite.query = { remove = [ "a" ]; set.a = "1"; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/q4" = {
+        proxyTo = "first";
+        rewrite.query.pass = [ "bad name" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/q5" = {
+        proxyTo = "first";
+        rewrite.query.pass = [ (lib.concatStrings (lib.replicate 257 "a")) ];
+      };
+    }
+    {
+      services.gate.upstreams.first.credentials.k.file = "/run/example/k";
+      services.gate.virtualHosts."render.test".locations."/q6" = {
+        proxyTo = "first";
+        access = "public";
+        rewrite.query = { pass = [ ]; set.k.credential = "k"; };
+      };
+    }
+    {
+      services.gate.upstreams.first.credentials.k.file = "/run/example/k";
+      services.gate.virtualHosts."render.test".locations."/q7" = {
+        proxyTo = "first";
+        rewrite.query.set.k.credential = "k";
+      };
+    }
+    {
+      services.gate.upstreams.first.credentials.k.file = "/run/example/k";
+      services.gate.virtualHosts."render.test".locations."/h1" = {
+        proxyTo = "first";
+        access = "public";
+        rewrite.headers.set."X-Api-Key" = { credential = "k"; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h2" = {
+        proxyTo = "first";
+        rewrite.headers.set."X-Api-Key" = { credential = "missing"; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h3" = {
+        proxyTo = "first";
+        rewrite.headers.set.Authorization = "Bearer hardcoded";
+      };
+    }
+    {
+      services.gate.upstreams.first.credentials.k.file = "/run/example/k";
+      services.gate.virtualHosts."render.test".locations."/h4" = {
+        proxyTo = "first";
+        passAuthorization = true;
+        rewrite.headers.set.Authorization = { credential = "k"; prefix = "Bearer "; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h5" = {
+        proxyTo = "first";
+        rewrite.headers.set.Cookie = "a=1";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h6" = {
+        proxyTo = "first";
+        rewrite.headers.remove = [ "Host" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h7" = {
+        proxyTo = "first";
+        rewrite.headers.remove = [ "X-Gate-Secret" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h8" = {
+        proxyTo = "first";
+        rewrite.headers.set."X-Forwarded-For" = "1.2.3.4";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h9" = {
+        proxyTo = "first";
+        rewrite.headers.set."X-Empty" = "";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h10" = {
+        proxyTo = "first";
+        rewrite.headers.remove = [ "X-Foo" "x-foo" ];
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h11" = {
+        proxyTo = "first";
+        rewrite.headers.set = { "X-Foo" = "1"; "x-foo" = "2"; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h12" = {
+        proxyTo = "first";
+        rewrite.headers = { remove = [ "X-Foo" ]; set."x-foo" = "1"; };
+      };
+    }
+    {
+      services.gate.upstreams.first.credentials.k.file = "/run/example/k";
+      services.gate.virtualHosts."render.test".locations."/h13" = {
+        proxyTo = "first";
+        rewrite.headers.set.Authorization = { credential = "k"; prefix = " Bearer "; };
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h14" = {
+        proxyTo = "first";
+        rewrite.headers.set."X-Space" = " leading";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h15" = {
+        proxyTo = "first";
+        rewrite.headers.set."X-Space" = "trailing ";
+      };
+    }
+    {
+      services.gate.virtualHosts."render.test".locations."/h16" = {
+        proxyTo = "first";
+        rewrite.origin = " https://upstream.internal";
+      };
+    }
   ]
   ++ map (name: { services.gate.transports.${name} = binding; }) [ "ip" "yggdrasil" "nebula" "tailscale" ]
   ++ map (name: lib.recursiveUpdate ygg { services.yggdrasil.settings.IfName = name; }) [ null "" "none" "auto" ];
@@ -411,6 +609,136 @@ let
   };
   acmeCfg = (evaluate acmeSite).config;
   certs = acmeCfg.security.acme.certs;
+  rewriteSite = {
+    services.gate = {
+      upstreams = {
+        "a-b" = {
+          endpoints = [ { unix = "/run/example/ab"; } ];
+          credentials = {
+            c.file = "/run/example/ab-c";
+            unused.file = "/run/example/unused";
+          };
+        };
+        "a" = {
+          endpoints = [ { unix = "/run/example/a"; } ];
+          credentials = {
+            "b-c".file = "/run/example/a-bc";
+            api.file = "/run/example/a-api";
+          };
+        };
+      };
+      virtualHosts."render.test" = {
+        locations = {
+          "/rw-mode2" = {
+            proxyTo = "a";
+            rewrite = {
+              stripPrefix = true;
+              query = {
+                pass = [ ];
+                set = {
+                  key.credential = "api";
+                  mode = "v2";
+                };
+              };
+              headers = {
+                remove = [ "Cookie" "X-Drop" ];
+                set = {
+                  Authorization = { credential = "b-c"; prefix = "Bearer "; };
+                  "X-Tenant" = "acme";
+                };
+              };
+              origin = "https://upstream.internal";
+            };
+          };
+          "/rw-mode3-pass" = {
+            proxyTo = "a-b";
+            rewrite = {
+              query = {
+                pass = [ "q" "page" ];
+                set.token.credential = "c";
+              };
+              headers.set."X-A" = "1";
+            };
+          };
+          "/rw-mode3-remove" = {
+            proxyTo = "first";
+            access = "public";
+            rewrite.query = {
+              remove = [ "utm_source" ];
+              set.v = "1";
+            };
+          };
+          "/rw-mode3-all" = {
+            proxyTo = "first";
+            access = "public";
+            rewrite.query.set.v = "1";
+          };
+        };
+        patterns = [
+          {
+            regex = ''^/v1/([a-z]+)$'';
+            proxyTo = "first";
+            rewrite.path = "/v2/$1";
+          }
+        ];
+      };
+    };
+  };
+  rewriteMerged = import (pkgs.path + "/nixos/lib/eval-config.nix") {
+    system = pkgs.stdenv.hostPlatform.system;
+    modules = [
+      module
+      {
+        services.gate = {
+          enable = true;
+          listeners.edge = { protocol = "https"; port = 8443; addresses = [ "127.0.0.1" ]; };
+          virtualHosts."render.test" = host;
+          upstreams."pool \"A\"".endpoints = [ { unix = "/run/example/socket"; } ];
+          upstreams.first.endpoints = [ { unix = "/run/example/other"; } ];
+          oidc.providers.external = {
+            issuer = "https://issuer.test";
+            clientId = "gate";
+            clientSecretFile = "/run/example/client-secret";
+            sharedCallback = { host = "render.test"; path = "/login"; };
+          };
+          accessPolicies.native.oidc.provider = "external";
+          accessPolicies.other.forwardAuth.checkUrl = "http://127.0.0.1:8080/check";
+        };
+      }
+      rewriteSite
+      {
+        # Second NixOS module contributes an additional header to the same route.
+        services.gate.virtualHosts."render.test".locations."/rw-mode3-pass".rewrite.headers.set."X-B" = "2";
+      }
+    ];
+  };
+  rewriteCfg = rewriteMerged.config;
+  rewriteSource = rewriteCfg.system.build.gateSource;
+  rewriteConflictMerged = import (pkgs.path + "/nixos/lib/eval-config.nix") {
+    system = pkgs.stdenv.hostPlatform.system;
+    modules = [
+      module
+      {
+        services.gate = {
+          enable = true;
+          listeners.edge = { protocol = "https"; port = 8443; addresses = [ "127.0.0.1" ]; };
+          virtualHosts."render.test" = host;
+          upstreams."pool \"A\"".endpoints = [ { unix = "/run/example/socket"; } ];
+          upstreams.first.endpoints = [ { unix = "/run/example/other"; } ];
+          oidc.providers.external = {
+            issuer = "https://issuer.test";
+            clientId = "gate";
+            clientSecretFile = "/run/example/client-secret";
+            sharedCallback = { host = "render.test"; path = "/login"; };
+          };
+          accessPolicies.native.oidc.provider = "external";
+          accessPolicies.other.forwardAuth.checkUrl = "http://127.0.0.1:8080/check";
+        };
+      }
+      { services.gate.virtualHosts."render.test".locations."/merge-bad" = { proxyTo = "first"; stripPrefix = true; }; }
+      { services.gate.virtualHosts."render.test".locations."/merge-bad".rewrite.stripPrefix = true; }
+    ];
+  };
   fixture = (evaluate { }).config;
   generated = fixture.system.build.gateSource;
   service = fixture.systemd.services.gate.serviceConfig;
@@ -425,6 +753,8 @@ let
     mod site;
     #[path = "${customized}"]
     mod customized;
+    #[path = "${rewriteSource}"]
+    mod rewritten;
     use model::{Action, AuthBackend, RouteMatch};
     fn main() {
         let site = &site::SITE;
@@ -478,8 +808,18 @@ let
         assert_eq!(host.route(model::RouteId(1)).path, "/proxy");
         assert_eq!(routes[1].matcher, RouteMatch::Prefix);
         assert_eq!(routes[1].origin_policy, model::OriginPolicy::SameOrigin);
-        assert!(routes[1].signed.is_none() && routes[1].origin_up.is_none());
-        assert!(matches!(routes[1].action, Action::Proxy { path: model::ProxyPath::Strip(6), .. }));
+        assert!(routes[1].signed.is_none());
+        assert!(matches!(
+            routes[1].action,
+            Action::Proxy {
+                rewrite: model::Rewrite {
+                    path: model::ProxyPath::Strip(6),
+                    query: model::QueryPlan::Preserve,
+                    headers: model::HeaderPlan { origin: None, .. },
+                },
+                ..
+            }
+        ));
         assert!(matches!(model::ProxyPath::strip("/café"), model::ProxyPath::Strip(10)));
         assert_eq!(site.providers[provider.0].callback.unwrap().path, "/login");
         assert!(matches!(routes[2].action, Action::Return(204)));
@@ -491,6 +831,46 @@ let
         assert!(matches!(site.policies[0].backend, AuthBackend::Oidc { provider } if site.providers[provider.0].name == "external"));
         assert!(matches!(site::POLICY_INPUTS[0].condition, policy_input::Condition::LoginOnly));
         assert!(matches!(site.policies[1].backend, AuthBackend::Forward { .. }));
+
+        // Verify compiled rewrite routes, packed query tables, headers, and pool credentials.
+        let rw_site = &rewritten::SITE;
+        let rw_routes = rw_site.hosts[0].routes;
+        let mode2 = rw_routes.iter().find(|r| r.path == "/rw-mode2").unwrap();
+        let Action::Proxy { pool: p2, rewrite: rw2 } = &mode2.action else { panic!("mode2 proxy") };
+        assert_eq!(rw_site.pools[p2.0].name, "a");
+        assert!(matches!(rw2.path, model::ProxyPath::Strip(9)));
+        let model::QueryPlan::Edit { selection: model::Selection::Only(""), set: qset2, assigned_packed: "key&mode" } = rw2.query else {
+            panic!("unexpected mode2 query: {:?}", rw2.query);
+        };
+        assert_eq!(qset2.len(), 2);
+        assert_eq!(qset2[0].key, "key");
+        assert!(matches!(qset2[0].value, model::Value::Credential(_)));
+        assert_eq!(qset2[1].key, "mode");
+        assert!(matches!(qset2[1].value, model::Value::Literal("v2")));
+        assert_eq!(rw2.headers.remove, ["Cookie", "X-Drop"]);
+        assert_eq!(rw2.headers.origin, Some("https://upstream.internal"));
+        assert_eq!(rw2.headers.set.len(), 2);
+        assert_eq!(rw2.headers.set[0].name, "Authorization");
+        assert!(matches!(rw2.headers.set[0].value, model::HeaderValueSpec::Credential { prefix: "Bearer ", .. }));
+        assert_eq!(rw2.headers.set[1].name, "X-Tenant");
+        assert!(matches!(rw2.headers.set[1].value, model::HeaderValueSpec::Literal("acme")));
+
+        let mode3_pass = rw_routes.iter().find(|r| r.path == "/rw-mode3-pass").unwrap();
+        let Action::Proxy { rewrite: rw3p, .. } = &mode3_pass.action else { panic!("mode3 pass") };
+        assert!(matches!(rw3p.query, model::QueryPlan::Edit { selection: model::Selection::Only("page&q"), assigned_packed: "token", .. }));
+        // Merged across two NixOS modules: both X-A and X-B present.
+        assert_eq!(rw3p.headers.set.iter().map(|h| h.name).collect::<Vec<_>>(), ["X-A", "X-B"]);
+
+        let mode3_rem = rw_routes.iter().find(|r| r.path == "/rw-mode3-remove").unwrap();
+        let Action::Proxy { rewrite: rw3r, .. } = &mode3_rem.action else { panic!("mode3 rem") };
+        assert!(matches!(rw3r.query, model::QueryPlan::Edit { selection: model::Selection::Except("utm_source"), assigned_packed: "v", .. }));
+
+        let mode3_all = rw_routes.iter().find(|r| r.path == "/rw-mode3-all").unwrap();
+        let Action::Proxy { rewrite: rw3a, .. } = &mode3_all.action else { panic!("mode3 all") };
+        assert!(matches!(rw3a.query, model::QueryPlan::Edit { selection: model::Selection::All, assigned_packed: "v", .. }));
+
+        let pat_rw = rw_routes.iter().find(|r| r.path == r"^/v1/([a-z]+)$").unwrap();
+        assert!(matches!(pat_rw.action, Action::Proxy { rewrite: model::Rewrite { path: model::ProxyPath::Rewrite("/v2/$1"), .. }, .. }));
     }
   '';
 in
@@ -692,6 +1072,26 @@ assert service.NoNewPrivileges && service.PrivateTmp && service.ProtectHome;
 assert service.ProtectSystem == "strict" && service.UMask == "0077";
 assert service.CapabilityBoundingSet == [ ] && service.AmbientCapabilities == [ ];
 assert service.LoadCredential == [ "oidc-external:/run/example/client-secret" ];
+# Collision-free indexed LoadCredential names for referenced credentials only (unused omitted).
+assert (
+  let
+    creds = rewriteCfg.systemd.services.gate.serviceConfig.LoadCredential;
+    poolNames = builtins.attrNames rewriteCfg.services.gate.upstreams;
+    idxOf = xs: x: lib.lists.findFirstIndex (y: y == x) null xs;
+    aIdx = idxOf poolNames "a";
+    abIdx = idxOf poolNames "a-b";
+    aCreds = builtins.attrNames rewriteCfg.services.gate.upstreams."a".credentials;
+    abCreds = builtins.attrNames rewriteCfg.services.gate.upstreams."a-b".credentials;
+  in
+  creds == [
+    "oidc-external:/run/example/client-secret"
+    "upcred-${toString aIdx}-${toString (idxOf aCreds "api")}:/run/example/a-api"
+    "upcred-${toString aIdx}-${toString (idxOf aCreds "b-c")}:/run/example/a-bc"
+    "upcred-${toString abIdx}-${toString (idxOf abCreds "c")}:/run/example/ab-c"
+  ]
+);
+# Multi-module merge conflict between legacy stripPrefix and rewrite.stripPrefix fails validation.
+assert !(builtins.tryEval rewriteConflictMerged.config.system.build.gateSource.drvPath).success;
 assert lib.assertMsg (
   undocumented == [ ]
 ) "Missing Gate option descriptions for ${lib.concatStringsSep ", " undocumented}";

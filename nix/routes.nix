@@ -83,6 +83,25 @@ let
     passAuthorization = flag "Preserve the client's Authorization header on a protected route when the backend also authenticates requests.";
     dropRequestHeaders = list "Header names to remove before applying upstreamOrigin and requestHeaders.";
     upstreamOrigin = optionalText "Replace an existing Origin header when forwarding to the backend. Empty leaves it unchanged.";
+    rewrite = opt (sub {
+      path = optionalText "Replace the upstream path. Cannot be combined with stripPrefix. Use `{path}` or a regex capture such as `$1`. Omit the query and fragment.";
+      stripPrefix = flag "Remove the matched literal prefix before proxying. The upstream path always starts with a slash.";
+      query = opt (sub {
+        pass = opt (types.nullOr (types.listOf types.str)) null "Incoming query parameter names to keep (case-sensitive after one percent-decode). Null keeps all parameters except those in remove or set. An empty list discards the incoming query without parsing.";
+        remove = list "Incoming query parameter names to drop. Cannot be combined with pass.";
+        set = opt (types.attrsOf (types.either types.str (sub {
+          credential = req types.nonEmptyStr "Name of a credential declared on the route's upstream pool.";
+        }))) { } "Query parameters to assign in sorted key order with RFC 3986 percent-encoding. Values may be strings or `{ credential = \"name\"; }` on protected routes with explicit `pass`.";
+      }) { } "Query transformation rules. Leaving pass null, remove empty, and set empty preserves the original query byte-for-byte.";
+      headers = opt (sub {
+        remove = list "Header names to remove before forwarding (case-insensitive). Reserved headers cannot be removed.";
+        set = opt (types.attrsOf (types.either types.str (sub {
+          credential = req types.nonEmptyStr "Name of a credential declared on the route's upstream pool.";
+          prefix = text "Optional constant prefix prepended to the credential value, such as `\"Bearer \"`. Leading whitespace is rejected; trailing space is allowed.";
+        }))) { } "Headers to set on the upstream request. Values may be non-empty strings or `{ credential = \"name\"; prefix = \"...\"; }`. `Authorization` requires a credential; `Cookie` is remove-only.";
+      }) { } "Upstream request header removals and assignments.";
+      origin = optionalText "Replace an existing `Origin` header when forwarding to the backend. Never fabricates `Origin` when absent.";
+    }) { } "Compiled upstream request transformation (path, query, and headers) for `proxyTo` routes.";
   };
   validTarget =
     s:
@@ -116,10 +135,109 @@ let
           "_gate"
         ]
       ) (lib.splitString "/" p));
+  # Unified header ownership table matching Spec.Transform.classifyHeader and
+  # src/proxy/transform.rs::classify_header 1-to-1.
+  isHeaderToken = k: k != "" && builtins.match "[A-Za-z0-9-]+" k != null;
+  reservedExact = [
+    "host"
+    "content-length"
+    "transfer-encoding"
+    "connection"
+    "keep-alive"
+    "upgrade"
+    "te"
+    "trailer"
+    "expect"
+    "forwarded"
+    "x-real-ip"
+    "x-user"
+    "x-email"
+    "origin"
+  ];
+  reservedPrefixes = [
+    "proxy-"
+    "sec-websocket-"
+    "x-forwarded-"
+    "x-auth-request-"
+    "x-gate-"
+  ];
+  classifyHeader =
+    k:
+    let
+      lo = lib.toLower k;
+    in
+    if !(isHeaderToken k) then "reserved"
+    else if lo == "cookie" then "removeOnly"
+    else if lo == "authorization" then "authOnly"
+    else if builtins.elem lo reservedExact || builtins.any (p: lib.hasPrefix p lo) reservedPrefixes then "reserved"
+    else "application";
+  # Visible ASCII + internal space, no leading/trailing space or control bytes.
+  validHeaderValue =
+    v:
+    v != ""
+    && builtins.match "[ -~]+" v != null
+    && builtins.match " .*" v == null
+    && builtins.match ".* " v == null;
+  validHeaderPrefix =
+    p:
+    p == ""
+    || (builtins.match "[ -~]+" p != null && builtins.match " .*" p == null);
+  validQueryName =
+    k:
+    k != ""
+    && builtins.stringLength k <= 256
+    && builtins.match "[A-Za-z0-9._~-]+" k != null;
+  validQueryLiteral = v: builtins.match "[^[:cntrl:]]*" v != null;
+  rewriteIsDefault =
+    r:
+    r.rewrite.path == null
+    && !r.rewrite.stripPrefix
+    && r.rewrite.query.pass == null
+    && r.rewrite.query.remove == [ ]
+    && r.rewrite.query.set == { }
+    && r.rewrite.headers.remove == [ ]
+    && r.rewrite.headers.set == { }
+    && r.rewrite.origin == null;
+  hasCredential =
+    poolName: credName:
+    poolName != null
+    && builtins.hasAttr poolName cfg.upstreams
+    && builtins.hasAttr credName cfg.upstreams.${poolName}.credentials;
+  distinctLower =
+    names:
+    builtins.length (lib.unique (map lib.toLower names)) == builtins.length names;
+  routeCredentials =
+    r:
+    if r.proxyTo == null then [ ]
+    else
+      let
+        qCreds = lib.concatLists (
+          lib.mapAttrsToList (_: v: lib.optional (builtins.isAttrs v) { pool = r.proxyTo; name = v.credential; })
+            r.rewrite.query.set
+        );
+        hCreds = lib.concatLists (
+          lib.mapAttrsToList (_: v: lib.optional (builtins.isAttrs v) { pool = r.proxyTo; name = v.credential; })
+            r.rewrite.headers.set
+        );
+      in
+      qCreds ++ hCreds;
   check = host: path: pattern: r:
     let
       f = r.file;
       mount = f.preprocess && f.relative == null && !pattern;
+      rw = r.rewrite;
+      q = rw.query;
+      h = rw.headers;
+      effStrip = r.stripPrefix || rw.stripPrefix;
+      effPath = if rw.path != null then rw.path else r.rewritePath;
+      qSetNames = builtins.attrNames q.set;
+      hSetNames = builtins.attrNames h.set;
+      hRemoveLower = map lib.toLower h.remove;
+      hSetLower = map lib.toLower hSetNames;
+      legacyDropKeys = r.dropRequestHeaders ++ builtins.attrNames (lib.filterAttrs (_: v: v == "") r.requestHeaders);
+      legacySetAttrs = lib.filterAttrs (_: v: v != "") r.requestHeaders;
+      legacySetKeys = builtins.attrNames legacySetAttrs;
+      effAccess = access host r;
     in lib.optionals (f != null) [
       (rule (lib.hasPrefix "/" f.root && !(builtins.elem ".." (lib.splitString "/" f.root)))
         "${path}.file.root needs an absolute path without parent traversal")
@@ -153,38 +271,102 @@ let
         )) == 1
         && (r.proxyTo == null || builtins.hasAttr r.proxyTo cfg.upstreams)
       ) "${path} route needs one valid action")
-      (rule (!pattern || !r.stripPrefix)
+      (rule (r.proxyTo != null || rewriteIsDefault r)
+        "${path} rewrite requires proxyTo")
+      (rule (!(r.stripPrefix && (rw.stripPrefix || rw.path != null)))
+        "${path} cannot combine stripPrefix with rewrite.stripPrefix or rewrite.path")
+      (rule (!(r.rewritePath != null && (rw.path != null || rw.stripPrefix)))
+        "${path} cannot combine rewritePath with rewrite.path or rewrite.stripPrefix")
+      (rule (!(legacyDropKeys != [ ] && h.remove != [ ]))
+        "${path} cannot combine dropRequestHeaders or empty requestHeaders with rewrite.headers.remove")
+      (rule (!(r.requestHeaders != { } && h.set != { }))
+        "${path} cannot combine requestHeaders with rewrite.headers.set")
+      (rule (!((r.upstreamOrigin != null && r.upstreamOrigin != "") && rw.origin != null))
+        "${path} cannot combine upstreamOrigin with rewrite.origin")
+      (rule (!pattern || !effStrip)
         "${path} stripPrefix requires a literal location")
       (rule (r.proxyTo != null || (!r.stripPrefix && r.rewritePath == null))
         "${path} stripPrefix and rewritePath require proxyTo")
-      (rule (!r.stripPrefix || r.rewritePath == null)
-        "${path} remove stripPrefix when using rewritePath")
+      (rule (!effStrip || effPath == null)
+        "${path} remove stripPrefix when using rewritePath or rewrite.path")
       (rule (
-        r.rewritePath == null
-        || (validTarget r.rewritePath && pathTemplate r.rewritePath)
-      ) "${path} rewritePath requires a proxy path without query, fragment, whitespace or backslash")
+        effPath == null
+        || (validTarget effPath && pathTemplate effPath)
+      ) "${path} rewritePath/rewrite.path requires a proxy path without query, fragment, whitespace or backslash")
       (rule (
         r.redirect == null || validRedirect r.redirect.target
       ) "${path} redirect.target requires a local path or fixed HTTP(S) origin without query or fragment")
-      (rule (builtins.all (
-        k:
-        builtins.match "[a-zA-Z0-9-]+" k != null
-        && !(builtins.elem (lib.toLower k) [
-          "host"
-          "content-length"
-          "transfer-encoding"
-          "connection"
-          "upgrade"
-          "trailer"
-        ])
-      ) r.dropRequestHeaders) "${path} invalid request header removal")
+      # Legacy request header checks (consistent with unified ownership table)
+      (rule (builtins.all (k: classifyHeader k != "reserved") legacyDropKeys)
+        "${path} invalid request header removal")
+      (rule (distinctLower legacySetKeys)
+        "${path} requestHeaders has case-insensitive duplicate keys")
+      (rule (builtins.all (k: classifyHeader k == "application" && validHeaderValue legacySetAttrs.${k}) legacySetKeys)
+        "${path} requestHeaders requires valid application header names and values (use rewrite.headers.set for Authorization credentials)")
+      (rule (r.upstreamOrigin == null || r.upstreamOrigin == "" || validHeaderValue r.upstreamOrigin)
+        "${path} upstreamOrigin requires a valid header value without leading/trailing whitespace or control bytes")
+      # New rewrite.query checks
+      (rule (!(q.pass != null && q.remove != [ ]))
+        "${path}.rewrite.query cannot combine pass and remove")
+      (rule (q.pass == null || builtins.all validQueryName q.pass)
+        "${path}.rewrite.query.pass names must match [A-Za-z0-9._~-]+ and be at most 256 bytes")
+      (rule (builtins.all validQueryName q.remove)
+        "${path}.rewrite.query.remove names must match [A-Za-z0-9._~-]+ and be at most 256 bytes")
+      (rule (builtins.all validQueryName qSetNames)
+        "${path}.rewrite.query.set names must match [A-Za-z0-9._~-]+ and be at most 256 bytes")
+      (rule (q.pass == null || builtins.all (k: !(builtins.elem k qSetNames)) q.pass)
+        "${path}.rewrite.query.pass and rewrite.query.set must not overlap")
+      (rule (builtins.all (k: !(builtins.elem k qSetNames)) q.remove)
+        "${path}.rewrite.query.remove and rewrite.query.set must not overlap")
+      (rule (builtins.all (k:
+        let v = q.set.${k}; in
+        if builtins.isString v then validQueryLiteral v
+        else hasCredential r.proxyTo v.credential
+      ) qSetNames)
+        "${path}.rewrite.query.set requires valid literal strings or declared upstream credentials")
+      (rule (builtins.all (k:
+        let v = q.set.${k}; in
+        !(builtins.isAttrs v) || effAccess != "public"
+      ) qSetNames)
+        "${path}.rewrite.query.set credential requires a non-public access policy")
+      (rule (builtins.all (k:
+        let v = q.set.${k}; in
+        !(builtins.isAttrs v) || q.pass != null
+      ) qSetNames)
+        "${path}.rewrite.query.set credential requires explicit rewrite.query.pass")
+      # New rewrite.headers checks
+      (rule (builtins.all (k: classifyHeader k != "reserved") h.remove)
+        "${path}.rewrite.headers.remove cannot remove reserved or invalid headers")
+      (rule (distinctLower h.remove)
+        "${path}.rewrite.headers.remove has case-insensitive duplicate header names")
+      (rule (distinctLower hSetNames)
+        "${path}.rewrite.headers.set has case-insensitive duplicate header names")
+      (rule (builtins.all (k: !(builtins.elem k hSetLower)) hRemoveLower)
+        "${path}.rewrite.headers.remove and rewrite.headers.set must not overlap")
+      (rule (builtins.all (k:
+        let
+          v = h.set.${k};
+          cls = classifyHeader k;
+        in
+        if builtins.isString v then
+          cls == "application" && validHeaderValue v
+        else
+          (cls == "application" || cls == "authOnly")
+          && (cls != "authOnly" || !r.passAuthorization)
+          && hasCredential r.proxyTo v.credential
+          && effAccess != "public"
+          && validHeaderPrefix v.prefix
+      ) hSetNames)
+        "${path}.rewrite.headers.set has invalid header ownership, empty/invalid value, literal Authorization, passAuthorization conflict, public credential, invalid prefix, or unknown credential")
+      (rule (rw.origin == null || validHeaderValue rw.origin)
+        "${path}.rewrite.origin requires a valid non-empty header value without leading/trailing whitespace or control bytes")
       (rule (
-        allowedPolicy (access host r) && (r.signedLink == null || builtins.hasAttr r.signedLink cfg.signedLinks)
+        allowedPolicy effAccess && (r.signedLink == null || builtins.hasAttr r.signedLink cfg.signedLinks)
       ) "${path} unknown access policy or signed-link secret")
     ];
 in
 {
-  inherit stored access validPath redirectOrigin;
+  inherit stored access validPath redirectOrigin routeCredentials;
   directStore = r: r.file != null && !r.file.preprocess && stored r.file.root;
   inherit restricted;
   renderMetrics = metrics.render;

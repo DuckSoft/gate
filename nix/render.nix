@@ -28,6 +28,12 @@ let
     );
   hostIds = ids "HostId" cfg.virtualHosts;
   poolIds = ids "PoolId" cfg.upstreams;
+  poolIndexMap = builtins.listToAttrs (
+    lib.imap0 (i: name: lib.nameValuePair name i) (builtins.attrNames cfg.upstreams)
+  );
+  credIndexMap = lib.mapAttrs (_: u:
+    builtins.listToAttrs (lib.imap0 (i: name: lib.nameValuePair name i) (builtins.attrNames u.credentials))
+  ) cfg.upstreams;
   providerIds = ids "ProviderId" cfg.oidc.providers;
   policyIds = ids "PolicyId" cfg.accessPolicies;
   networkIds = ids "NetworkId" (
@@ -92,7 +98,17 @@ let
     else
       "Endpoint::Tcp(${quote e.address}, ${toString e.port})";
   pool =
-    name: u:
+    poolIdx: name: u:
+    let
+      creds = array (
+        lib.imap0 (credIdx: credName:
+          struct "PoolCredential" {
+            name = quote credName;
+            credential = quote "upcred-${toString poolIdx}-${toString credIdx}";
+          }
+        ) (builtins.attrNames u.credentials)
+      );
+    in
     struct "Pool" {
       name = quote name;
       sni = optionalString u.tls.serverName;
@@ -103,6 +119,7 @@ let
       keepalive = seconds u.keepaliveTimeout;
       ws_idle = seconds u.websocketIoTimeout;
       endpoints = array (map endpoint u.endpoints);
+      credentials = creds;
     };
   certificate =
     name: tls:
@@ -125,17 +142,91 @@ let
       };
     in
     if source == null then "None" else "Some(${struct "Certificate" fields})";
-  action =
+  dedupLower =
+    names:
+    (builtins.foldl' (acc: k:
+      let lo = lib.toLower k; in
+      if builtins.elem lo acc.seen then acc
+      else { seen = acc.seen ++ [ lo ]; list = acc.list ++ [ k ]; }
+    ) { seen = [ ]; list = [ ]; } names).list;
+  inlineRewrite =
     path: r:
+    let
+      rw = r.rewrite;
+      q = rw.query;
+      h = rw.headers;
+      effStrip = r.stripPrefix || rw.stripPrefix;
+      effPath = if rw.path != null then rw.path else r.rewritePath;
+      pathExpr =
+        if effPath != null then "ProxyPath::Rewrite(${quote effPath})"
+        else if effStrip && path != "/" then "ProxyPath::strip(${quote path})"
+        else "ProxyPath::Preserve";
+      credIdOf = credName: "CredentialId(${toString credIndexMap.${r.proxyTo}.${credName}})";
+      queryExpr =
+        if q.pass == null && q.remove == [ ] && q.set == { } then
+          "QueryPlan::Preserve"
+        else
+          let
+            selExpr =
+              if q.pass != null then
+                let packed = lib.concatStringsSep "&" (lib.sort builtins.lessThan (lib.unique q.pass)); in
+                "Selection::Only(${quote packed})"
+              else if q.remove != [ ] then
+                let packed = lib.concatStringsSep "&" (lib.sort builtins.lessThan (lib.unique q.remove)); in
+                "Selection::Except(${quote packed})"
+              else
+                "Selection::All";
+            setKeys = builtins.attrNames q.set;
+            assignedPacked = lib.concatStringsSep "&" setKeys;
+            setItems = map (k:
+              let
+                v = q.set.${k};
+                valExpr =
+                  if builtins.isString v then "Value::Literal(${quote v})"
+                  else "Value::Credential(${credIdOf v.credential})";
+              in
+              "QueryAssignment { key: ${quote k}, value: ${valExpr} }"
+            ) setKeys;
+          in
+          "QueryPlan::Edit { selection: ${selExpr}, set: &[${lib.concatStringsSep ", " setItems}], assigned_packed: ${quote assignedPacked} }";
+      # Lower legacy dropRequestHeaders / requestHeaders / upstreamOrigin alongside rewrite.headers.
+      # Conflict checks in routes.nix guarantee at most one side is non-empty for each field.
+      legacySetAttrs = lib.filterAttrs (_: v: v != "") r.requestHeaders;
+      legacySetLower = map lib.toLower (builtins.attrNames legacySetAttrs);
+      legacyDropRaw =
+        r.dropRequestHeaders
+        ++ builtins.attrNames (lib.filterAttrs (_: v: v == "") r.requestHeaders);
+      effRemove =
+        if h.remove != [ ] then h.remove
+        else lib.filter (k: !(builtins.elem (lib.toLower k) legacySetLower)) (dedupLower legacyDropRaw);
+      effSetItems =
+        if h.set != { } then
+          map (k:
+            let
+              v = h.set.${k};
+              valExpr =
+                if builtins.isString v then "HeaderValueSpec::Literal(${quote v})"
+                else "HeaderValueSpec::Credential { id: ${credIdOf v.credential}, prefix: ${quote v.prefix} }";
+            in
+            "HeaderAssignment { name: ${quote k}, value: ${valExpr} }"
+          ) (builtins.attrNames h.set)
+        else
+          map (k:
+            "HeaderAssignment { name: ${quote k}, value: HeaderValueSpec::Literal(${quote legacySetAttrs.${k}}) }"
+          ) (builtins.attrNames legacySetAttrs);
+      effOrigin =
+        if rw.origin != null then "Some(${quote rw.origin})"
+        else if r.upstreamOrigin != null && r.upstreamOrigin != "" then "Some(${quote r.upstreamOrigin})"
+        else "None";
+      headersExpr =
+        "HeaderPlan { remove: ${inlineStrings effRemove}, set: &[${lib.concatStringsSep ", " effSetItems}], origin: ${effOrigin} }";
+    in
+    "Some(ProxyRoutePlan { pool: ${poolIds.${r.proxyTo}}, rewrite: Rewrite { path: ${pathExpr}, query: ${queryExpr}, headers: ${headersExpr} } })";
+  action =
+    hostIdx: routeIdx: path: r:
     if (r.metrics or null) != null then routes.renderMetrics hostIds r.metrics
     else if r.proxyTo != null then
-      struct "Action::Proxy" {
-        pool = poolIds.${r.proxyTo};
-        path =
-          if r.rewritePath != null then "ProxyPath::Rewrite(${quote r.rewritePath})"
-          else if r.stripPrefix && path != "/" then "ProxyPath::strip(${quote path})"
-          else "ProxyPath::Preserve";
-      }
+      "Action::proxy(ROUTE_REWRITES[${toString hostIdx}][${toString routeIdx}])"
     else if r.returnStatus != null then
       "Action::Return(${toString r.returnStatus})"
     else if r.redirect != null then
@@ -218,13 +309,25 @@ let
       in
       "ProviderSchema { name: ${quote name}, scopes: ${inlineStrings p.scopes}, claims: &[${claims}] },\n"
     ) (builtins.attrNames cfg.oidc.providers);
+  routeRewrites =
+    lib.concatMapStrings (
+      name:
+      let
+        h = cfg.virtualHosts.${name};
+        entries = map (entry:
+          if entry.route.proxyTo != null then inlineRewrite entry.path entry.route
+          else "None"
+        ) (hostRouteList h);
+      in
+      "&[${lib.concatStringsSep ", " entries}],\n"
+    ) (builtins.attrNames cfg.virtualHosts);
 
   route =
     hostIdx: routeIdx: host: path: matcher: r:
     struct "Route" {
       inherit matcher;
       path = quote path;
-      action = action path r;
+      action = action hostIdx routeIdx path r;
       websocket = boolToString r.websocket;
       policy = "ROUTE_POLICIES[${toString hostIdx}][${toString routeIdx}]";
       signed = optionalString r.signedLink;
@@ -232,11 +335,8 @@ let
         r.signedLink != null && cfg.signedLinks.${r.signedLink}.format == "nginx-set"
       );
       pass_authorization = boolToString r.passAuthorization;
-      drop_headers = strings r.dropRequestHeaders;
-      origin_up = optionalString r.upstreamOrigin;
       networks = array (map (n: networkIds.${n}) r.clientNetworks);
       exclude = strings r.excludePrefix;
-      req_headers = headers r.requestHeaders;
       # The direct reader has no manifest from which to infer a cache policy.
       res_headers = headers (r.responseHeaders // lib.optionalAttrs
         (routes.directStore r && routes.restricted host r) {
@@ -336,7 +436,7 @@ let
     access_log = boolToString cfg.accessLog;
     listeners = table listener cfg.listeners;
     hosts = indexedTable host cfg.virtualHosts;
-    pools = table pool cfg.upstreams;
+    pools = indexedTable pool cfg.upstreams;
     providers = indexedTable provider cfg.oidc.providers;
     policies = indexedTable policy cfg.accessPolicies;
     networks = strings (builtins.attrNames networkIds);
@@ -359,6 +459,8 @@ pkgs.writeTextFile {
     const POLICY_PROVIDERS: &[Option<ProviderId>] = ${tableBlock policyProviders}
     #[allow(dead_code)]
     const PROVIDER_SCHEMAS: &[ProviderSchema] = ${tableBlock providerSchemas}
+    #[allow(dead_code)]
+    const ROUTE_REWRITES: &[&[Option<ProxyRoutePlan>]] = ${tableBlock routeRewrites}
     #[allow(dead_code)]
     pub static POLICY_INPUTS: &[NativeV1] = ${policyInputs};
     pub static SITE: Site = ${site};

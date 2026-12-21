@@ -38,6 +38,9 @@ in
     tls.serverName = text "Name used for TLS SNI and certificate verification. Required for HTTPS and empty for HTTP.";
     tls.caFile = text "PEM trust bundle for the upstream. Empty uses the default trust roots.";
     hostHeader = text "Host header sent to the backend. Empty preserves the client request authority.";
+    credentials = collection {
+      file = req gateLib.privatePath "Absolute path to a credential file outside the Nix store. Loaded at startup via systemd LoadCredential when referenced by a route.";
+    } "Named secret credentials scoped to this upstream pool. Only credentials referenced by a proxy route are mounted into the service.";
   }) "Named backend pools referenced by proxyTo.");
 
   checks = mapRules cfg.upstreams timeouts.upstream.checks
@@ -50,5 +53,9 @@ in
       ] ++ lib.imap0 (i: e:
         rule (!(e ? error)) "${lib.showOption [ "upstreams" n "endpoints" ]}[${toString i}] ${e.error or ""}"
       ) resolved.${n}
+      ++ lib.mapAttrsToList (k: c:
+        rule (k != "" && !(lib.hasPrefix "${builtins.storeDir}/" c.file))
+          "upstreams.${n}.credentials.${lib.showOption [ k ]} requires a non-empty name and a runtime path outside the Nix store"
+      ) u.credentials
     );
 }

@@ -77,6 +77,30 @@ let
   package = pkgs.callPackage ./package.nix { inherit site gateCrane; };
   inherit (ingress) lowPorts;
   hosts = builtins.attrValues virtualHosts;
+  poolNames = builtins.attrNames cfg.upstreams;
+  poolIndexMap = builtins.listToAttrs (lib.imap0 (i: n: lib.nameValuePair n i) poolNames);
+  credIndexMap = lib.mapAttrs (_: u:
+    builtins.listToAttrs (lib.imap0 (i: n: lib.nameValuePair n i) (builtins.attrNames u.credentials))
+  ) cfg.upstreams;
+  referencedUpstreamCredentials =
+    let
+      allRefs = lib.concatMap (h:
+        lib.concatMap routes.routeCredentials (builtins.attrValues h.locations ++ h.patterns)
+      ) hosts;
+      validRefs = lib.filter (ref:
+        builtins.hasAttr ref.pool cfg.upstreams
+        && builtins.hasAttr ref.name cfg.upstreams.${ref.pool}.credentials
+      ) allRefs;
+      entries = map (ref:
+        let
+          pIdx = poolIndexMap.${ref.pool};
+          cIdx = credIndexMap.${ref.pool}.${ref.name};
+          file = cfg.upstreams.${ref.pool}.credentials.${ref.name}.file;
+        in
+        "upcred-${toString pIdx}-${toString cIdx}:${file}"
+      ) validRefs;
+    in
+    lib.sort builtins.lessThan (lib.unique entries);
   groups = lib.unique (
     cfg.supplementaryGroups
     ++ lib.filter (g: g != null) (
@@ -163,7 +187,8 @@ in
         StateDirectoryMode = "0700";
         LoadCredential =
           lib.mapAttrsToList (n: p: "oidc-${n}:${p.clientSecretFile}") cfg.oidc.providers
-          ++ lib.mapAttrsToList (n: v: "signed-${n}:${v.secretFile}") cfg.signedLinks;
+          ++ lib.mapAttrsToList (n: v: "signed-${n}:${v.secretFile}") cfg.signedLinks
+          ++ referencedUpstreamCredentials;
         NoNewPrivileges = true;
         ProtectSystem = "strict";
         ProtectHome = true;
