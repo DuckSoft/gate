@@ -91,6 +91,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.answer(401, "")
         elif self.server.server_port == 8100 and path.path.startswith("/inspect"):
+            with grant_lock:
+                with (root / "inspect-hits").open("a", encoding="utf-8") as hits:
+                    hits.write(self.path + "\n")
+            headers = {
+                k.lower(): self.headers.get_all(k)
+                for k in self.headers.keys()
+            }
             self.answer(
                 200,
                 json.dumps(
@@ -104,6 +111,7 @@ class Handler(BaseHTTPRequestHandler):
                         peer=self.headers.get("X-Forwarded-For"),
                         cookie=self.headers.get("Cookie"),
                         origin=self.headers.get("Origin"),
+                        headers=headers,
                     )
                 ),
             )

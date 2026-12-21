@@ -15,16 +15,20 @@ in {
     pkgs.chromium
     pkgs.openssl
   ];
-  networking.hosts."127.0.0.1" = [
-    "app.test"
-    "id.test"
-    "central.test"
-    "shared.test"
-    "second.test"
-    "legacy.test"
-    "alternate.test"
-    "alias.test"
-  ];
+  networking.hosts = {
+    "::1" = [ "failover.test" ];
+    "127.0.0.1" = [
+      "app.test"
+      "id.test"
+      "central.test"
+      "shared.test"
+      "second.test"
+      "legacy.test"
+      "alternate.test"
+      "alias.test"
+      "failover.test"
+    ];
+  };
   systemd.services.fixture = {
     wantedBy = [ "multi-user.target" ];
     path = [ pkgs.openssl ];
@@ -39,6 +43,9 @@ in {
         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=Unrelated-CA -days 2 -keyout other.key -out other.pem
         printf fixture-pass >client-secret
         printf 'set $secure_link_secret "fixture-signing-key";' >signed
+        printf 'alpha-tok&1=2\n' >cred-alpha
+        printf 'beta-tok\r\n' >cred-beta
+        chmod 0600 cred-alpha cred-beta
         printf 'abcdefghij' >sample.txt
         head -c 150000 /dev/urandom >large.bin
         chgrp gate server.key
@@ -177,6 +184,36 @@ in {
       };
       tls.trustBundleFile = "/run/fixture/ca.pem";
       locations."/".proxyTo = "app";
+      locations."/cred-alpha" = {
+        proxyTo = "alpha";
+        unauthenticated = "status401";
+        rewrite = {
+          path = "/inspect/alpha";
+          query = {
+            pass = [ "q" ];
+            set.api_key.credential = "tok";
+          };
+          headers.set.Authorization = {
+            credential = "tok";
+            prefix = "Bearer ";
+          };
+        };
+      };
+      locations."/cred-beta" = {
+        proxyTo = "beta";
+        unauthenticated = "status401";
+        rewrite = {
+          path = "/inspect/beta";
+          query = {
+            pass = [ ];
+            set.api_key.credential = "tok";
+          };
+          headers.set.Authorization = {
+            credential = "tok";
+            prefix = "Token ";
+          };
+        };
+      };
     };
     upstreams = lib.genAttrs [ "trusted" "wrong-name" "wrong-ca" ] (name: {
       endpoints = [ { address = "127.0.0.1"; port = 9444; } ];
@@ -186,6 +223,15 @@ in {
     }) // {
       probe.endpoints = [ { address = "127.0.0.1"; port = 8101; } ];
       app.endpoints = [ { address = "127.0.0.1"; port = 8100; } ];
+      alpha = {
+        endpoints = [ { address = "127.0.0.1"; port = 8100; } ];
+        credentials.tok.file = "/run/fixture/cred-alpha";
+      };
+      beta = {
+        endpoints = [ { address = "127.0.0.1"; port = 8100; } ];
+        credentials.tok.file = "/run/fixture/cred-beta";
+      };
+      failover.endpoints = [ { address = "failover.test"; port = 8100; } ];
     };
     virtualHosts."app.test" = {
       listeners = [ "edge" "tcp" ];
@@ -274,6 +320,38 @@ in {
         access = "public";
         proxyTo = "app";
         stripPrefix = true;
+      };
+      locations."/tx-edit/" = {
+        access = "public";
+        proxyTo = "app";
+        rewrite = {
+          stripPrefix = true;
+          query = {
+            remove = [ "utm_source" ];
+            set.format = "json";
+          };
+          headers = {
+            remove = [ "Cookie" "X-Drop" ];
+            set."X-Tenant" = "docs";
+          };
+          origin = "https://upstream.internal";
+        };
+      };
+      locations."/tx-discard" = {
+        access = "public";
+        proxyTo = "app";
+        rewrite = {
+          path = "/inspect/discard";
+          query = {
+            pass = [ ];
+            set.mode = "fixed";
+          };
+        };
+      };
+      locations."/tx-failover" = {
+        access = "public";
+        proxyTo = "failover";
+        rewrite.path = "/inspect/v2{path}";
       };
       locations."/api" = {
         unauthenticated = "status401";

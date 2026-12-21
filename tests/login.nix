@@ -143,6 +143,7 @@ pkgs.testers.runNixOSTest {
     assert status("/api") == "401"
     edge.succeed("test -z \"$(find /run/gate -name 'h3-*.sock')\"")
     edge.succeed("PATH=${pkgs.curl}/bin:$PATH ${pkgs.python3.withPackages (p: [ p.h2 ])}/bin/python ${./traffic.py}")
+    edge.fail("journalctl -u gate --no-pager | grep -qE 'alpha-tok|beta-tok'")
     with subtest("multiplexed HTTP/3 cancellation, forwarding and shutdown"):
         edge.succeed("${pkgs.python3.withPackages (p: [ p.aioquic ])}/bin/python ${./http3.py}", timeout=90)
         edge.succeed("journalctl -u gate --no-pager | grep -F 'binding HTTP/3 listener edge'")

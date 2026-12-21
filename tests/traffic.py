@@ -376,3 +376,130 @@ for flag, version in [("--http1.1", "1.1"), ("--http2", "2"), ("--http3-only", "
         assert result == f"{version} {status}".encode(), (flag, size, result)
         if status == 200:
             assert body == hashlib.sha256(data).hexdigest().encode(), (flag, size)
+
+    # Combined request transform (path strip, query remove/set, header remove/set,
+    # existing-Origin rewrite, and non-fabrication when Origin is absent) across H1/H2/H3.
+    tx_url = "https://app.test:9443/tx-edit/inspect/items?id=7&utm_source=demo&%66ormat=xml&id=8"
+    reply = subprocess.check_output(
+        curl
+        + [
+            "-H", "X-Drop: bye",
+            "-H", "X-Tenant: spoof-one",
+            "-H", "X-Tenant: spoof-two",
+            "-H", "Cookie: a=1",
+            "-H", "Origin: https://app.test:9443",
+            "-w", "\n%{http_version} %{response_code}",
+            tx_url,
+        ]
+    )
+    body, result = reply.rsplit(b"\n", 1)
+    assert result == f"{version} 200".encode(), (flag, result)
+    seen = json.loads(body)
+    assert seen["path"] == "/inspect/items?id=7&id=8&format=json", (flag, seen)
+    assert seen["headers"]["x-tenant"] == ["docs"], (flag, seen["headers"])
+    assert "x-drop" not in seen["headers"], (flag, seen["headers"])
+    assert "cookie" not in seen["headers"], (flag, seen["headers"])
+    assert seen["headers"]["origin"] == ["https://upstream.internal"], (flag, seen["headers"])
+
+    reply_no_origin = subprocess.check_output(
+        curl
+        + [
+            "-H", "X-Drop: bye",
+            "-w", "\n%{http_version} %{response_code}",
+            tx_url,
+        ]
+    )
+    body, result = reply_no_origin.rsplit(b"\n", 1)
+    assert result == f"{version} 200".encode(), (flag, result)
+    seen = json.loads(body)
+    assert seen["path"] == "/inspect/items?id=7&id=8&format=json", (flag, seen)
+    assert seen["headers"]["x-tenant"] == ["docs"], (flag, seen["headers"])
+    assert "x-drop" not in seen["headers"], (flag, seen["headers"])
+    assert "origin" not in seen["headers"], (flag, seen["headers"])
+
+
+def inspect_hit_count():
+    hits = Path("/run/fixture/inspect-hits")
+    if not hits.exists():
+        return 0
+    return len(hits.read_text(encoding="utf-8").splitlines())
+
+
+# Pool-scoped credentials at the same local CredentialId(0), with denial isolation.
+before = inspect_hit_count()
+for path in ("/cred-alpha?q=hi", "/cred-beta?q=hi"):
+    c, r = get(path, host="legacy.test")
+    assert r.status == 401, (path, r.status)
+    r.read()
+    c.close()
+assert inspect_hit_count() == before, (before, inspect_hit_count())
+
+c, r = get(
+    "/cred-alpha?q=hi&drop=1",
+    {"Cookie": "fixture-session=valid", "Authorization": "Basic spoof"},
+    host="legacy.test",
+)
+assert r.status == 200, r.status
+alpha = json.load(r)
+c.close()
+assert alpha["path"] == "/inspect/alpha?q=hi&api_key=alpha-tok%261%3D2", alpha
+assert alpha["headers"]["authorization"] == ["Bearer alpha-tok&1=2"], alpha["headers"]
+
+c, r = get(
+    "/cred-beta?q=hi&%ZZ=bad",
+    {"Cookie": "fixture-session=valid", "Authorization": "Basic spoof"},
+    host="legacy.test",
+)
+assert r.status == 200, r.status
+beta = json.load(r)
+c.close()
+assert beta["path"] == "/inspect/beta?api_key=beta-tok", beta
+assert beta["headers"]["authorization"] == ["Token beta-tok"], beta["headers"]
+
+# Malformed edited queries -> 400, oversized edited target -> 414 (zero upstream hits),
+# and discard mode (pass = []) ignores malformed incoming names.
+before = inspect_hit_count()
+for bad in (
+    "/tx-edit/inspect/items?=bad",
+    "/tx-edit/inspect/items?%ZZ=1",
+    "/tx-edit/inspect/items?a=1&%2=2",
+):
+    c, r = get(bad)
+    assert r.status == 400, (bad, r.status)
+    r.read()
+    c.close()
+# Incoming target is 16,383 bytes (< 16,384); after stripPrefix (-8) + "&format=json" (+12)
+# the edited target is 16,387 bytes (> 16,384 -> 414 URI Too Long).
+c, r = get("/tx-edit/inspect/items?a=" + ("x" * 16358))
+assert r.status == 414, r.status
+r.read()
+c.close()
+assert inspect_hit_count() == before, (before, inspect_hit_count())
+
+c, r = get("/tx-discard?=bad&%ZZ&a=1")
+assert r.status == 200, r.status
+discarded = json.load(r)
+c.close()
+assert discarded["path"] == "/inspect/discard?mode=fixed", discarded
+
+# Connection failover on a non-idempotent path rewrite: first resolved address ([::1]:8100)
+# refuses connection, second (127.0.0.1:8100) succeeds; path is transformed exactly once.
+before_hits = inspect_hit_count()
+before_metrics = activity()
+c, r = get("/tx-failover?k=1")
+assert r.status == 200, r.status
+failover = json.load(r)
+c.close()
+assert failover["path"] == "/inspect/v2/tx-failover?k=1", failover
+assert inspect_hit_count() == before_hits + 1, (before_hits, inspect_hit_count())
+after_metrics = activity()
+connect_count = 'gate_upstream_connect_duration_seconds_count{pool="failover"}'
+fresh_checkouts = 'gate_upstream_checkouts_total{pool="failover",kind="fresh"}'
+assert after_metrics[connect_count] == before_metrics[connect_count] + 2, (
+    before_metrics[connect_count],
+    after_metrics[connect_count],
+)
+assert after_metrics[fresh_checkouts] == before_metrics[fresh_checkouts] + 1, (
+    before_metrics[fresh_checkouts],
+    after_metrics[fresh_checkouts],
+)
