@@ -600,6 +600,7 @@ impl Gateway {
         } = routed;
         let BoundRequest {
             id: host_id,
+            host,
             ref target,
             ref authority,
             port,
@@ -626,14 +627,45 @@ impl Gateway {
             Action::Return(status) => return reply(s, *status, r.res_headers, "").await,
             Action::Proxy { pool, rewrite } => (*pool, rewrite),
         };
-        let suffix_len = ctx
+        let route_id = ctx
             .route
-            .and_then(|rid| self.rules.rewrites.route(host_id, rid))
-            .map_or(0, |p| p.query_suffix.len());
+            .ok_or_else(|| pingora::Error::new(ErrorType::InternalError))?;
+        let prepared = self
+            .rules
+            .rewrites
+            .route(host_id, route_id)
+            .ok_or_else(|| pingora::Error::new(ErrorType::InternalError))?;
+        let resolved = if prepared.has_dynamic() {
+            let outcome = {
+                let req = s.req_header();
+                let path: &str = target.path();
+                let snapshot = variables::Snapshot {
+                    peer: self.peer_socket(s),
+                    method: req.method.as_str(),
+                    scheme: if self.listener.https { "https" } else { "http" },
+                    authority,
+                    port,
+                    version: variables::version_label(req.version),
+                    path,
+                    host_name: host.name,
+                    host_origin: host.origin,
+                    listener_name: self.listener.name,
+                };
+                prepared.resolve_dynamic(&snapshot)
+            };
+            match outcome {
+                Ok(values) => values,
+                Err(error) => return reply(s, error.status(), &[], "").await,
+            }
+        } else {
+            None
+        };
+        let suffix_len = prepared.query_suffix_len(resolved.as_ref().map(|v| v.query.as_slice()));
         let base = match plan_target(rewrite, target, &caps, suffix_len) {
             Ok(base) => base,
             Err(status) => return reply(s, status, &[], "").await,
         };
+        ctx.dynamic = resolved;
         ctx.target = Some(base);
         ctx.authority = authority.to_string();
         ctx.port = port;

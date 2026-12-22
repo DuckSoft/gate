@@ -9,6 +9,7 @@ use crate::model::*;
 use crate::proxy::transform::{
     self, HeaderClass, MAX_CREDENTIAL_BYTES, MAX_QUERY_NAME_BYTES, MAX_TARGET_BYTES,
 };
+use crate::proxy::variables::{self, ResolveError, Snapshot};
 use anyhow::{bail, ensure, Result};
 use http::{header::HeaderName, HeaderValue};
 use std::{
@@ -19,19 +20,144 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(crate) const MAX_DYNAMIC_HEADER_BYTES: usize = 32 * 1024;
+
+pub(crate) enum PreparedQuery {
+    Static(Vec<u8>),
+    Mixed(Vec<QueryPart>),
+}
+
+pub(crate) enum QueryPart {
+    Static(Vec<u8>),
+    Dynamic { key: Text, slot: usize },
+}
+
+pub(crate) enum PreparedHeaderValue {
+    Static(HeaderValue),
+    Dynamic { slot: usize },
+}
+
+pub(crate) struct PreparedHeader {
+    pub(crate) name: HeaderName,
+    pub(crate) value: PreparedHeaderValue,
+}
+
 pub(crate) struct PreparedRoute {
-    pub(crate) query_suffix: Vec<u8>,
+    pub(crate) query: PreparedQuery,
+    pub(crate) query_slots: Vec<&'static [Segment]>,
     pub(crate) remove: Vec<HeaderName>,
-    pub(crate) set: Vec<(HeaderName, HeaderValue)>,
+    pub(crate) set: Vec<PreparedHeader>,
+    pub(crate) header_slots: Vec<&'static [Segment]>,
     pub(crate) origin: Option<HeaderValue>,
+}
+
+pub(crate) struct DynamicValues {
+    pub(crate) query: Vec<Vec<u8>>,
+    pub(crate) headers: Vec<HeaderValue>,
+}
+
+impl PreparedRoute {
+    pub(crate) fn has_dynamic(&self) -> bool {
+        !self.query_slots.is_empty() || !self.header_slots.is_empty()
+    }
+
+    pub(crate) fn query_suffix_len(&self, dynamic_query: Option<&[Vec<u8>]>) -> usize {
+        match &self.query {
+            PreparedQuery::Static(suffix) => suffix.len(),
+            PreparedQuery::Mixed(parts) => {
+                let mut total = 0usize;
+                for (index, part) in parts.iter().enumerate() {
+                    if index > 0 {
+                        total = total.saturating_add(1);
+                    }
+                    match part {
+                        QueryPart::Static(bytes) => total = total.saturating_add(bytes.len()),
+                        QueryPart::Dynamic { key, slot } => {
+                            let Some(value) = dynamic_query.and_then(|q| q.get(*slot)) else {
+                                return usize::MAX;
+                            };
+                            total = total
+                                .saturating_add(key.len())
+                                .saturating_add(1)
+                                .saturating_add(value.len());
+                        }
+                    }
+                }
+                total
+            }
+        }
+    }
+
+    pub(crate) fn assemble_query_suffix(
+        &self,
+        dynamic_query: Option<&[Vec<u8>]>,
+        out: &mut Vec<u8>,
+    ) -> bool {
+        let PreparedQuery::Mixed(parts) = &self.query else {
+            return false;
+        };
+        out.clear();
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                out.push(b'&');
+            }
+            match part {
+                QueryPart::Static(bytes) => out.extend_from_slice(bytes),
+                QueryPart::Dynamic { key, slot } => {
+                    let Some(value) = dynamic_query.and_then(|q| q.get(*slot)) else {
+                        return false;
+                    };
+                    out.extend_from_slice(key.as_bytes());
+                    out.push(b'=');
+                    out.extend_from_slice(value);
+                }
+            }
+        }
+        true
+    }
+
+    pub(crate) fn resolve_dynamic(
+        &self,
+        snapshot: &Snapshot<'_>,
+    ) -> std::result::Result<Option<DynamicValues>, ResolveError> {
+        if !self.has_dynamic() {
+            return Ok(None);
+        }
+        let mut query = Vec::with_capacity(self.query_slots.len());
+        for template in &self.query_slots {
+            let raw = variables::resolve_template(template, snapshot)?;
+            query.push(transform::percent_encode_component(&raw));
+        }
+        let mut headers = Vec::with_capacity(self.header_slots.len());
+        let mut total = 0usize;
+        for template in &self.header_slots {
+            let raw = variables::resolve_template(template, snapshot)?;
+            if !transform::valid_header_value(&raw) {
+                return Err(ResolveError::BadRequest);
+            }
+            total = total.checked_add(raw.len()).ok_or(ResolveError::TooLarge)?;
+            if total > MAX_DYNAMIC_HEADER_BYTES {
+                return Err(ResolveError::TooLarge);
+            }
+            let value = HeaderValue::from_bytes(&raw).map_err(|_| ResolveError::BadRequest)?;
+            headers.push(value);
+        }
+        Ok(Some(DynamicValues { query, headers }))
+    }
 }
 
 impl std::fmt::Debug for PreparedRoute {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let query_len = match &self.query {
+            PreparedQuery::Static(suffix) => suffix.len(),
+            PreparedQuery::Mixed(parts) => parts.len(),
+        };
         f.debug_struct("PreparedRoute")
-            .field("query_suffix_len", &self.query_suffix.len())
+            .field("query_len", &query_len)
+            .field("query_slots", &self.query_slots.len())
             .field("remove", &self.remove)
             .field("set_len", &self.set.len())
+            .field("header_slots", &self.header_slots.len())
             .field("has_origin", &self.origin.is_some())
             .finish()
     }
@@ -152,7 +278,7 @@ pub(crate) fn validate_static_rewrite(
                     route.path
                 );
             }
-            (HeaderClass::AuthOnly, HeaderValueSpec::Literal(_)) => {
+            (HeaderClass::AuthOnly, HeaderValueSpec::Literal(_) | HeaderValueSpec::Template(_)) => {
                 bail!(
                     "host {host} route {}: Authorization header requires an upstream credential",
                     route.path
@@ -222,6 +348,14 @@ pub(crate) fn validate_static_rewrite(
                     assign.name
                 );
             }
+            HeaderValueSpec::Template(segments) => {
+                ensure!(
+                    !segments.is_empty(),
+                    "host {host} route {}: empty header template for {}",
+                    route.path,
+                    assign.name
+                );
+            }
         }
     }
 
@@ -261,25 +395,36 @@ pub(crate) fn validate_static_rewrite(
                 assign.key
             );
             assigned_keys.push(assign.key);
-            if let Value::Credential(id) = assign.value {
-                ensure!(
-                    id.0 < pool_def.credentials.len(),
-                    "host {host} route {}: query {} references unknown credential",
-                    route.path,
-                    assign.key
-                );
-                ensure!(
-                    route.policy.is_some(),
-                    "host {host} route {}: query credential {} requires a non-public access policy",
-                    route.path,
-                    assign.key
-                );
-                ensure!(
-                    matches!(selection, Selection::Only(_)),
-                    "host {host} route {}: query credential {} requires explicit query.pass",
-                    route.path,
-                    assign.key
-                );
+            match assign.value {
+                Value::Credential(id) => {
+                    ensure!(
+                        id.0 < pool_def.credentials.len(),
+                        "host {host} route {}: query {} references unknown credential",
+                        route.path,
+                        assign.key
+                    );
+                    ensure!(
+                        route.policy.is_some(),
+                        "host {host} route {}: query credential {} requires a non-public access policy",
+                        route.path,
+                        assign.key
+                    );
+                    ensure!(
+                        matches!(selection, Selection::Only(_)),
+                        "host {host} route {}: query credential {} requires explicit query.pass",
+                        route.path,
+                        assign.key
+                    );
+                }
+                Value::Template(segments) => {
+                    ensure!(
+                        !segments.is_empty(),
+                        "host {host} route {}: empty query template for {}",
+                        route.path,
+                        assign.key
+                    );
+                }
+                Value::Literal(_) => {}
             }
         }
         ensure!(
@@ -420,6 +565,7 @@ fn prepare_route(
     };
 
     let mut set = Vec::with_capacity(rewrite.headers.set.len());
+    let mut header_slots = Vec::new();
     for assign in rewrite.headers.set {
         let name = HeaderName::from_bytes(assign.name.as_bytes()).map_err(|_| {
             anyhow::anyhow!(
@@ -428,14 +574,16 @@ fn prepare_route(
                 assign.name
             )
         })?;
-        let val = match assign.value {
-            HeaderValueSpec::Literal(v) => HeaderValue::from_str(v).map_err(|_| {
-                anyhow::anyhow!(
-                    "host {host} route {}: invalid header value for {}",
-                    route.path,
-                    assign.name
-                )
-            })?,
+        let value = match assign.value {
+            HeaderValueSpec::Literal(v) => {
+                PreparedHeaderValue::Static(HeaderValue::from_str(v).map_err(|_| {
+                    anyhow::anyhow!(
+                        "host {host} route {}: invalid header value for {}",
+                        route.path,
+                        assign.name
+                    )
+                })?)
+            }
             HeaderValueSpec::Credential { id, prefix } => {
                 let raw = load_raw_credential(pool, pool_id.0, id, cred_dir, cache)?;
                 let cred_name = pool.credentials[id.0].name;
@@ -457,38 +605,87 @@ fn prepare_route(
                     )
                 })?;
                 hv.set_sensitive(true);
-                hv
+                PreparedHeaderValue::Static(hv)
+            }
+            HeaderValueSpec::Template(segments) => {
+                let slot = header_slots.len();
+                header_slots.push(segments);
+                PreparedHeaderValue::Dynamic { slot }
             }
         };
-        set.push((name, val));
+        set.push(PreparedHeader { name, value });
     }
 
-    let mut query_suffix = Vec::new();
+    let mut query_slots = Vec::new();
+    let mut parts: Vec<QueryPart> = Vec::new();
+    let mut all_static = true;
     if let QueryPlan::Edit { set: qset, .. } = rewrite.query {
         for assign in qset {
-            if !query_suffix.is_empty() {
-                query_suffix.push(b'&');
-            }
-            query_suffix.extend_from_slice(assign.key.as_bytes());
-            query_suffix.push(b'=');
-            let encoded = match assign.value {
-                Value::Literal(v) => transform::percent_encode_component(v.as_bytes()),
+            let part = match assign.value {
+                Value::Literal(v) => {
+                    let mut chunk = Vec::with_capacity(assign.key.len() + 1 + v.len());
+                    chunk.extend_from_slice(assign.key.as_bytes());
+                    chunk.push(b'=');
+                    chunk.extend_from_slice(&transform::percent_encode_component(v.as_bytes()));
+                    QueryPart::Static(chunk)
+                }
                 Value::Credential(id) => {
                     let raw = load_raw_credential(pool, pool_id.0, id, cred_dir, cache)?;
                     let cred_name = pool.credentials[id.0].name;
                     let trimmed = validated_credential(raw, false, pool.name, cred_name)?;
-                    transform::percent_encode_component(trimmed)
+                    let encoded = transform::percent_encode_component(trimmed);
+                    let mut chunk = Vec::with_capacity(assign.key.len() + 1 + encoded.len());
+                    chunk.extend_from_slice(assign.key.as_bytes());
+                    chunk.push(b'=');
+                    chunk.extend_from_slice(&encoded);
+                    QueryPart::Static(chunk)
+                }
+                Value::Template(segments) => {
+                    all_static = false;
+                    let slot = query_slots.len();
+                    query_slots.push(segments);
+                    QueryPart::Dynamic {
+                        key: assign.key,
+                        slot,
+                    }
                 }
             };
-            query_suffix.extend_from_slice(&encoded);
+            parts.push(part);
         }
     }
+    let (query, min_suffix_len) = if all_static {
+        let mut suffix = Vec::new();
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                suffix.push(b'&');
+            }
+            let QueryPart::Static(bytes) = part else {
+                unreachable!("mixed query part in static suffix");
+            };
+            suffix.extend_from_slice(bytes);
+        }
+        let len = suffix.len();
+        (PreparedQuery::Static(suffix), len)
+    } else {
+        let mut len = 0usize;
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                len = len.saturating_add(1);
+            }
+            match part {
+                QueryPart::Static(bytes) => len = len.saturating_add(bytes.len()),
+                QueryPart::Dynamic { key, .. } => {
+                    len = len.saturating_add(key.len()).saturating_add(1);
+                }
+            }
+        }
+        (PreparedQuery::Mixed(parts), len)
+    };
 
     if rewrite.is_edited() {
         let min_path = min_path_len(rewrite.path);
         ensure!(
-            transform::checked_target_len(min_path, 0, query_suffix.len(), MAX_TARGET_BYTES)
-                .is_some(),
+            transform::checked_target_len(min_path, 0, min_suffix_len, MAX_TARGET_BYTES).is_some(),
             "host {host} route {}: configured target exceeds {} bytes",
             route.path,
             MAX_TARGET_BYTES
@@ -496,9 +693,11 @@ fn prepare_route(
     }
 
     Ok(PreparedRoute {
-        query_suffix,
+        query,
+        query_slots,
         remove,
         set,
+        header_slots,
         origin,
     })
 }
@@ -874,18 +1073,21 @@ mod tests {
 
         let prepared = PreparedRewrites::load_site(site, Some(&dir.0)).unwrap();
         let route = prepared.route(HostId(0), RouteId(0)).unwrap();
-        assert_eq!(
-            route.query_suffix,
-            b"key=SUPER_SECRET_Q%26VAL%3D42%2B&mode=v1"
-        );
+        let PreparedQuery::Static(suffix) = &route.query else {
+            panic!("expected static query suffix");
+        };
+        assert_eq!(suffix, b"key=SUPER_SECRET_Q%26VAL%3D42%2B&mode=v1");
         assert_eq!(route.set.len(), 2);
-        assert_eq!(route.set[0].0, HeaderName::from_static("authorization"));
-        assert_eq!(
-            route.set[0].1.to_str().unwrap(),
-            format!("Bearer {secret_hdr}")
-        );
-        assert!(route.set[0].1.is_sensitive());
-        assert!(!route.set[1].1.is_sensitive());
+        assert_eq!(route.set[0].name, HeaderName::from_static("authorization"));
+        let PreparedHeaderValue::Static(value) = &route.set[0].value else {
+            panic!("expected static header");
+        };
+        assert_eq!(value.to_str().unwrap(), format!("Bearer {secret_hdr}"));
+        assert!(value.is_sensitive());
+        let PreparedHeaderValue::Static(value) = &route.set[1].value else {
+            panic!("expected static header");
+        };
+        assert!(!value.is_sensitive());
 
         // Redacted Debug never exposes secret material.
         let dbg = format!("{prepared:?} {route:?}");
@@ -1035,5 +1237,221 @@ mod tests {
             ),
         );
         assert!(PreparedRewrites::load_site(non_only_q, Some(&dir.0)).is_err());
+    }
+
+    fn leak_segments(segments: Vec<Segment>) -> &'static [Segment] {
+        Box::leak(segments.into_boxed_slice())
+    }
+
+    #[test]
+    fn mixed_plan_matches_equivalent_concrete_plan_and_encodes_once() {
+        let dir = TempCredDir::new("mixed");
+        let mixed_qset: &'static [QueryAssignment] = Box::leak(
+            vec![
+                QueryAssignment {
+                    key: "a",
+                    value: Value::Literal("one"),
+                },
+                QueryAssignment {
+                    key: "b",
+                    value: Value::Template(leak_segments(vec![
+                        Segment::Literal("pre-"),
+                        Segment::Variable(Variable::RequestPath),
+                    ])),
+                },
+            ]
+            .into_boxed_slice(),
+        );
+        let mixed_hset: &'static [HeaderAssignment] = Box::leak(
+            vec![
+                HeaderAssignment {
+                    name: "X-Dynamic",
+                    value: HeaderValueSpec::Template(leak_segments(vec![
+                        Segment::Variable(Variable::ClientIp),
+                        Segment::Literal(":"),
+                        Segment::Variable(Variable::ClientPort),
+                    ])),
+                },
+                HeaderAssignment {
+                    name: "X-Static",
+                    value: HeaderValueSpec::Literal("ok"),
+                },
+            ]
+            .into_boxed_slice(),
+        );
+        let mixed_site = leak_site(
+            base_pool(&[]),
+            proxy_route(
+                None,
+                Rewrite {
+                    query: QueryPlan::Edit {
+                        selection: Selection::Only(""),
+                        set: mixed_qset,
+                        assigned_packed: "a&b",
+                    },
+                    headers: HeaderPlan {
+                        remove: &[],
+                        set: mixed_hset,
+                        origin: None,
+                    },
+                    ..Rewrite::IDENTITY
+                },
+            ),
+        );
+        let concrete_hset: &'static [HeaderAssignment] = Box::leak(
+            vec![
+                HeaderAssignment {
+                    name: "X-Dynamic",
+                    value: HeaderValueSpec::Literal("192.0.2.1:1234"),
+                },
+                HeaderAssignment {
+                    name: "X-Static",
+                    value: HeaderValueSpec::Literal("ok"),
+                },
+            ]
+            .into_boxed_slice(),
+        );
+        let concrete_qset: &'static [QueryAssignment] = Box::leak(
+            vec![
+                QueryAssignment {
+                    key: "a",
+                    value: Value::Literal("one"),
+                },
+                QueryAssignment {
+                    key: "b",
+                    value: Value::Literal("pre-/a%2Fb"),
+                },
+            ]
+            .into_boxed_slice(),
+        );
+        let concrete_site = leak_site(
+            base_pool(&[]),
+            proxy_route(
+                None,
+                Rewrite {
+                    query: QueryPlan::Edit {
+                        selection: Selection::Only(""),
+                        set: concrete_qset,
+                        assigned_packed: "a&b",
+                    },
+                    headers: HeaderPlan {
+                        remove: &[],
+                        set: concrete_hset,
+                        origin: None,
+                    },
+                    ..Rewrite::IDENTITY
+                },
+            ),
+        );
+
+        let authority: http::uri::Authority = "app.test:8443".parse().unwrap();
+        let snapshot = Snapshot {
+            peer: Some(std::net::SocketAddr::new(
+                std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 1)),
+                1234,
+            )),
+            method: "GET",
+            scheme: "https",
+            authority: &authority,
+            port: 8443,
+            version: Some("HTTP/1.1"),
+            path: "/a%2Fb",
+            host_name: "app.test",
+            host_origin: "https://app.test:8443",
+            listener_name: "edge",
+        };
+        let mixed = PreparedRewrites::load_site(mixed_site, Some(&dir.0)).unwrap();
+        let mixed = mixed.route(HostId(0), RouteId(0)).unwrap();
+        assert!(mixed.has_dynamic());
+        let dynamic = mixed.resolve_dynamic(&snapshot).unwrap().unwrap();
+        assert_eq!(dynamic.query, vec![b"pre-%2Fa%252Fb".to_vec()]);
+        assert_eq!(dynamic.headers[0].as_bytes(), b"192.0.2.1:1234");
+
+        let mut suffix = Vec::new();
+        assert!(mixed.assemble_query_suffix(Some(&dynamic.query), &mut suffix));
+        assert_eq!(suffix, b"a=one&b=pre-%2Fa%252Fb");
+        assert_eq!(mixed.query_suffix_len(Some(&dynamic.query)), suffix.len());
+
+        let concrete = PreparedRewrites::load_site(concrete_site, Some(&dir.0)).unwrap();
+        let concrete = concrete.route(HostId(0), RouteId(0)).unwrap();
+        assert!(!concrete.has_dynamic());
+        let PreparedQuery::Static(expected_suffix) = &concrete.query else {
+            panic!("expected static concrete query");
+        };
+        assert_eq!(&suffix, expected_suffix);
+        for (mixed_header, concrete_header) in mixed.set.iter().zip(&concrete.set) {
+            assert_eq!(mixed_header.name, concrete_header.name);
+            match (&mixed_header.value, &concrete_header.value) {
+                (PreparedHeaderValue::Dynamic { slot }, PreparedHeaderValue::Static(value)) => {
+                    assert_eq!(dynamic.headers[*slot].as_bytes(), value.as_bytes());
+                }
+                (PreparedHeaderValue::Static(left), PreparedHeaderValue::Static(right)) => {
+                    assert_eq!(left.as_bytes(), right.as_bytes());
+                }
+                _ => panic!("mixed and concrete header kinds differ"),
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_header_output_is_bounded_and_validated() {
+        let template = leak_segments(vec![Segment::Variable(Variable::RequestPath)]);
+        let prepared = PreparedRoute {
+            query: PreparedQuery::Static(Vec::new()),
+            query_slots: Vec::new(),
+            remove: Vec::new(),
+            set: Vec::new(),
+            header_slots: vec![template, template],
+            origin: None,
+        };
+        let authority: http::uri::Authority = "app.test".parse().unwrap();
+        let long_path = "x".repeat(20_000);
+        let snapshot = Snapshot {
+            peer: None,
+            method: "GET",
+            scheme: "https",
+            authority: &authority,
+            port: 443,
+            version: Some("HTTP/1.1"),
+            path: &long_path,
+            host_name: "app.test",
+            host_origin: "https://app.test",
+            listener_name: "edge",
+        };
+        assert_eq!(
+            prepared.resolve_dynamic(&snapshot).err(),
+            Some(ResolveError::TooLarge)
+        );
+        assert_eq!(ResolveError::TooLarge.status(), 431);
+
+        let empty_template = leak_segments(vec![Segment::Literal(" ")]);
+        let invalid = PreparedRoute {
+            query: PreparedQuery::Static(Vec::new()),
+            query_slots: Vec::new(),
+            remove: Vec::new(),
+            set: Vec::new(),
+            header_slots: vec![empty_template],
+            origin: None,
+        };
+        assert_eq!(
+            invalid.resolve_dynamic(&snapshot).err(),
+            Some(ResolveError::BadRequest)
+        );
+        assert_eq!(ResolveError::BadRequest.status(), 400);
+
+        let client_template = leak_segments(vec![Segment::Variable(Variable::ClientIp)]);
+        let missing_peer = PreparedRoute {
+            query: PreparedQuery::Static(Vec::new()),
+            query_slots: Vec::new(),
+            remove: Vec::new(),
+            set: Vec::new(),
+            header_slots: vec![client_template],
+            origin: None,
+        };
+        assert_eq!(
+            missing_peer.resolve_dynamic(&snapshot).err(),
+            Some(ResolveError::Unavailable)
+        );
+        assert_eq!(ResolveError::Unavailable.status(), 500);
     }
 }

@@ -18,6 +18,29 @@ let
   optionalString = value: if value == null || value == "" then "None" else "Some(${quote value})";
   table = render: attrs: array (lib.mapAttrsToList render attrs);
   headers = attrs: array (lib.mapAttrsToList (name: value: "(${quote name}, ${quote value})") attrs);
+  variableExpr = {
+    "client.ip" = "Variable::ClientIp";
+    "client.port" = "Variable::ClientPort";
+    "peer.ip" = "Variable::PeerIp";
+    "peer.port" = "Variable::PeerPort";
+    "request.method" = "Variable::RequestMethod";
+    "request.scheme" = "Variable::RequestScheme";
+    "request.host" = "Variable::RequestHost";
+    "request.authority" = "Variable::RequestAuthority";
+    "request.port" = "Variable::RequestPort";
+    "request.version" = "Variable::RequestVersion";
+    "request.path" = "Variable::RequestPath";
+    "host.name" = "Variable::HostName";
+    "host.publicOrigin" = "Variable::HostPublicOrigin";
+    "listener.name" = "Variable::ListenerName";
+  };
+  segmentExpr =
+    s:
+    if s.kind == "literal" then
+      "Segment::Literal(${quote s.value})"
+    else
+      "Segment::Variable(${variableExpr.${s.name}})";
+  templateExpr = segments: "&[${lib.concatStringsSep ", " (map segmentExpr segments)}]";
 
   # mapAttrsToList emits tables in attrNames order. Assign references in the
   # same order and keep user-supplied names out of Rust identifiers.
@@ -173,8 +196,11 @@ let
               let
                 v = q.set.${k};
                 valExpr =
-                  if builtins.isString v then "Value::Literal(${quote v})"
-                  else "Value::Credential(${credIdOf v.credential})";
+                  if v.kind == "literal" then "Value::Literal(${quote v.value})"
+                  else if v.kind == "credential" then "Value::Credential(${credIdOf v.name})"
+                  else if v.kind == "variable" then
+                    "Value::Template(${templateExpr [ { kind = "variable"; name = v.name; } ]})"
+                  else "Value::Template(${templateExpr v.segments})";
               in
               "QueryAssignment { key: ${quote k}, value: ${valExpr} }"
             ) setKeys;
@@ -185,8 +211,13 @@ let
           let
             v = h.set.${k};
             valExpr =
-              if builtins.isString v then "HeaderValueSpec::Literal(${quote v})"
-              else "HeaderValueSpec::Credential { id: ${credIdOf v.credential}, prefix: ${quote v.prefix} }";
+              if v.kind == "literal" then "HeaderValueSpec::Literal(${quote v.value})"
+              else if v.kind == "credential" then
+                "HeaderValueSpec::Credential { id: ${credIdOf v.name}, prefix: ${quote v.prefix} }"
+              else if v.kind == "variable" then
+                "HeaderValueSpec::Template(${templateExpr [ { kind = "variable"; name = v.name; } ]})"
+              else
+                "HeaderValueSpec::Template(${templateExpr v.segments})";
           in
           "HeaderAssignment { name: ${quote k}, value: ${valExpr} }"
         ) (builtins.attrNames h.set);
