@@ -905,6 +905,15 @@ let
   rewriteListConflict = mkConflictEval
     { services.gate.virtualHosts."render.test".locations."/merge-list" = { proxyTo = "first"; rewrite.query.set.v = [ { variable = "client.ip"; } "a" ]; }; }
     { services.gate.virtualHosts."render.test".locations."/merge-list".rewrite.query.set.v = [ "b" { variable = "request.host"; } ]; };
+  rewriteCredentialMerged = mkConflictEval
+    {
+      services.gate.upstreams.first.credentials.k.file = "/run/example/merge-k";
+      services.gate.virtualHosts."render.test".locations."/merge-cred" = {
+        proxyTo = "first";
+        rewrite.headers.set.Authorization.credential = "k";
+      };
+    }
+    { services.gate.virtualHosts."render.test".locations."/merge-cred".rewrite.headers.set.Authorization.prefix = "Bearer "; };
   fixture = (evaluate { }).config;
   generated = fixture.system.build.gateSource;
   service = fixture.systemd.services.gate.serviceConfig;
@@ -1345,6 +1354,12 @@ assert !(builtins.tryEval rewriteConflictMerged.config.system.build.gateSource.d
 assert !(builtins.tryEval rewriteMixAMerged.config.system.build.gateSource.drvPath).success;
 assert !(builtins.tryEval rewriteMixBMerged.config.system.build.gateSource.drvPath).success;
 assert !(builtins.tryEval rewriteListConflict.config.system.build.gateSource.drvPath).success;
+assert (
+  let
+    h = rewriteCredentialMerged.config.services.gate.virtualHosts."render.test".locations."/merge-cred".rewrite.headers.set.Authorization;
+  in h.credential == "k" && h.prefix == "Bearer "
+);
+assert (builtins.tryEval rewriteCredentialMerged.config.system.build.gateSource.drvPath).success;
 assert lib.assertMsg (
   undocumented == [ ]
 ) "Missing Gate option descriptions for ${lib.concatStringsSep ", " undocumented}";

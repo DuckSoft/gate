@@ -30,9 +30,9 @@ let
     credential = opt (types.nullOr types.nonEmptyStr) null "Name of a credential declared on the route's upstream pool.";
     prefix = text "Optional constant prefix for a header credential value.";
   };
-  rewriteSegment = types.either types.str (types.uniq rewriteRecord);
+  rewriteSegment = types.either types.str rewriteRecord;
   rewriteValueType = types.either types.str (
-    types.either (types.uniq rewriteRecord) (types.uniq (types.listOf rewriteSegment))
+    types.either rewriteRecord (types.uniq (types.listOf rewriteSegment))
   );
   normalizeSegment =
     raw:
