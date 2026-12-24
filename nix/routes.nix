@@ -9,22 +9,7 @@ let
   relativePath = s: s != "" && !lib.hasPrefix "/" s
     && builtins.all (x: !builtins.elem x [ "" "." ".." ]) (lib.splitString "/" s)
     && !(lib.hasInfix "\\" s);
-  requestVariables = [
-    "client.ip"
-    "client.port"
-    "peer.ip"
-    "peer.port"
-    "request.method"
-    "request.scheme"
-    "request.host"
-    "request.authority"
-    "request.port"
-    "request.version"
-    "request.path"
-    "host.name"
-    "host.publicOrigin"
-    "listener.name"
-  ];
+  requestVariables = builtins.attrNames (import ./variables.nix);
   rewriteRecord = sub {
     variable = opt (types.nullOr types.nonEmptyStr) null "Variable name from the typed request vocabulary.";
     credential = opt (types.nullOr types.nonEmptyStr) null "Name of a credential declared on the route's upstream pool.";

@@ -5,12 +5,13 @@
 
 use crate::model::{Segment, Variable};
 use http::{uri::Authority, Version};
-use std::{io::Write, net::SocketAddr};
+use std::{fmt, net::SocketAddr};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResolveError {
     BadRequest,
     TooLarge,
+    TargetTooLong,
     Unavailable,
 }
 
@@ -19,8 +20,44 @@ impl ResolveError {
         match self {
             Self::BadRequest => 400,
             Self::TooLarge => 431,
+            Self::TargetTooLong => 414,
             Self::Unavailable => 500,
         }
+    }
+}
+
+/// Sink receiving resolved template bytes while enforcing its own budget.
+pub(crate) trait TemplateSink {
+    fn push(&mut self, bytes: &[u8]) -> Result<(), ResolveError>;
+}
+
+struct SmallBuf {
+    buf: [u8; 48],
+    len: usize,
+}
+
+impl SmallBuf {
+    fn new() -> Self {
+        Self {
+            buf: [0; 48],
+            len: 0,
+        }
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.buf[..self.len]
+    }
+}
+
+impl fmt::Write for SmallBuf {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let end = self.len.checked_add(s.len()).ok_or(fmt::Error)?;
+        if end > self.buf.len() {
+            return Err(fmt::Error);
+        }
+        self.buf[self.len..end].copy_from_slice(s.as_bytes());
+        self.len = end;
+        Ok(())
     }
 }
 
@@ -53,7 +90,7 @@ pub(crate) fn version_label(version: Version) -> Option<&'static str> {
     }
 }
 
-fn push_decimal(out: &mut Vec<u8>, mut value: u32) {
+fn push_decimal(sink: &mut impl TemplateSink, mut value: u32) -> Result<(), ResolveError> {
     let mut digits = [0u8; 10];
     let mut index = digits.len();
     loop {
@@ -64,62 +101,68 @@ fn push_decimal(out: &mut Vec<u8>, mut value: u32) {
             break;
         }
     }
-    out.extend_from_slice(&digits[index..]);
+    sink.push(&digits[index..])
 }
 
 impl Snapshot<'_> {
-    fn append_ip(&self, out: &mut Vec<u8>) -> Result<(), ResolveError> {
+    fn append_ip(&self, sink: &mut impl TemplateSink) -> Result<(), ResolveError> {
         let peer = self.peer.ok_or(ResolveError::Unavailable)?;
-        write!(out, "{}", peer.ip()).map_err(|_| ResolveError::Unavailable)
+        let mut buf = SmallBuf::new();
+        fmt::write(&mut buf, format_args!("{}", peer.ip()))
+            .map_err(|_| ResolveError::Unavailable)?;
+        sink.push(buf.as_bytes())
     }
 
-    fn append_port(&self, out: &mut Vec<u8>) -> Result<(), ResolveError> {
+    fn append_port(&self, sink: &mut impl TemplateSink) -> Result<(), ResolveError> {
         let peer = self.peer.ok_or(ResolveError::Unavailable)?;
-        push_decimal(out, u32::from(peer.port()));
-        Ok(())
+        push_decimal(sink, u32::from(peer.port()))
     }
 
-    fn append_variable(&self, variable: Variable, out: &mut Vec<u8>) -> Result<(), ResolveError> {
+    fn append_variable(
+        &self,
+        variable: Variable,
+        sink: &mut impl TemplateSink,
+    ) -> Result<(), ResolveError> {
         match variable {
-            Variable::ClientIp | Variable::PeerIp => self.append_ip(out)?,
-            Variable::ClientPort | Variable::PeerPort => self.append_port(out)?,
-            Variable::RequestMethod => out.extend_from_slice(self.method.as_bytes()),
-            Variable::RequestScheme => out.extend_from_slice(self.scheme.as_bytes()),
+            Variable::ClientIp | Variable::PeerIp => self.append_ip(sink)?,
+            Variable::ClientPort | Variable::PeerPort => self.append_port(sink)?,
+            Variable::RequestMethod => sink.push(self.method.as_bytes())?,
+            Variable::RequestScheme => sink.push(self.scheme.as_bytes())?,
             Variable::RequestHost => {
                 let host = self.authority.host();
                 let host = host
                     .strip_prefix('[')
                     .and_then(|h| h.strip_suffix(']'))
                     .unwrap_or(host);
-                out.extend_from_slice(host.as_bytes());
+                sink.push(host.as_bytes())?;
             }
-            Variable::RequestAuthority => out.extend_from_slice(self.authority.as_str().as_bytes()),
-            Variable::RequestPort => push_decimal(out, u32::from(self.port)),
+            Variable::RequestAuthority => sink.push(self.authority.as_str().as_bytes())?,
+            Variable::RequestPort => push_decimal(sink, u32::from(self.port))?,
             Variable::RequestVersion => {
                 let version = self.version.ok_or(ResolveError::Unavailable)?;
-                out.extend_from_slice(version.as_bytes());
+                sink.push(version.as_bytes())?;
             }
-            Variable::RequestPath => out.extend_from_slice(self.path.as_bytes()),
-            Variable::HostName => out.extend_from_slice(self.host_name.as_bytes()),
-            Variable::HostPublicOrigin => out.extend_from_slice(self.host_origin.as_bytes()),
-            Variable::ListenerName => out.extend_from_slice(self.listener_name.as_bytes()),
+            Variable::RequestPath => sink.push(self.path.as_bytes())?,
+            Variable::HostName => sink.push(self.host_name.as_bytes())?,
+            Variable::HostPublicOrigin => sink.push(self.host_origin.as_bytes())?,
+            Variable::ListenerName => sink.push(self.listener_name.as_bytes())?,
         }
         Ok(())
     }
 }
 
-pub(crate) fn resolve_template(
+pub(crate) fn append_template(
     template: &[Segment],
     snapshot: &Snapshot<'_>,
-) -> Result<Vec<u8>, ResolveError> {
-    let mut out = Vec::new();
+    sink: &mut impl TemplateSink,
+) -> Result<(), ResolveError> {
     for segment in template {
         match segment {
-            Segment::Literal(value) => out.extend_from_slice(value.as_bytes()),
-            Segment::Variable(variable) => snapshot.append_variable(*variable, &mut out)?,
+            Segment::Literal(value) => sink.push(value.as_bytes())?,
+            Segment::Variable(variable) => snapshot.append_variable(*variable, sink)?,
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -146,6 +189,24 @@ mod tests {
             host_origin: "https://app.example.test:8443",
             listener_name: "edge",
         }
+    }
+
+    struct VecSink(Vec<u8>);
+
+    impl TemplateSink for VecSink {
+        fn push(&mut self, bytes: &[u8]) -> Result<(), ResolveError> {
+            self.0.extend_from_slice(bytes);
+            Ok(())
+        }
+    }
+
+    fn resolve_template(
+        template: &[Segment],
+        snapshot: &Snapshot<'_>,
+    ) -> Result<Vec<u8>, ResolveError> {
+        let mut sink = VecSink(Vec::new());
+        append_template(template, snapshot, &mut sink)?;
+        Ok(sink.0)
     }
 
     #[test]

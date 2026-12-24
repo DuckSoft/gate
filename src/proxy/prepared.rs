@@ -9,7 +9,7 @@ use crate::model::*;
 use crate::proxy::transform::{
     self, HeaderClass, MAX_CREDENTIAL_BYTES, MAX_QUERY_NAME_BYTES, MAX_TARGET_BYTES,
 };
-use crate::proxy::variables::{self, ResolveError, Snapshot};
+use crate::proxy::variables::{self, ResolveError, Snapshot, TemplateSink};
 use anyhow::{bail, ensure, Result};
 use http::{header::HeaderName, HeaderValue};
 use std::{
@@ -56,9 +56,98 @@ pub(crate) struct DynamicValues {
     pub(crate) headers: Vec<HeaderValue>,
 }
 
+fn query_unreserved(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')
+}
+
+fn hex_upper(nibble: u8) -> u8 {
+    if nibble < 10 {
+        nibble + b'0'
+    } else {
+        nibble + 55
+    }
+}
+
+struct QuerySink<'a> {
+    out: &'a mut Vec<u8>,
+    limit: usize,
+}
+
+impl TemplateSink for QuerySink<'_> {
+    fn push(&mut self, bytes: &[u8]) -> Result<(), ResolveError> {
+        let available = self.limit.saturating_sub(self.out.len());
+        let mut needed = 0usize;
+        for &byte in bytes {
+            let width = if query_unreserved(byte) { 1 } else { 3 };
+            needed = needed
+                .checked_add(width)
+                .ok_or(ResolveError::TargetTooLong)?;
+            if needed > available {
+                return Err(ResolveError::TargetTooLong);
+            }
+        }
+        self.out.reserve(needed);
+        for &byte in bytes {
+            if query_unreserved(byte) {
+                self.out.push(byte);
+            } else {
+                self.out.push(b'%');
+                self.out.push(hex_upper(byte >> 4));
+                self.out.push(hex_upper(byte & 0x0f));
+            }
+        }
+        Ok(())
+    }
+}
+
+struct HeaderSink<'a> {
+    out: &'a mut Vec<u8>,
+    limit: usize,
+}
+
+impl TemplateSink for HeaderSink<'_> {
+    fn push(&mut self, bytes: &[u8]) -> Result<(), ResolveError> {
+        let remaining = self.limit.saturating_sub(self.out.len());
+        if bytes.len() > remaining {
+            return Err(ResolveError::TooLarge);
+        }
+        self.out.extend_from_slice(bytes);
+        Ok(())
+    }
+}
+
+fn fixed_query_suffix_len(parts: &[QueryPart]) -> usize {
+    let mut total = 0usize;
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            total = total.saturating_add(1);
+        }
+        match part {
+            QueryPart::Static(bytes) => total = total.saturating_add(bytes.len()),
+            QueryPart::Dynamic { key, .. } => {
+                total = total.saturating_add(key.len()).saturating_add(1);
+            }
+        }
+    }
+    total
+}
+
 impl PreparedRoute {
     pub(crate) fn has_dynamic(&self) -> bool {
         !self.query_slots.is_empty() || !self.header_slots.is_empty()
+    }
+
+    pub(crate) fn has_dynamic_query(&self) -> bool {
+        !self.query_slots.is_empty()
+    }
+
+    /// Length of the mixed suffix with every dynamic value empty. Static query
+    /// routes return their complete suffix length.
+    pub(crate) fn query_fixed_len(&self) -> usize {
+        match &self.query {
+            PreparedQuery::Static(suffix) => suffix.len(),
+            PreparedQuery::Mixed(parts) => fixed_query_suffix_len(parts),
+        }
     }
 
     pub(crate) fn query_suffix_len(&self, dynamic_query: Option<&[Vec<u8>]>) -> usize {
@@ -119,27 +208,47 @@ impl PreparedRoute {
     pub(crate) fn resolve_dynamic(
         &self,
         snapshot: &Snapshot<'_>,
+        query_limit: usize,
     ) -> std::result::Result<Option<DynamicValues>, ResolveError> {
         if !self.has_dynamic() {
             return Ok(None);
         }
         let mut query = Vec::with_capacity(self.query_slots.len());
+        let mut query_used = 0usize;
         for template in &self.query_slots {
-            let raw = variables::resolve_template(template, snapshot)?;
-            query.push(transform::percent_encode_component(&raw));
+            let remaining = query_limit
+                .checked_sub(query_used)
+                .ok_or(ResolveError::TargetTooLong)?;
+            let mut encoded = Vec::new();
+            let mut sink = QuerySink {
+                out: &mut encoded,
+                limit: remaining,
+            };
+            variables::append_template(template, snapshot, &mut sink)?;
+            query_used = query_used
+                .checked_add(encoded.len())
+                .ok_or(ResolveError::TargetTooLong)?;
+            query.push(encoded);
         }
         let mut headers = Vec::with_capacity(self.header_slots.len());
-        let mut total = 0usize;
+        let mut header_used = 0usize;
         for template in &self.header_slots {
-            let raw = variables::resolve_template(template, snapshot)?;
+            let remaining = MAX_DYNAMIC_HEADER_BYTES
+                .checked_sub(header_used)
+                .ok_or(ResolveError::TooLarge)?;
+            let mut raw = Vec::new();
+            let mut sink = HeaderSink {
+                out: &mut raw,
+                limit: remaining,
+            };
+            variables::append_template(template, snapshot, &mut sink)?;
             if !transform::valid_header_value(&raw) {
                 return Err(ResolveError::BadRequest);
             }
-            total = total.checked_add(raw.len()).ok_or(ResolveError::TooLarge)?;
-            if total > MAX_DYNAMIC_HEADER_BYTES {
-                return Err(ResolveError::TooLarge);
-            }
             let value = HeaderValue::from_bytes(&raw).map_err(|_| ResolveError::BadRequest)?;
+            header_used = header_used
+                .checked_add(raw.len())
+                .ok_or(ResolveError::TooLarge)?;
             headers.push(value);
         }
         Ok(Some(DynamicValues { query, headers }))
@@ -667,18 +776,7 @@ fn prepare_route(
         let len = suffix.len();
         (PreparedQuery::Static(suffix), len)
     } else {
-        let mut len = 0usize;
-        for (index, part) in parts.iter().enumerate() {
-            if index > 0 {
-                len = len.saturating_add(1);
-            }
-            match part {
-                QueryPart::Static(bytes) => len = len.saturating_add(bytes.len()),
-                QueryPart::Dynamic { key, .. } => {
-                    len = len.saturating_add(key.len()).saturating_add(1);
-                }
-            }
-        }
+        let len = fixed_query_suffix_len(&parts);
         (PreparedQuery::Mixed(parts), len)
     };
 
@@ -1363,7 +1461,10 @@ mod tests {
         let mixed = PreparedRewrites::load_site(mixed_site, Some(&dir.0)).unwrap();
         let mixed = mixed.route(HostId(0), RouteId(0)).unwrap();
         assert!(mixed.has_dynamic());
-        let dynamic = mixed.resolve_dynamic(&snapshot).unwrap().unwrap();
+        let dynamic = mixed
+            .resolve_dynamic(&snapshot, MAX_TARGET_BYTES)
+            .unwrap()
+            .unwrap();
         assert_eq!(dynamic.query, vec![b"pre-%2Fa%252Fb".to_vec()]);
         assert_eq!(dynamic.headers[0].as_bytes(), b"192.0.2.1:1234");
 
@@ -1419,7 +1520,7 @@ mod tests {
             listener_name: "edge",
         };
         assert_eq!(
-            prepared.resolve_dynamic(&snapshot).err(),
+            prepared.resolve_dynamic(&snapshot, MAX_TARGET_BYTES).err(),
             Some(ResolveError::TooLarge)
         );
         assert_eq!(ResolveError::TooLarge.status(), 431);
@@ -1434,7 +1535,7 @@ mod tests {
             origin: None,
         };
         assert_eq!(
-            invalid.resolve_dynamic(&snapshot).err(),
+            invalid.resolve_dynamic(&snapshot, MAX_TARGET_BYTES).err(),
             Some(ResolveError::BadRequest)
         );
         assert_eq!(ResolveError::BadRequest.status(), 400);
@@ -1449,9 +1550,109 @@ mod tests {
             origin: None,
         };
         assert_eq!(
-            missing_peer.resolve_dynamic(&snapshot).err(),
+            missing_peer
+                .resolve_dynamic(&snapshot, MAX_TARGET_BYTES)
+                .err(),
             Some(ResolveError::Unavailable)
         );
         assert_eq!(ResolveError::Unavailable.status(), 500);
+    }
+
+    fn edge_snapshot<'a>(authority: &'a http::uri::Authority, path: &'a str) -> Snapshot<'a> {
+        Snapshot {
+            peer: None,
+            method: "GET",
+            scheme: "https",
+            authority,
+            port: 443,
+            version: Some("HTTP/1.1"),
+            path,
+            host_name: "app.test",
+            host_origin: "https://app.test",
+            listener_name: "edge",
+        }
+    }
+
+    #[test]
+    fn query_expansion_budget_counts_encoded_bytes_across_repeated_segments_and_slots() {
+        let authority: http::uri::Authority = "app.test".parse().unwrap();
+        // "/é" encodes to "%2F%C3%A9" (9 bytes).
+        let snapshot = edge_snapshot(&authority, "/é");
+        let repeated = leak_segments(vec![
+            Segment::Variable(Variable::RequestPath),
+            Segment::Variable(Variable::RequestPath),
+        ]);
+        let one = leak_segments(vec![Segment::Variable(Variable::RequestPath)]);
+        let route = |slots: Vec<&'static [Segment]>| PreparedRoute {
+            query: PreparedQuery::Static(Vec::new()),
+            query_slots: slots,
+            remove: Vec::new(),
+            set: Vec::new(),
+            header_slots: Vec::new(),
+            origin: None,
+        };
+
+        let repeated_route = route(vec![repeated]);
+        let dynamic = repeated_route
+            .resolve_dynamic(&snapshot, 18)
+            .unwrap()
+            .unwrap();
+        assert_eq!(dynamic.query, vec![b"%2F%C3%A9%2F%C3%A9".to_vec()]);
+        assert_eq!(
+            repeated_route.resolve_dynamic(&snapshot, 17).err(),
+            Some(ResolveError::TargetTooLong)
+        );
+
+        let shared_route = route(vec![one, one]);
+        let dynamic = shared_route
+            .resolve_dynamic(&snapshot, 18)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            dynamic.query,
+            vec![b"%2F%C3%A9".to_vec(), b"%2F%C3%A9".to_vec()]
+        );
+        assert_eq!(
+            shared_route.resolve_dynamic(&snapshot, 17).err(),
+            Some(ResolveError::TargetTooLong)
+        );
+        assert_eq!(ResolveError::TargetTooLong.status(), 414);
+    }
+
+    #[test]
+    fn dynamic_header_budget_is_shared_at_exact_limit_across_slots() {
+        let first_text: &'static str = Box::leak("x".repeat(10_000).into_boxed_str());
+        let first = leak_segments(vec![
+            Segment::Literal(first_text),
+            Segment::Literal(first_text),
+        ]);
+        let second_ok_text: &'static str = Box::leak("y".repeat(12_768).into_boxed_str());
+        let second_ok = leak_segments(vec![Segment::Literal(second_ok_text)]);
+        let second_over_text: &'static str = Box::leak("y".repeat(12_769).into_boxed_str());
+        let second_over = leak_segments(vec![Segment::Literal(second_over_text)]);
+        let authority: http::uri::Authority = "app.test".parse().unwrap();
+        let snapshot = edge_snapshot(&authority, "/");
+        let route = |second: &'static [Segment]| PreparedRoute {
+            query: PreparedQuery::Static(Vec::new()),
+            query_slots: Vec::new(),
+            remove: Vec::new(),
+            set: Vec::new(),
+            header_slots: vec![first, second],
+            origin: None,
+        };
+
+        let dynamic = route(second_ok)
+            .resolve_dynamic(&snapshot, MAX_TARGET_BYTES)
+            .unwrap()
+            .unwrap();
+        assert_eq!(dynamic.headers[0].len(), 20_000);
+        assert_eq!(dynamic.headers[1].len(), 12_768);
+        assert_eq!(
+            route(second_over)
+                .resolve_dynamic(&snapshot, MAX_TARGET_BYTES)
+                .err(),
+            Some(ResolveError::TooLarge)
+        );
+        assert_eq!(ResolveError::TooLarge.status(), 431);
     }
 }

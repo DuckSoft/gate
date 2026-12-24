@@ -18,22 +18,7 @@ let
   optionalString = value: if value == null || value == "" then "None" else "Some(${quote value})";
   table = render: attrs: array (lib.mapAttrsToList render attrs);
   headers = attrs: array (lib.mapAttrsToList (name: value: "(${quote name}, ${quote value})") attrs);
-  variableExpr = {
-    "client.ip" = "Variable::ClientIp";
-    "client.port" = "Variable::ClientPort";
-    "peer.ip" = "Variable::PeerIp";
-    "peer.port" = "Variable::PeerPort";
-    "request.method" = "Variable::RequestMethod";
-    "request.scheme" = "Variable::RequestScheme";
-    "request.host" = "Variable::RequestHost";
-    "request.authority" = "Variable::RequestAuthority";
-    "request.port" = "Variable::RequestPort";
-    "request.version" = "Variable::RequestVersion";
-    "request.path" = "Variable::RequestPath";
-    "host.name" = "Variable::HostName";
-    "host.publicOrigin" = "Variable::HostPublicOrigin";
-    "listener.name" = "Variable::ListenerName";
-  };
+  variableExpr = import ./variables.nix;
   segmentExpr =
     s:
     if s.kind == "literal" then

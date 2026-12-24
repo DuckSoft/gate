@@ -868,6 +868,18 @@ let
   };
   rewriteCfg = rewriteMerged.config;
   rewriteSource = rewriteCfg.system.build.gateSource;
+  indexOf =
+    xs: x:
+    let
+      index = lib.lists.findFirstIndex (y: y == x) null xs;
+    in
+    if index == null then throw "render fixture missing ${x}" else index;
+  rewriteFixture = {
+    hostIndex = indexOf (builtins.attrNames rewriteCfg.services.gate.virtualHosts) "render.test";
+    routeIndex = indexOf (builtins.attrNames rewriteCfg.services.gate.virtualHosts."render.test".locations) "/rw-vars";
+    poolIndex = indexOf (builtins.attrNames rewriteCfg.services.gate.upstreams) "a";
+    credentialIndex = indexOf (builtins.attrNames rewriteCfg.services.gate.upstreams."a".credentials) "api";
+  };
   mkConflictEval = m1: m2: import (pkgs.path + "/nixos/lib/eval-config.nix") {
     system = pkgs.stdenv.hostPlatform.system;
     modules = [
@@ -1370,28 +1382,35 @@ assert builtins.all (
 ) invalid;
 assert !(builtins.tryEval (rust.string "line\nbreak")).success;
 assert builtins.getContext (rust.string (toString asset)) == builtins.getContext (toString asset);
-pkgs.runCommandCC "gate-render" { nativeBuildInputs = [ pkgs.rustc ]; } ''
-  grep -F 'refresh_before: None' ${(evaluate {
-    services.gate.oidc.providers.external.session.refresh.enable = false;
-  }).config.system.build.gateSource}
-  grep -F 'access_log: true' ${fixture.system.build.gateSource}
-  grep -F 'access_log: false' ${(evaluate { services.gate.accessLog = false; }).config.system.build.gateSource}
-  grep -F '"ts-alt"' ${tailConfig.system.build.gateSource}
-  grep -F 'required_for_readiness: false' ${namedConfig.system.build.gateSource}
-  grep -F 'required_for_readiness: true' ${(evaluate (lib.recursiveUpdate office {
-    services.gate.transports.office.requiredForReadiness = true;
-  })).config.system.build.gateSource}
-  grep -F '"nebula.lab"' ${(evaluate nebula).config.system.build.gateSource}
-  grep -F '"0.0.0.0:8443"' ${(evaluate nebula).config.system.build.gateSource}
-  grep -F '"nebula.office"' ${networksConfig.system.build.gateSource}
-  grep -F '"[::]:8443"' ${(evaluate (lib.recursiveUpdate nebula {
-    services.gate.transports.research.addresses = [ "::" ];
-  })).config.system.build.gateSource}
-  grep -F '"mesh0"' ${(evaluate override).config.system.build.gateSource}
-  grep -F '"ygg0"' ${(evaluate ygg).config.system.build.gateSource}
-  grep -F '"[::]:8443"' ${(evaluate ygg).config.system.build.gateSource}
-  grep -F '/var/lib/gate-tailscale/${node}/fullchain.pem' ${tailConfig.system.build.gateSource}
-  rustc --edition=2021 --crate-name render_test ${test} -o render-test
-  ./render-test
-  touch "$out"
-''
+let
+  result = pkgs.runCommandCC "gate-render" { nativeBuildInputs = [ pkgs.rustc ]; } ''
+    grep -F 'refresh_before: None' ${(evaluate {
+      services.gate.oidc.providers.external.session.refresh.enable = false;
+    }).config.system.build.gateSource}
+    grep -F 'access_log: true' ${fixture.system.build.gateSource}
+    grep -F 'access_log: false' ${(evaluate { services.gate.accessLog = false; }).config.system.build.gateSource}
+    grep -F '"ts-alt"' ${tailConfig.system.build.gateSource}
+    grep -F 'required_for_readiness: false' ${namedConfig.system.build.gateSource}
+    grep -F 'required_for_readiness: true' ${(evaluate (lib.recursiveUpdate office {
+      services.gate.transports.office.requiredForReadiness = true;
+    })).config.system.build.gateSource}
+    grep -F '"nebula.lab"' ${(evaluate nebula).config.system.build.gateSource}
+    grep -F '"0.0.0.0:8443"' ${(evaluate nebula).config.system.build.gateSource}
+    grep -F '"nebula.office"' ${networksConfig.system.build.gateSource}
+    grep -F '"[::]:8443"' ${(evaluate (lib.recursiveUpdate nebula {
+      services.gate.transports.research.addresses = [ "::" ];
+    })).config.system.build.gateSource}
+    grep -F '"mesh0"' ${(evaluate override).config.system.build.gateSource}
+    grep -F '"ygg0"' ${(evaluate ygg).config.system.build.gateSource}
+    grep -F '"[::]:8443"' ${(evaluate ygg).config.system.build.gateSource}
+    grep -F '/var/lib/gate-tailscale/${node}/fullchain.pem' ${tailConfig.system.build.gateSource}
+    rustc --edition=2021 --crate-name render_test ${test} -o render-test
+    ./render-test
+    touch "$out"
+  '';
+in
+result // {
+  passthru = {
+    inherit rewriteSource rewriteFixture;
+  };
+}
